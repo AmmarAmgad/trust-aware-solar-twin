@@ -9,6 +9,7 @@ never renumbered. If a decision is reversed, write a new record that supersedes 
 | [0002](0002-python-uv-monorepo.md) | One Python monorepo managed with uv; Streamlit dashboard | Accepted |
 | [0003](0003-split-key-reference-panel.md) | Reference panel has its own identity, key and topic scope | Accepted |
 | [0004](0004-ina226-current-sensor.md) | INA226 current sensor | Proposed (confirm at Stage 5) |
+| [0005](0005-no-required-pr-review.md) | PRs merge on green CI; a review from another student is optional | Accepted |
 
 ## Template
 

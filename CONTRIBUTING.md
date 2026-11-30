@@ -55,12 +55,17 @@ Write `Closes #12` in the PR description (not the commit) so the issue closes wh
 ## 4. Pull requests
 
 - Fill in the PR template checklist. It is short, and every item matters.
-- **One reviewer from another student**, ideally from the other field (cyber reviews IoT/AI and the reverse).
-- CI must be green: lint, format check, tests, and the no-secrets check.
-- The author merges after approval, using **Squash and merge**, then deletes the branch.
-- Keep PRs under ~400 changed lines where possible. Large PRs get shallow reviews.
+- **No review is required** ([decision 0005](docs/decisions/0005-no-required-pr-review.md)). CI must be green:
+  lint, format check, tests, and the no-secrets check.
+- The author merges once CI is green, using **Squash and merge**, then deletes the branch.
+- Exception: a change to another seat's contract (message spec, KeyProvider, Sensor/Clock) is shown to that seat's
+  holder before merging.
+- Keep PRs under ~400 changed lines where possible; small PRs are easier to undo and to read later.
 
-### Reviewing
+### Reviewing (optional)
+
+Ask for a review whenever you want a second pair of eyes (`gh pr edit <n> --add-reviewer <user>`). When you
+review:
 
 - Pull the branch and run it if it changes behaviour (`gh pr checkout <number>`).
 - Check: does it do what the issue says, are there tests, are labels kept away from detectors, are seeds fixed,

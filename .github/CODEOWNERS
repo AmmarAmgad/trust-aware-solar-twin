@@ -1,5 +1,5 @@
 # Ammar owns the repo setup and documentation and is auto-requested on these paths.
-# Code review for everything else: any one other student (see CONTRIBUTING.md).
+# Reviews are optional (docs/decisions/0005); this only notifies, it does not block a merge.
 /docs/          @AmmarAmgad
 /.github/       @AmmarAmgad
 /README.md      @AmmarAmgad

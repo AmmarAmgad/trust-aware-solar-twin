@@ -24,7 +24,7 @@ Ammar (@AmmarAmgad) also owns the repo and documentation (not a seat role).
 
 In every stage each seat has **two tasks, a cybersecurity task and an IoT / AI task**, and the seat holder does
 both (see the stage tables in [`plan.md`](plan.md)). Rotating seats means every student works on both sides over
-the project. *Study background* above is only used to pick a reviewer from the other side.
+the project. *Study background* above is for reference, for example when asking someone for an optional review.
 
 | Seat | Area |
 |---|---|

@@ -6,7 +6,7 @@ decided_by: Ammar (repo owner)
 # `dev` is the working branch; `main` waits until the end
 
 **Decision:** All work goes into `dev`. Feature branches start from `dev` and come back through a PR into `dev`
-(one review from another student, green CI). `main` stays as the first commit until the project is finished; then
+(green CI; reviews optional since `docs/decisions/0005`). `main` stays as the first commit until the project is finished; then
 the repo owner opens one PR from `dev` into `main`.
 
 **Why:** keep `main` as the clean, finished version and do all the in-progress work on `dev`.
