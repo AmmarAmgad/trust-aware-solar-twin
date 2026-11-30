@@ -1,0 +1,68 @@
+# --- Python / uv ---
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+.ipynb_checkpoints/
+
+# --- Secrets: keys, certificates, env files (see SECURITY.md) ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+*.csr
+*.srl
+*.p12
+*.pfx
+*.der
+/secrets/
+/keys/
+/certs/
+broker/certs/*
+!broker/certs/README.md
+broker/passwd
+broker/*.passwd
+
+# --- Data and generated outputs ---
+data/*
+!data/README.md
+*.db
+*.sqlite
+*.sqlite3
+runs/
+logs/
+*.log
+mosquitto.db
+experiments/runs/
+
+# --- Large models ---
+*.joblib
+*.pkl
+*.onnx
+*.pt
+*.h5
+
+# --- OS / editors ---
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# --- Local Claude Code settings ---
+.claude/settings.local.json
+
+# Personal AI-agent notes
+CLAUDE.local.md
+AGENTS.local.md

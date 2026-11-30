@@ -1,0 +1,91 @@
+#!/bin/sh
+#
+# Two local checks on every push:
+#   1. Refuse a direct push to dev or main. Work reaches dev through a pull request;
+#      main only receives the final dev -> main PR at the end of the project.
+#   2. If Python files changed, run ruff check and ruff format --check (the fast part of CI),
+#      so a lint failure shows up here instead of on the PR.
+#
+# This is a seatbelt, not a gate: it only protects the clone it is installed in, and
+# `git push --no-verify` skips it. GitHub branch protection and CI are the real gates.
+# Git for Windows runs this with its own sh, so it works from PowerShell, cmd and Git Bash.
+#
+# Install once per clone:
+#     git config core.hooksPath .githooks
+
+protected="dev main"
+zero="0000000000000000000000000000000000000000"
+
+run_local_checks() {
+	local_sha="$1"
+	remote_sha="$2"
+	range=""
+
+	if [ "$remote_sha" != "$zero" ] && [ -n "$remote_sha" ]; then
+		range="$remote_sha..$local_sha"
+	elif git rev-parse --verify -q origin/dev >/dev/null 2>&1; then
+		base=$(git merge-base "$local_sha" origin/dev 2>/dev/null)
+		[ -n "$base" ] && range="$base..$local_sha"
+	fi
+
+	if [ -z "$range" ]; then
+		echo "  (pre-push: could not tell which files changed; skipping local checks, CI will still run)" >&2
+		return 0
+	fi
+
+	changed=$(git diff --name-only "$range" 2>/dev/null)
+	echo "$changed" | grep -qE '\.py$|^pyproject\.toml$' || return 0
+
+	if ! command -v uv >/dev/null 2>&1; then
+		echo "  (pre-push: uv not on PATH; skipping ruff, CI will still run)" >&2
+		return 0
+	fi
+
+	fail=0
+	echo "  pre-push: uv run ruff check . ..." >&2
+	uv run ruff check . >&2 || { echo "  x ruff check failed" >&2; fail=1; }
+	echo "  pre-push: uv run ruff format --check . ..." >&2
+	uv run ruff format --check . >&2 || {
+		echo "  x formatting differs; run: uv run ruff format ." >&2
+		fail=1
+	}
+
+	if [ "$fail" -ne 0 ]; then
+		echo "" >&2
+		echo "  Local checks failed (see above). Fix them, or for a WIP branch only you use:" >&2
+		echo "      git push --no-verify" >&2
+		return 1
+	fi
+	return 0
+}
+
+while read -r _local_ref local_sha remote_ref remote_sha; do
+	[ -z "$remote_ref" ] && continue
+	branch=${remote_ref#refs/heads/}
+	[ "$branch" = "$remote_ref" ] && continue   # a tag or note, not a branch
+
+	for p in $protected; do
+		if [ "$branch" = "$p" ]; then
+			cat >&2 <<-EOF
+
+			  x Refusing to push directly to '$p'.
+
+			  Work reaches dev through a pull request with one review and green CI
+			  (CONTRIBUTING.md, AGENTS.md "Git and PRs"). main only gets the final
+			  dev -> main PR.
+
+			      git switch -c <type>/s<seat>-<short-desc>
+			      git push -u origin HEAD
+			      gh pr create --base dev
+
+			EOF
+			exit 1
+		fi
+	done
+
+	# A branch deletion pushes the zero sha; nothing to check.
+	[ "$local_sha" = "$zero" ] && continue
+	run_local_checks "$local_sha" "$remote_sha" || exit 1
+done
+
+exit 0

@@ -1,0 +1,9 @@
+# Example scenario config. Copy and rename, e.g. exp01-dust-slow.yaml
+experiment: example
+seed: 42
+system: E            # A thresholds | B AI only | C twin only | D twin + AI | E full system
+duration_days: 1
+timestep_s: 60
+faults: []           # e.g. [{type: dust, panel: main, rate_per_day: 0.005}]
+attacks: []          # e.g. [{type: replay, delay_s: 10, rate_cap_per_s: 1}]
+timestamp_window_s: 5

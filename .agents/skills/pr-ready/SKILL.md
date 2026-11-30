@@ -1,0 +1,59 @@
+---
+name: pr-ready
+description: Final readiness check before opening or updating a pull request — runs the repo's checks and reports what actually passed. Use right before pushing a branch for the first time, or before asking for review again after addressing feedback.
+---
+
+# PR Ready
+
+The gate between "I think this is done" and "I opened the PR". Every line of the report says what was actually
+run. `NOT_VERIFIED` is the honest answer for a check that was not run this session — never silence, never an
+assumed pass (`AGENTS.md`, "Honest verification").
+
+## Procedure
+
+1. `git status` and `git diff origin/dev...HEAD`: the diff is exactly the intended change. Remove anything unrelated
+   before continuing; don't explain it away in the PR description.
+2. Check the branch name: `<type>/s<seat>-<short-desc>` (for example `feat/s2-verifier-replay`).
+3. Run the checks below. They are cheap here, so run all three for any code change.
+4. Walk the PR template checklist (`.github/pull_request_template.md`) against the diff, item by item.
+5. Fill in the report exactly as it ran.
+
+## Checks
+
+| Check | Command | When |
+|---|---|---|
+| Tests | `uv run pytest` | Any change under `src/`, `tests/`, `experiments/` |
+| Lint | `uv run ruff check .` | Any `.py` change |
+| Format | `uv run ruff format --check .` | Any `.py` change |
+| Lockfile | `uv lock --check` | `pyproject.toml` changed |
+| No secrets | `git diff origin/dev...HEAD --name-only` shows no `.pem/.key/.crt/.p12/.pfx/.der/.csr/.env` | Always |
+| Experiment reproduces | run the experiment script from its saved config and diff `experiments/results/` | Any change under `experiments/` that touches results |
+
+CI (`.github/workflows/ci.yml`) runs tests, lint, format and the secrets check on every PR. Local runs are the
+fast feedback; CI is the authority.
+
+## Repo-specific things to look for in the diff
+
+- **Labels:** nothing under `src/trusttwin/gateway/` opens `labels/` or reads a ground-truth field.
+- **Keys:** no key material in code, tests, logs or fixtures; main and reference panels still use separate
+  KeyProvider instances.
+- **Interfaces:** devices and gateway use the `Clock` and `Sensor` interfaces, not `time.time()` or hardware.
+- **Seats:** the change stays inside the seat's task. A change to another seat's contract
+  (message spec, KeyProvider, Sensor/Clock) is flagged in the PR, not slipped in.
+- **Docs:** an interface change updates `docs/architecture.md`; a plan change has a record in `docs/decisions/`.
+
+## Report
+
+```
+## PR readiness — <branch>
+Diff: <files changed, lines> — unrelated changes: none | <removed>
+Tests:   PASSED (N passed) | FAILED (<summary>) | NOT_VERIFIED: <why>
+Lint:    PASSED | FAILED | NOT_VERIFIED: <why>
+Format:  PASSED | FAILED | NOT_VERIFIED: <why>
+Secrets: none in diff | FOUND: <file>
+Template checklist: <items ticked honestly; items that don't apply say so>
+Ready: YES | NO — <what blocks>
+```
+
+Then open the PR **into `dev`** (`gh pr create --base dev`) with the template filled in and `Closes #<issue>`, report the link, and stop. Do not merge it
+unless someone explicitly asks for that PR to be merged (`AGENTS.md`, "Git and PRs").

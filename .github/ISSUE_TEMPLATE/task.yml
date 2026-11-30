@@ -1,0 +1,32 @@
+name: Task
+description: A seat task from the plan
+labels: ["task"]
+body:
+  - type: dropdown
+    id: seat
+    attributes:
+      label: Seat
+      options: ["Seat 1 — Message format and CUSUM", "Seat 2 — Verifier and digital twin", "Seat 3 — Broker security and virtual devices", "Seat 4 — Attacker and plant simulator", "Seat 5 — Trust response and cause classifier", "Seat 6 — Security evaluation and dashboard", "Seat 7 — Keys and AI baseline"]
+    validations: {required: true}
+  - type: dropdown
+    id: field
+    attributes:
+      label: Field
+      options: ["Cybersecurity", "IoT / AI"]
+    validations: {required: true}
+  - type: textarea
+    id: task
+    attributes:
+      label: Task
+      description: What has to be built, copied from the plan where possible.
+    validations: {required: true}
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+      description: The evidence that shows it works (tests, a recorded run, a table).
+    validations: {required: true}
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes / dependencies

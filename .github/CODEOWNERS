@@ -1,0 +1,7 @@
+# Ammar owns the repo setup and documentation and is auto-requested on these paths.
+# Code review for everything else: any one other student (see CONTRIBUTING.md).
+/docs/          @AmmarAmgad
+/.github/       @AmmarAmgad
+/README.md      @AmmarAmgad
+/CONTRIBUTING.md @AmmarAmgad
+/SECURITY.md    @AmmarAmgad

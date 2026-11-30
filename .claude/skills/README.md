@@ -1,0 +1,46 @@
+# Shared agent skills
+
+19 project skills, committed so every student and every AI tool gets the same versions. A skill is a
+**workflow** that activates when a task matches its `description`; permanent rules live in
+[`AGENTS.md`](../../AGENTS.md) and are never copied into a skill.
+
+**`.claude/skills/` is the source.** It is mirrored to `.agents/skills/` (the folder Codex CLI and other tools
+scan). After adding or changing a skill here:
+
+```bash
+uv run python scripts/sync_agent_skills.py           # regenerate the mirror
+uv run python scripts/sync_agent_skills.py --check   # fail if the mirror is stale
+```
+
+Never edit `.agents/skills/` by hand. Where third-party skills came from: [`THIRD_PARTY_SKILLS.md`](THIRD_PARTY_SKILLS.md).
+
+## Project skills (written for this repo)
+
+| Skill | Use when |
+|---|---|
+| `seat-task-start` | Starting any seat task or issue: scope, other seats' contracts, plan, branch |
+| `experiment-run` | Adding or running an experiment, producing a table or figure, checking a reported number |
+| `stage-handover` | Writing or checking an end-of-stage handover note |
+| `gate-check` | "Are we ready for the gate?", "what's left this stage?" |
+| `pr-ready` | Right before opening or updating a PR |
+| `pr-review` | Reviewing another student's PR or branch (read-only) |
+
+## General engineering (third-party)
+
+| Skill | Use when |
+|---|---|
+| `interview-me` | The ask is underspecified; extract the real goal before planning |
+| `planning-and-task-breakdown` | Breaking a task into ordered, testable steps |
+| `incremental-implementation` | Any change touching more than one file |
+| `test-driven-development` | Implementing logic or fixing a bug |
+| `debugging-and-error-recovery` | Tests fail or behaviour doesn't match expectations |
+| `code-review-and-quality` | Default self-review before a PR |
+| `code-simplification` | Working code that's harder to read than it should be |
+| `security-and-hardening` | Signing, keys, TLS, ACLs, untrusted input, attacker code |
+| `api-and-interface-design` | Designing a contract in `trusttwin.common` or a module boundary |
+| `git-workflow-and-versioning` | Committing, branching, resolving conflicts |
+| `documentation-and-adrs` | Recording a decision in `docs/decisions/`, updating architecture docs |
+| `source-driven-development` | Library-specific code (pvlib, paho-mqtt, scikit-learn, XGBoost, Streamlit) where docs matter |
+| `doubt-driven-development` | A high-stakes or unfamiliar decision that deserves an adversarial second look |
+
+Match the skill to the task; don't run every skill on every change.

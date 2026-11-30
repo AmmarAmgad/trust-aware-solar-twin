@@ -1,0 +1,21 @@
+name: Bug
+description: Something is broken
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what you expected
+    validations: {required: true}
+  - type: textarea
+    id: repro
+    attributes:
+      label: How to reproduce
+      description: Commands, config file and seed.
+    validations: {required: true}
+  - type: textarea
+    id: logs
+    attributes:
+      label: Output / logs
+      description: Remove any keys or secrets before pasting.
+      render: text
