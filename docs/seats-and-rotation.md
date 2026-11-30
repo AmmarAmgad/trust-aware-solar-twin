@@ -11,12 +11,12 @@ in Stage 1) and the rotation table below follows from it.
 | # | Name | GitHub | Field background |
 |---|---|---|---|
 | _TBD_ | Ammar | [@AmmarAmgad](https://github.com/AmmarAmgad) | |
-| _TBD_ | | [@omar032-AI](https://github.com/omar032-AI) | |
-| _TBD_ | | [@tuqamohamed5](https://github.com/tuqamohamed5) | |
-| _TBD_ | | [@taspiihalazap](https://github.com/taspiihalazap) | |
-| _TBD_ | | [@asseeltarek123](https://github.com/asseeltarek123) | |
-| _TBD_ | | [@muhammedmamdoh](https://github.com/muhammedmamdoh) | |
-| _TBD_ | | [@mohhaamedll](https://github.com/mohhaamedll) | |
+| _TBD_ | Omar | [@omar032-AI](https://github.com/omar032-AI) | |
+| _TBD_ | Tuqa | [@tuqamohamed5](https://github.com/tuqamohamed5) | |
+| _TBD_ | Tasbih | [@taspiihalazap](https://github.com/taspiihalazap) | |
+| _TBD_ | Asseel | [@asseeltarek123](https://github.com/asseeltarek123) | |
+| _TBD_ | Bondok | [@muhammedmamdoh](https://github.com/muhammedmamdoh) | |
+| _TBD_ | Megz | [@mohhaamedll](https://github.com/mohhaamedll) | |
 
 Ammar (@AmmarAmgad) also owns the repo and documentation (not a seat role).
 

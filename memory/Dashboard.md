@@ -27,7 +27,7 @@ The one "where are we now" note. Keep it under a screen; link rather than copy. 
 
 ## Open questions
 
-- Stage 1 seat numbers and the students' names (only GitHub handles so far).
+- Stage 1 seat numbers.
 
 ## Recent notes
 
