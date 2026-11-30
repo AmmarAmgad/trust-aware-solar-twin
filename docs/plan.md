@@ -90,7 +90,8 @@ Further ideas are kept for Stage 6 or later (section 6).
 
 ## 3. Working rules
 
-- Each feature on its own branch, merged by pull request reviewed by one other student, ideally from the other field.
+- Each feature on its own branch, merged into `dev` by pull request once CI is green; reviews are optional
+  (decision 0005).
 - Labels never sit in files a detector reads. Every experiment has a fixed seed and a saved config.
 - Attacks run only on an isolated network, with a rate cap, a kill switch and one student supervising, including
   the clock-shift, MQTT and stealthy-drift attacks.

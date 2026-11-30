@@ -23,7 +23,7 @@ Never edit `.agents/skills/` by hand. Where third-party skills came from: [`THIR
 | `stage-handover` | Writing or checking an end-of-stage handover note |
 | `gate-check` | "Are we ready for the gate?", "what's left this stage?" |
 | `pr-ready` | Right before opening or updating a PR |
-| `pr-review` | Reviewing another student's PR or branch (read-only) |
+| `pr-review` | When someone asks for a review of a PR or branch (read-only; reviews are optional) |
 
 ## General engineering (third-party)
 

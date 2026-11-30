@@ -70,7 +70,7 @@ while read -r _local_ref local_sha remote_ref remote_sha; do
 
 			  x Refusing to push directly to '$p'.
 
-			  Work reaches dev through a pull request with one review and green CI
+			  Work reaches dev through a pull request with green CI
 			  (CONTRIBUTING.md, AGENTS.md "Git and PRs"). main only gets the final
 			  dev -> main PR.
 

@@ -102,14 +102,15 @@ student holding the seat does both.** Each gets its own issue, labelled `cyber` 
   Types: feat, fix, docs, test, exp, chore.
 - Commit messages: `type(scope): imperative summary`, for example `feat(verifier): reject stale timestamps`.
 - PRs use the template in `.github/pull_request_template.md`; fill in its checklist honestly. Write
-  `Closes #<issue>`. One human reviewer from another student is required.
+  `Closes #<issue>`. A review from another student is **not required** (decision 0005); green CI is. Anyone may
+  still ask for a review, and the owning seat should see a change to its contract (see "Seats").
 - When a task is done and its checks pass (the `pr-ready` skill), push the branch, open the PR, report the link,
-  and stop. Students review; the PR is not the agent's to merge on its own initiative.
+  and stop. The PR is not the agent's to merge on its own initiative.
 - **Merge only when someone explicitly asks for that specific PR to be merged.** Before merging, check CI and the
-  review: if CI is red or no other student has approved, say so and merge only if they confirm. Use squash and
-  merge and delete the branch.
-- Never push to `dev` or `main` directly, target a PR at `main`, force-push a shared branch, skip hooks (`--no-verify`), or change branch
-  protection, labels or milestones unless the repo owner asks.
+  if CI is red or still running, say so and merge only if they confirm. Use squash and merge and delete the
+  branch.
+- Never push to `dev` or `main` directly, target a PR at `main`, force-push a shared branch, skip hooks
+  (`--no-verify`), or change branch protection, labels or milestones unless the repo owner asks.
 
 ## Docs
 

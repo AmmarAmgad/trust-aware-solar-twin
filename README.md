@@ -73,8 +73,8 @@ docs/           plan, architecture, specs, gates, handovers, decisions, meetings
 
 ## How we work
 
-- One branch per feature, merged by a pull request reviewed by **one other student**, ideally from the
-  other field. See [`CONTRIBUTING.md`](CONTRIBUTING.md).
+- One branch per feature, merged into `dev` by a pull request once CI is green (reviews optional). See
+  [`CONTRIBUTING.md`](CONTRIBUTING.md).
 - Labels never sit in files a detector reads. Every experiment has a fixed seed and a saved config.
 - Attacks run only on an isolated network with a rate cap, a kill switch and a supervising student. See
   [`SECURITY.md`](SECURITY.md).

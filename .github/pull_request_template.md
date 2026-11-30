@@ -23,4 +23,4 @@ uv run pytest
 - [ ] Attack code respects the rate cap and kill switch (if applicable)
 - [ ] Docs updated if behaviour, an interface or the plan changed
 
-**Reviewer:** one other student, ideally from the other field.
+**Review:** optional. Merge once CI is green. If this changes another seat's contract, tag that seat's holder.

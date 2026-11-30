@@ -16,6 +16,7 @@ The one "where are we now" note. Keep it under a screen; link rather than copy. 
 - Team: all 7 GitHub handles are in `docs/seats-and-rotation.md`; seat numbers still _TBD_.
 - GitHub: private repo `AmmarAmgad/trust-aware-solar-twin`, default branch `dev`; 6 members invited with
   write access on 2026-11-30.
+- **Reviews:** not required; PRs merge into `dev` on green CI ([decision 0005](../docs/decisions/0005-no-required-pr-review.md)).
 - **Branches:** `dev` is the working branch (PRs go into `dev`); `main` is untouched until the end. See
   [[2026-11-30-dev-working-branch]].
 

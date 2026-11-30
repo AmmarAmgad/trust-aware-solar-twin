@@ -1,12 +1,13 @@
 ---
 name: pr-review
-description: Read-only first-pass review of another student's branch or PR against dev. Use when asked to review a teammate's work, before approving a PR, or when checking an unmerged branch without changing it.
+description: Read-only first-pass review of another student's branch or PR against dev. Reviews are optional in this repo; use when someone asks for a review of a teammate's work or wants an unmerged branch checked without changing it.
 ---
 
 # PR Review
 
-A read-only first pass that produces a recommendation. The human reviewer (one other student, ideally from the
-other field) still owns the approval. Do not rewrite the author's implementation.
+A read-only first pass that produces a recommendation. Reviews are optional here (decision 0005), so this runs
+only when someone asks for one; the author still decides what to change. Do not rewrite the author's
+implementation.
 
 ## Setup: inspect without changing either branch
 
