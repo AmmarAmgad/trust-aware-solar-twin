@@ -5,15 +5,18 @@ up (student 7 wraps to seat 1). Any other order works as long as each seat has e
 
 ## Students
 
+Seat numbers for Stage 1 are not assigned yet. When they are, add the number to each row (student N takes seat N
+in Stage 1) and the rotation table below follows from it.
+
 | # | Name | GitHub | Field background |
 |---|---|---|---|
-| 1 | _TBD_ | _TBD_ | |
-| 2 | _TBD_ | _TBD_ | |
-| 3 | _TBD_ | _TBD_ | |
-| 4 | _TBD_ | _TBD_ | |
-| 5 | _TBD_ | _TBD_ | |
-| 6 | _TBD_ | _TBD_ | |
-| 7 | _TBD_ | _TBD_ | |
+| _TBD_ | Ammar | [@AmmarAmgad](https://github.com/AmmarAmgad) | |
+| _TBD_ | | [@omar032-AI](https://github.com/omar032-AI) | |
+| _TBD_ | | [@tuqamohamed5](https://github.com/tuqamohamed5) | |
+| _TBD_ | | [@taspiihalazap](https://github.com/taspiihalazap) | |
+| _TBD_ | | [@asseeltarek123](https://github.com/asseeltarek123) | |
+| _TBD_ | | [@muhammedmamdoh](https://github.com/muhammedmamdoh) | |
+| _TBD_ | | [@mohhaamedll](https://github.com/mohhaamedll) | |
 
 Ammar (@AmmarAmgad) also owns the repo and documentation (not a seat role).
 

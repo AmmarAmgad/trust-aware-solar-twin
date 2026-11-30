@@ -13,7 +13,9 @@ The one "where are we now" note. Keep it under a screen; link rather than copy. 
 - **Stage 1: Contracts and walking skeleton.** Gate 1 due **12 Dec 2026**. Not passed.
 - Repo scaffold, plan of record, CI and agent setup (AGENTS.md, skills, path rules, push hook, this vault) are in
   place. No code yet beyond package stubs and a smoke test.
-- Seat assignments: still _TBD_ in `docs/seats-and-rotation.md`.
+- Team: all 7 GitHub handles are in `docs/seats-and-rotation.md`; seat numbers still _TBD_.
+- GitHub: private repo `AmmarAmgad/trust-aware-solar-twin`, default branch `dev`; 6 members invited with
+  write access on 2026-11-30.
 - **Branches:** `dev` is the working branch (PRs go into `dev`); `main` is untouched until the end. See
   [[2026-11-30-dev-working-branch]].
 
@@ -25,7 +27,7 @@ The one "where are we now" note. Keep it under a screen; link rather than copy. 
 
 ## Open questions
 
-- Students' names and GitHub handles for the seat table.
+- Stage 1 seat numbers and the students' names (only GitHub handles so far).
 
 ## Recent notes
 
