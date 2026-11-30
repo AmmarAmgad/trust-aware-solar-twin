@@ -8,7 +8,7 @@ up (student 7 wraps to seat 1). Any other order works as long as each seat has e
 Seat numbers for Stage 1 are not assigned yet. When they are, add the number to each row (student N takes seat N
 in Stage 1) and the rotation table below follows from it.
 
-| # | Name | GitHub | Field background |
+| # | Name | GitHub | Study background |
 |---|---|---|---|
 | _TBD_ | Ammar | [@AmmarAmgad](https://github.com/AmmarAmgad) | |
 | _TBD_ | Omar | [@omar032-AI](https://github.com/omar032-AI) | |
@@ -21,6 +21,10 @@ in Stage 1) and the rotation table below follows from it.
 Ammar (@AmmarAmgad) also owns the repo and documentation (not a seat role).
 
 ## Seats
+
+In every stage each seat has **two tasks, a cybersecurity task and an IoT / AI task**, and the seat holder does
+both (see the stage tables in [`plan.md`](plan.md)). Rotating seats means every student works on both sides over
+the project. *Study background* above is only used to pick a reviewer from the other side.
 
 | Seat | Area |
 |---|---|

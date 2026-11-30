@@ -14,8 +14,10 @@ change that redesigned another seat's interface.
 gh issue view <n>                       # labels: seat-N, field (cyber | iot-ai), stage
 ```
 
-- Read the seat's row for the current stage in `docs/plan.md` (sections "Stage 1" … "Stage 5"; each row has a
-  cyber task and an iot-ai task). The current stage and its deadline are in `docs/gates.md` and the README.
+- Read the seat's row for the current stage in `docs/plan.md` (sections "Stage 1" … "Stage 5"). **Every seat has
+  two tasks per stage, a Cybersecurity task and an IoT / AI task, and the holder does both.** Each has its own
+  issue (`cyber` or `iot-ai` label); confirm which one this is, and note where the two meet (for example seat 1's
+  signing library and its CUSUM, or seat 2's Verifier feeding its twin). The current stage and its deadline are in `docs/gates.md` and the README.
 - Note the tag: **COMMIT** work belongs to the stage; **STRETCH** work only starts once the stage's gate work is
   done. If the issue is STRETCH and the gate isn't passed, say so before starting.
 - Check who holds the seat this stage in `docs/seats-and-rotation.md`.
