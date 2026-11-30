@@ -5,19 +5,26 @@ up (student 7 wraps to seat 1). Any other order works as long as each seat has e
 
 ## Students
 
-| # | Name | GitHub | Field background |
+Seat numbers for Stage 1 are not assigned yet. When they are, add the number to each row (student N takes seat N
+in Stage 1) and the rotation table below follows from it.
+
+| # | Name | GitHub | Study background |
 |---|---|---|---|
-| 1 | _TBD_ | _TBD_ | |
-| 2 | _TBD_ | _TBD_ | |
-| 3 | _TBD_ | _TBD_ | |
-| 4 | _TBD_ | _TBD_ | |
-| 5 | _TBD_ | _TBD_ | |
-| 6 | _TBD_ | _TBD_ | |
-| 7 | _TBD_ | _TBD_ | |
+| _TBD_ | Ammar | [@AmmarAmgad](https://github.com/AmmarAmgad) | |
+| _TBD_ | Omar | [@omar032-AI](https://github.com/omar032-AI) | |
+| _TBD_ | Tuqa | [@tuqamohamed5](https://github.com/tuqamohamed5) | |
+| _TBD_ | Tasbih | [@taspiihalazap](https://github.com/taspiihalazap) | |
+| _TBD_ | Asseel | [@asseeltarek123](https://github.com/asseeltarek123) | |
+| _TBD_ | Bondok | [@muhammedmamdoh](https://github.com/muhammedmamdoh) | |
+| _TBD_ | Megz | [@mohhaamedll](https://github.com/mohhaamedll) | |
 
 Ammar (@AmmarAmgad) also owns the repo and documentation (not a seat role).
 
 ## Seats
+
+In every stage each seat has **two tasks, a cybersecurity task and an IoT / AI task**, and the seat holder does
+both (see the stage tables in [`plan.md`](plan.md)). Rotating seats means every student works on both sides over
+the project. *Study background* above is only used to pick a reviewer from the other side.
 
 | Seat | Area |
 |---|---|

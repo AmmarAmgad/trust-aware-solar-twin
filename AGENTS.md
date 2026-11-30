@@ -76,9 +76,10 @@ and ruff format --check. CI runs the same three on every PR, plus a check that n
 ## Seats: who owns what
 
 The work is split into 7 seats ([docs/seats-and-rotation.md](docs/seats-and-rotation.md)), and students rotate
-seats every stage. Each task belongs to one seat. When helping a student:
+seats every stage. **In every stage, each seat has two tasks: a cybersecurity task and an IoT / AI task, and the
+student holding the seat does both.** Each gets its own issue, labelled `cyber` or `iot-ai`. When helping a student:
 
-- Stay within their seat's task, which is written in the issue and in [docs/plan.md](docs/plan.md). If a change
+- Stay within their seat's tasks, which are written in the issues and in [docs/plan.md](docs/plan.md). If a change
   would redesign another seat's interface (for example, editing the message spec when the task is CUSUM), stop and
   say so rather than doing it.
 - Match existing contracts in `trusttwin.common` instead of inventing parallel ones.
