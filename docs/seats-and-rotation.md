@@ -5,18 +5,19 @@ up (student 7 wraps to seat 1). Any other order works as long as each seat has e
 
 ## Students
 
-Seat numbers for Stage 1 are not assigned yet. When they are, add the number to each row (student N takes seat N
-in Stage 1) and the rotation table below follows from it.
+The number is the student's Stage 1 seat (student N takes seat N in Stage 1), and the rotation table below follows
+from it. Seats 3, 5 and 7 are still to be assigned between Omar, Bondok and Megz; fill in their numbers when that
+is decided.
 
 | # | Name | GitHub | Study background |
 |---|---|---|---|
-| _TBD_ | Ammar | [@AmmarAmgad](https://github.com/AmmarAmgad) | |
-| _TBD_ | Omar | [@omar032-AI](https://github.com/omar032-AI) | |
-| _TBD_ | Tuqa | [@tuqamohamed5](https://github.com/tuqamohamed5) | |
-| _TBD_ | Tasbih | [@taspiihalazap](https://github.com/taspiihalazap) | |
-| _TBD_ | Asseel | [@asseeltarek123](https://github.com/asseeltarek123) | |
-| _TBD_ | Bondok | [@muhammedmamdoh](https://github.com/muhammedmamdoh) | |
-| _TBD_ | Megz | [@mohhaamedll](https://github.com/mohhaamedll) | |
+| 1 | Ammar | [@AmmarAmgad](https://github.com/AmmarAmgad) | |
+| 2 | Tasbih | [@taspiihalazap](https://github.com/taspiihalazap) | |
+| 4 | Tuqa | [@tuqamohamed5](https://github.com/tuqamohamed5) | |
+| 6 | Asseel | [@asseeltarek123](https://github.com/asseeltarek123) | |
+| _TBD_ (3, 5 or 7) | Omar | [@omar032-AI](https://github.com/omar032-AI) | |
+| _TBD_ (3, 5 or 7) | Bondok | [@muhammedmamdoh](https://github.com/muhammedmamdoh) | |
+| _TBD_ (3, 5 or 7) | Megz | [@mohhaamedll](https://github.com/mohhaamedll) | |
 
 Ammar (@AmmarAmgad) also owns the repo and documentation (not a seat role).
 
