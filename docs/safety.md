@@ -1,6 +1,6 @@
 # Safety
 
-## Electrical (Stage 5 and any hardware work)
+## Electrical (phase P6 and any hardware work)
 
 > Earlier documents describe running the reference panel at short circuit and a 10 Ω load. **This plan does not
 > confirm that is safe.**
@@ -10,7 +10,7 @@ Before any wiring:
 1. Check every part against the panel datasheets: V<sub>oc</sub> and I<sub>sc</sub> of the 100 W and 10 W panels.
 2. Fuse the circuit.
 3. Never connect the battery directly.
-4. An **instructor or qualified person reviews the wiring and supervises the first power-up**. No hardware task
+4. An **instructor or qualified person reviews the wiring and supervises the first power-up** (task P6.1). No hardware task
    starts before that.
 5. eFuse burning is permanent: try it on a spare board first. Each board gets its own key.
 
@@ -22,5 +22,5 @@ Record each review here:
 
 ## Attacks
 
-See [`../SECURITY.md`](../SECURITY.md#running-attacks): isolated network, rate cap, kill switch, supervising
+See [`../SECURITY.md`](../SECURITY.md#running-attacks): local broker or isolated network only, rate cap, kill switch, supervising
 student, seeded config, logged run.
