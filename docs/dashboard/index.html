@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Dev Dashboard · Solar Trust Twin</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23ffb02e'/%3E%3Cstop offset='1' stop-color='%23ff5c6c'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='url(%23g)'/%3E%3Ctext x='16' y='21.5' font-family='Consolas,monospace' font-size='14' font-weight='800' text-anchor='middle' fill='%23000'%3EST%3C/text%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@500;600;700&display=swap">
 <style>
@@ -77,6 +78,8 @@ select.sm{min-height:28px;font-size:12px;border-radius:7px;padding:0 6px}
 .st-doing{background:rgba(77,163,255,.12);color:var(--doing);border-color:rgba(77,163,255,.35)}
 .st-ready{background:rgba(255,210,63,.1);color:var(--ready);border-color:rgba(255,210,63,.35)}
 .st-blocked{background:rgba(255,92,108,.08);color:#ff8a96;border-color:rgba(255,92,108,.3)}
+.st-open{background:var(--panel3);color:var(--muted);border-color:var(--line2)}
+.iss{font-family:var(--mono);font-size:11px;font-weight:700;color:var(--muted)}
 .trk{display:inline-flex;align-items:center;gap:6px;font-family:var(--mono);font-size:11px;font-weight:700;color:var(--tc);white-space:nowrap}
 .trk::before{content:"";width:8px;height:8px;border-radius:2px;background:var(--tc)}
 .dep{display:inline-flex;align-items:center;gap:4px;font-family:var(--mono);font-size:11.5px;font-weight:700;padding:2px 7px;border-radius:6px;border:1px solid var(--line2);background:var(--panel2);color:var(--text);cursor:pointer}
@@ -137,6 +140,7 @@ button.chk{cursor:pointer}
 .edge{fill:none;stroke-width:1.6;opacity:.5;transition:opacity .15s,stroke-width .15s}
 .edge.hl{opacity:1;stroke-width:2.6}
 .edge.fade{opacity:.07}
+.edge.inner{stroke-dasharray:4 3}
 .legend{display:flex;flex-wrap:wrap;gap:8px 14px}
 @media (max-width:1100px){.flow{grid-template-columns:1fr;gap:18px}.flow svg{display:none}}
 
@@ -229,6 +233,9 @@ const depChip = (id) => `<button type="button" class="dep ${isDone(id) ? "done" 
 const handBtn = (t, small = true) => t.handoff
   ? `<a class="btn ${small ? "sm" : ""}" href="${esc(url(t.handoff))}" target="_blank" rel="noopener">Open handoff ↗</a>`
   : `<span class="btn ${small ? "sm" : ""}" aria-disabled="true">No handoff yet</span>`;
+// Branch type from AGENTS.md: P0 produces design documents, the EXP track produces experiments, the rest is code.
+const branchType = (t) => phaseOf(t.id) === "P0" ? "docs" : t.track === "EXP" ? "exp" : "feat";
+const issueTag = (t) => t.issue ? `<span class="iss" title="GitHub issue">#${esc(t.issue)}</span>` : "";
 const slug = (s) => s.toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 const ownerSelect = (t, cls = "sm") => `<select class="${cls}" data-owner="${t.id}" aria-label="Owner of ${t.id}" ${LIVE ? "" : RO}>
   <option value="">— unassigned —</option>${PLAN.meta.team.map((m) => `<option ${t.owner === m ? "selected" : ""}>${esc(m)}</option>`).join("")}</select>`;
@@ -273,11 +280,11 @@ function promptFor(t) {
 ``,
 `5. Workflow:`,
 `   - Mark it started: ${CLI} start ${t.id} --owner ${who}${t.issue ? ` --issue ${t.issue}` : ""}`,
-`   - Branch from dev: feat/${t.id.toLowerCase()}-${slug(t.title)}`,
+`   - Branch from dev: ${branchType(t)}/${t.id.toLowerCase()}-${slug(t.title)}`,
 `   - Stay inside this task. If the work needs another task's area, stop and say so.`,
 `   - Add tests; run uv run pytest, uv run ruff check . and uv run ruff format --check .`,
 `   - Write the handoff at ${handoffPath(t.id)} from ${PLAN.meta.handoffTemplate || "docs/handoff/TEMPLATE.md"}`,
-`   - Mark it done: ${CLI} done ${t.id}  (commit the docs/dashboard/plan-data.js change in the same PR)`,
+`   - Mark it done: ${CLI} done ${t.id}  (commit docs/dashboard/plan-data.js and docs/plan-tasks.md in the same PR)`,
 `   - Push, open a PR into dev${t.issue ? ` with "Closes #${t.issue}"` : ""}, give me the link and stop. Do not merge.`,
 ``,
 `End with the report format from AGENTS.md. Anything you did not run is NOT_VERIFIED.`,
@@ -296,9 +303,11 @@ const NAV = [
   ["Structure", [["flow", "Phase flow"], ["features", "Required features"], ["table", "Dependency table"], ["contracts", "Contracts"], ["gates", "Phase gates"]]],
   ["Help", [["howto", "How it works"]]],
 ];
+// Section numbers come from NAV, so the sidebar and the headings always agree.
+const NUM = Object.fromEntries(NAV.flatMap(([, items]) => items).map(([id], i) => [id, String(i + 1).padStart(2, "0")]));
+const LINKS = [["Plan", "docs/plan.md"], ["Plan PDF", "docs/references/plan-2026-12-04.pdf"], ["Decisions", "docs/decisions/README.md"]];
 function renderSide() {
   const counts = { mine: me ? PLAN.tasks.filter((t) => t.owner === me && t.status !== "done").length : "", ready: PLAN.tasks.filter((t) => state(t) === "ready").length, table: PLAN.tasks.length, contracts: PLAN.contracts.length };
-  let n = 0;
   $("#side").innerHTML = `
     <div class="brand"><div class="logo" aria-hidden="true">ST</div><div><b>Solar Trust Twin</b><small>dev dashboard</small></div></div>
     <div class="me">
@@ -306,8 +315,9 @@ function renderSide() {
       <select id="meSel"><option value="">— pick your name —</option>${PLAN.meta.team.map((m) => `<option ${m === me ? "selected" : ""}>${esc(m)}</option>`).join("")}</select>
       <div class="mode ${LIVE ? "live" : "ro"}" title="${LIVE ? "Changes are written to docs/dashboard/plan-data.js" : "Opened as a file: run the board server to edit"}"><i></i>${LIVE ? "LIVE · editing on" : "READ-ONLY · file view"}</div>
     </div>
-    <nav class="nav">${NAV.map(([g, items]) => `<div class="grp">${g}</div>` + items.map(([id, label]) => `<a href="#${id}" data-nav="${id}"><span class="n">${String(++n).padStart(2, "0")}</span>${label}<span class="c">${counts[id] ?? ""}</span></a>`).join("")).join("")}</nav>
+    <nav class="nav">${NAV.map(([g, items]) => `<div class="grp">${g}</div>` + items.map(([id, label]) => `<a href="#${id}" data-nav="${id}"><span class="n">${NUM[id]}</span>${label}<span class="c">${counts[id] ?? ""}</span></a>`).join("")).join("")}</nav>
     <div class="foot">
+      ${LINKS.map(([label, path]) => `<a class="btn sm" href="${esc(url(path))}" target="_blank" rel="noopener">${label} ↗</a>`).join("")}
       <a class="btn sm" href="${esc(PLAN.meta.repo)}" target="_blank" rel="noopener">Repo ↗</a>
       <a class="btn sm" href="${esc(PLAN.meta.repo)}/issues" target="_blank" rel="noopener">Issues ↗</a>
       <a class="btn sm" href="${esc(PLAN.meta.repo)}/pulls" target="_blank" rel="noopener">PRs ↗</a>
@@ -357,18 +367,18 @@ function render() {
   <section class="panel" id="mine">${renderMine()}</section>
 
   <section class="panel" id="team">
-    <div class="sec-head"><h2><span>02</span>Team board</h2><span class="tag">Who owns what · pick tasks with the owner dropdown</span></div>
+    <div class="sec-head"><h2><span>${NUM.team}</span>Team board</h2><span class="tag">Who owns what · pick tasks with the owner dropdown</span></div>
     <div class="team">${renderLanes()}</div>
   </section>
 
   <section class="panel" id="ready">
-    <div class="sec-head"><h2><span>03</span>Ready to pick up</h2><span class="tag">Every input is done · take one, read its input handoffs, start</span></div>
+    <div class="sec-head"><h2><span>${NUM.ready}</span>Ready to pick up</h2><span class="tag">Every input is done · take one, read its input handoffs, start</span></div>
     <div class="grid-cards">${all.filter((t) => state(t) === "ready").map((t) => taskCard(t, { owner: true })).join("") || `<div class="empty">Nothing ready. Finish an in-progress task to unlock the next ones.</div>`}</div>
   </section>
 
   <section class="panel" id="flow">
     <div class="sec-head">
-      <h2><span>04</span>Phase flow</h2>
+      <h2><span>${NUM.flow}</span>Phase flow</h2>
       <div class="flow-tabs" role="tablist" aria-label="Phase">${PLAN.phases.map((p) => `<button type="button" role="tab" aria-selected="${p.id === flowPhase}" class="${p.id === flowPhase ? "on" : ""}" data-phase="${p.id}">${p.id}</button>`).join("")}</div>
     </div>
     <div id="flowGoal" class="mono" style="color:var(--muted);font-size:12.5px;margin:-4px 0 14px"></div>
@@ -377,14 +387,14 @@ function render() {
   </section>
 
   <section class="panel" id="features">
-    <div class="sec-head"><h2><span>05</span>Required features</h2><span class="tag">The supervisor's 7 features · all mandatory</span></div>
+    <div class="sec-head"><h2><span>${NUM.features}</span>Required features</h2><span class="tag">The supervisor's 7 features · all mandatory</span></div>
     <div class="feats">${PLAN.features.map((f) => { const d = f.tasks.filter(isDone).length; const p = Math.round((d / f.tasks.length) * 100); return `
       <div class="feat"><div style="display:flex;justify-content:space-between;gap:8px"><span class="nm">${esc(f.name)}</span><span class="mono" style="color:var(--muted);font-size:12px">${d}/${f.tasks.length}</span></div>
       <div class="bar"><i style="width:${p}%"></i></div><div class="deps">${f.tasks.map(depChip).join("")}</div></div>`; }).join("")}</div>
   </section>
 
   <section class="panel" id="table">
-    <div class="sec-head"><h2><span>06</span>Master dependency table</h2><span class="tag">Depends on → task → unlocks</span></div>
+    <div class="sec-head"><h2><span>${NUM.table}</span>Master dependency table</h2><span class="tag">Depends on → task → unlocks</span></div>
     <div class="filters">
       <input id="fq" type="search" placeholder="Search tasks, ids, owners…" aria-label="Search tasks" value="${esc(filters.q)}">
       <select id="fphase" aria-label="Filter by phase"><option value="">All phases</option>${PLAN.phases.map((p) => `<option value="${p.id}" ${filters.phase === p.id ? "selected" : ""}>${p.id} · ${esc(p.name)}</option>`).join("")}</select>
@@ -399,7 +409,7 @@ function render() {
   </section>
 
   <section class="panel" id="contracts">
-    <div class="sec-head"><h2><span>07</span>Cross-track contracts</h2><span class="tag">Interfaces one track produces and others consume · frozen = change only via a decision record</span></div>
+    <div class="sec-head"><h2><span>${NUM.contracts}</span>Cross-track contracts</h2><span class="tag">Interfaces one track produces and others consume · frozen = change only via a decision record</span></div>
     <div class="tbl-wrap"><table>
       <thead><tr><th scope="col">ID</th><th scope="col">Contract</th><th scope="col">What it fixes</th><th scope="col">Owner tasks</th><th scope="col">Used by</th><th scope="col">File</th><th scope="col">Status</th></tr></thead>
       <tbody>${PLAN.contracts.map((c) => { const users = PLAN.tasks.filter((t) => (t.uses || []).includes(c.id)).map((t) => t.id); return `
@@ -416,15 +426,15 @@ function render() {
   </section>
 
   <section class="panel" id="gates">
-    <div class="sec-head"><h2><span>08</span>Phase gates</h2><span class="tag">A phase is done when its gate passes with evidence${LIVE ? " · click a box to tick it" : ""}</span></div>
+    <div class="sec-head"><h2><span>${NUM.gates}</span>Phase gates</h2><span class="tag">A phase is done when its gate passes with evidence${LIVE ? " · click a box to tick it" : ""}</span></div>
     <div class="gates">${PLAN.phases.map((p) => `
-      <div class="gate"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="mono" style="font-weight:700;color:var(--ok)">${p.id}</span><span class="chip ${p.gate.every((g) => g.done) ? "st-done" : "st-blocked"}">${p.gate.every((g) => g.done) ? "✓ PASSED" : `${p.gate.filter((g) => g.done).length}/${p.gate.length}`}</span></div>
+      <div class="gate"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="mono" style="font-weight:700;color:var(--ok)">${p.id}</span><span class="chip ${p.gate.every((g) => g.done) ? "st-done" : "st-open"}">${p.gate.every((g) => g.done) ? "✓ PASSED" : `${p.gate.filter((g) => g.done).length}/${p.gate.length}`}</span></div>
       <div style="font-family:var(--head);font-weight:600;margin-top:4px">${esc(p.name)}</div>
       <ul>${p.gate.map((g, i) => `<li class="${g.done ? "ok" : ""}">${LIVE ? `<button type="button" class="chk ${g.done ? "on" : ""}" data-gate="${p.id}" data-i="${i}" aria-pressed="${!!g.done}" aria-label="${p.id} gate item ${i + 1}">${g.done ? "✓" : ""}</button>` : `<span class="chk ${g.done ? "on" : ""}">${g.done ? "✓" : ""}</span>`}<span>${esc(g.text)}</span></li>`).join("")}</ul></div>`).join("")}</div>
   </section>
 
   <section class="panel howto" id="howto">
-    <div class="sec-head"><h2><span>09</span>How it works</h2><span class="tag">One file, two ways to change it</span></div>
+    <div class="sec-head"><h2><span>${NUM.howto}</span>How it works</h2><span class="tag">One file, two ways to change it</span></div>
     <div class="steps">
       <div class="step"><div class="k">1 · ONE SOURCE</div><p style="margin:6px 0 0;color:var(--muted)">Everything here comes from <code>docs/dashboard/plan-data.js</code>. The dashboard and every AI agent read and write that same file through <code>scripts/plan_board.py</code>, so the rules are the same for both.</p></div>
       <div class="step"><div class="k">2 · EDIT FROM HERE</div><pre>uv run python scripts/plan_board.py serve
@@ -433,7 +443,7 @@ function render() {
 → plan_board.py assign P1.3 Ammar
 "I finished P1.3"
 → plan_board.py done P1.3</pre><p style="margin:6px 0 0;color:var(--muted)">An open dashboard shows the change within a few seconds.</p></div>
-      <div class="step"><div class="k">4 · SHARE IT</div><p style="margin:6px 0 0;color:var(--muted)">Changes are local until committed. Put the <code>plan-data.js</code> change in the same PR as the work; everyone sees it once the PR is merged into <code>dev</code>.</p></div>
+      <div class="step"><div class="k">4 · SHARE IT</div><p style="margin:6px 0 0;color:var(--muted)">Changes are local until committed. Every change rewrites <code>plan-data.js</code> and <code>docs/plan-tasks.md</code>; put both in the same PR as the work; everyone sees it once the PR is merged into <code>dev</code>.</p></div>
     </div>
     <ul style="margin:16px 0 0;padding-left:18px;color:var(--muted)">
       <li>Rules the tool enforces: owners must be on the team; a task starts only when every input is done; a task is done only when its handoff file <code>docs/handoff/P&lt;n&gt;/P&lt;n&gt;.&lt;m&gt;.md</code> exists.</li>
@@ -449,7 +459,7 @@ function render() {
 
 function taskCard(t, { owner = false, acts = true } = {}) {
   return `<div class="card" style="--tc:${tc(t)}" data-open="${t.id}" tabindex="0" role="button" aria-label="${t.id} ${esc(t.title)}">
-    <div class="r1"><span class="id">${t.id}</span>${stChip(t)}</div>
+    <div class="r1"><span class="id">${t.id} ${issueTag(t)}</span>${stChip(t)}</div>
     <div class="t">${esc(t.title)}</div>
     <div class="after">${t.deps.length ? "after " + t.deps.join(", ") : "no inputs: start any time"}</div>
     ${acts ? `<div class="acts">${owner ? ownerSelect(t) : ""}<button type="button" class="btn sm" data-prompt="${t.id}">⧉ Copy prompt</button></div>` : ""}
@@ -457,7 +467,7 @@ function taskCard(t, { owner = false, acts = true } = {}) {
 }
 
 function renderMine() {
-  const head = `<div class="sec-head"><h2><span>01</span>My tasks</h2><span class="tag">${me ? `${esc(me)} · what you own and what you can take next` : "Pick your name in the sidebar"}</span></div>`;
+  const head = `<div class="sec-head"><h2><span>${NUM.mine}</span>My tasks</h2><span class="tag">${me ? `${esc(me)} · what you own and what you can take next` : "Pick your name in the sidebar"}</span></div>`;
   if (!me) return head + `<div class="empty">Choose who you are in the sidebar (“I am”). Your tasks, and the ones you can take next, show up here.</div>`;
   const mine = PLAN.tasks.filter((t) => t.owner === me).sort((a, b) => ORDER[state(a)] - ORDER[state(b)]);
   const next = PLAN.tasks.filter((t) => !t.owner && state(t) === "ready");
@@ -466,7 +476,7 @@ function renderMine() {
     <div class="grid-cards">${mine.map((t) => taskCard(t)).join("") || `<div class="empty">You have no tasks yet. Take one from the list below.</div>`}</div>
     <div class="tag" style="margin:18px 0 10px">Free and ready: take one</div>
     <div class="grid-cards">${next.map((t) => `<div class="card" style="--tc:${tc(t)}" data-open="${t.id}" tabindex="0" role="button" aria-label="${t.id} ${esc(t.title)}">
-      <div class="r1"><span class="id">${t.id}</span>${stChip(t)}</div><div class="t">${esc(t.title)}</div>
+      <div class="r1"><span class="id">${t.id} ${issueTag(t)}</span>${stChip(t)}</div><div class="t">${esc(t.title)}</div>
       <div class="acts"><button type="button" class="btn sm primary" data-take="${t.id}" ${LIVE ? "" : RO}>Take it</button><button type="button" class="btn sm" data-prompt="${t.id}">⧉ Copy prompt</button></div></div>`).join("") || `<div class="empty">No free ready task right now.</div>`}</div>`;
 }
 
@@ -490,7 +500,7 @@ function renderTable() {
   $("#tbody").innerHTML = rows.map((t) => { const u = unlocks(t.id); return `
     <tr class="${t.status === "done" ? "is-done" : ""}" data-open="${t.id}" tabindex="0">
       <td><span class="chk ${t.status === "done" ? "on" : ""}" aria-label="${t.status === "done" ? "Done" : "Not done"}">${t.status === "done" ? "✓" : ""}</span></td>
-      <td class="mono" style="font-weight:700;color:${tc(t)};white-space:nowrap">${t.id}</td>
+      <td class="mono" style="font-weight:700;color:${tc(t)};white-space:nowrap">${t.id}<div>${issueTag(t)}</div></td>
       <td class="tcell"><div style="font-weight:600">${esc(t.title)}</div><div style="color:var(--muted);font-size:12.5px;margin-top:2px">${esc(t.summary)}</div></td>
       <td>${trk(t.track)}</td>
       <td><div class="deps">${t.deps.map(depChip).join("") || '<span class="mono" style="color:var(--dim)">—</span>'}</div></td>
@@ -510,7 +520,7 @@ function renderFlow() {
   const outs = [...new Set(PLAN.tasks.filter((t) => !mineIds.has(t.id) && t.deps.some((d) => mineIds.has(d))).map((t) => t.id))].sort();
   const card = (t, main = false) => `
     <button type="button" class="card" style="--tc:${tc(t)}" data-open="${t.id}" data-node="${t.id}">
-      <div class="r1"><span class="id">${t.id}</span>${stChip(t)}</div>
+      <div class="r1"><span class="id">${t.id} ${issueTag(t)}</span>${stChip(t)}</div>
       <div class="t">${esc(t.title)}</div>
       ${main ? `<div class="after">${t.owner ? esc(t.owner) : "unassigned"}${t.deps.some((d) => mineIds.has(d)) ? ` · after ${t.deps.filter((d) => mineIds.has(d)).join(", ")} (same phase)` : ""}</div>` : ""}
     </button>`;
@@ -528,19 +538,28 @@ function drawEdges() {
   const fb = flow.getBoundingClientRect();
   const cols = flow.querySelectorAll(".col");
   const node = (col, id) => cols[col].querySelector(`[data-node="${CSS.escape(id)}"]`);
-  const edges = [];
+  const edges = [], inner = [];
   cols[1].querySelectorAll("[data-node]").forEach((m) => {
     const t = byId[m.dataset.node];
-    t.deps.forEach((d) => { const s = node(0, d); if (s) edges.push([s, m, d, t.id]); });
+    t.deps.forEach((d) => { const s = node(0, d); if (s) edges.push([s, m, d, t.id]); const i = node(1, d); if (i) inner.push([i, m, d, t.id]); });
     unlocks(t.id).forEach((u) => { const e = node(2, u); if (e) edges.push([m, e, t.id, u]); });
   });
-  svg.innerHTML = edges.map(([a, b, from, to]) => {
+  const across = edges.map(([a, b, from, to]) => {
     const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
     const x1 = ra.right - fb.left, y1 = ra.top + ra.height / 2 - fb.top;
     const x2 = rb.left - fb.left, y2 = rb.top + rb.height / 2 - fb.top;
     const dx = (x2 - x1) / 2;
     return `<path class="edge" data-from="${from}" data-to="${to}" stroke="${tc(byId[to])}" d="M${x1} ${y1} C${x1 + dx} ${y1},${x2 - dx} ${y2},${x2} ${y2}"/>`;
-  }).join("");
+  });
+  // Order inside the phase: arcs on the left of the middle column, from the earlier task down to the later one.
+  const within = inner.map(([a, b, from, to]) => {
+    const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
+    const x1 = ra.left - fb.left, y1 = ra.top + ra.height * 0.62 - fb.top;
+    const x2 = rb.left - fb.left - 3, y2 = rb.top + rb.height * 0.38 - fb.top;
+    const bulge = Math.min(62, 16 + Math.abs(y2 - y1) * 0.09);
+    return `<path class="edge inner" data-from="${from}" data-to="${to}" stroke="${tc(byId[to])}" marker-end="url(#arrow)" d="M${x1} ${y1} C${x1 - bulge} ${y1},${x2 - bulge} ${y2},${x2} ${y2}"/>`;
+  });
+  svg.innerHTML = `<defs><marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="context-stroke"/></marker></defs>` + across.join("") + within.join("");
 }
 
 function highlight(id) {
