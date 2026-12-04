@@ -300,7 +300,8 @@ window.PLAN = {
       "owns": [
         "C14"
       ],
-      "uses": []
+      "uses": [],
+      "issue": 6
     },
     {
       "id": "P0.2",
@@ -312,7 +313,8 @@ window.PLAN = {
       "summary": "Component and deployment diagrams, module boundaries, what runs where.",
       "done": "Component + deployment diagrams in docs/design/ and docs/architecture.md updated.",
       "owns": [],
-      "uses": []
+      "uses": [],
+      "issue": 7
     },
     {
       "id": "P0.3",
@@ -327,7 +329,8 @@ window.PLAN = {
         "C1",
         "C16"
       ],
-      "uses": []
+      "uses": [],
+      "issue": 8
     },
     {
       "id": "P0.4",
@@ -339,7 +342,8 @@ window.PLAN = {
       "summary": "Assets, attackers, attack catalogue including API, prompt injection and federated poisoning; security requirements.",
       "done": "docs/threat-model.md complete; every attack maps to an experiment.",
       "owns": [],
-      "uses": []
+      "uses": [],
+      "issue": 9
     },
     {
       "id": "P0.5",
@@ -351,7 +355,8 @@ window.PLAN = {
       "owns": [
         "C5"
       ],
-      "uses": []
+      "uses": [],
+      "issue": 10
     },
     {
       "id": "P0.6",
@@ -361,7 +366,8 @@ window.PLAN = {
       "summary": "Panel parameters (placeholders until datasheets), simulator vs twin models, Isc normalisation, fault models.",
       "done": "docs/design/physics.md agreed by the team.",
       "owns": [],
-      "uses": []
+      "uses": [],
+      "issue": 11
     },
     {
       "id": "P0.7",
@@ -380,7 +386,8 @@ window.PLAN = {
       ],
       "uses": [
         "C1"
-      ]
+      ],
+      "issue": 12
     },
     {
       "id": "P1.1",
