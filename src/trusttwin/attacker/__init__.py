@@ -1,5 +1,5 @@
-"""Attacker client for the experiments.
+"""Attacker client for the experiments (tasks P2.3, P3.6).
 
-Runs only on an isolated network with a hard rate cap, a kill switch, a seeded config and a
-supervising student. See SECURITY.md. Stage 1 owner: Seat 4.
+Targets the local broker only, with a hard rate cap, a kill switch, a seeded config and a logged
+run. See SECURITY.md.
 """

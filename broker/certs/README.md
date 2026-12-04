@@ -1,3 +1,3 @@
 # Certificates
 
-Generated locally, never committed. Generation steps go here in Stage 2.
+Generated locally, never committed. Generation steps go here in task P2.1.

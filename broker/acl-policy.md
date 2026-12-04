@@ -1,8 +1,8 @@
 # Written ACL policy
 
-The source of truth for who may publish or subscribe to which topic. The broker's ACL file and the
-Stage 2 audit script are checked against this table. Seat 3 fills it in once Seat 1's message spec
-defines the topics.
+Contract C16: the source of truth for who may publish or subscribe to which topic. The broker's ACL
+file and the audit script (P2.1) are checked against this table. P0.3 drafts the topics with the
+message spec; P2.1 fills in and enforces the policy. Each site has its own main and reference scopes.
 
 | Identity | Publish | Subscribe | Notes |
 |---|---|---|---|
@@ -14,4 +14,4 @@ defines the topics.
 Rules:
 - No identity may subscribe with wildcards outside its own scope.
 - No device may publish to another device's topic.
-- Retained messages: _decide in Stage 2_ (retained-message injection is attack #11).
+- Retained messages: _decide in P2.1_ (retained-message injection is experiment 11).
