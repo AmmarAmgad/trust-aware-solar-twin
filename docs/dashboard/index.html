@@ -317,7 +317,7 @@ function renderSide() {
     <div class="me">
       <label for="meSel">I am</label>
       <select id="meSel"><option value="">— pick your name —</option>${PLAN.meta.team.map((m) => `<option ${m === me ? "selected" : ""}>${esc(m)}</option>`).join("")}</select>
-      <div class="mode ${LIVE ? "live" : "ro"}" title="${LIVE ? "Changes are written to docs/dashboard/plan-data.js" : "Opened as a file: run the board server to edit"}"><i></i>${LIVE ? "LIVE · editing on" : "READ-ONLY · file view"}</div>
+      <div class="mode ${LIVE ? "live" : "ro"}" title="${LIVE ? "Changes are written to docs/dashboard/plan-data.js" : "Read-only copy: run the board server on your laptop to edit"}"><i></i>${LIVE ? "LIVE · editing on" : `READ-ONLY · ${location.protocol === "file:" ? "file" : "online"} view`}</div>
     </div>
     <nav class="nav">${NAV.map(([g, items]) => `<div class="grp">${g}</div>` + items.map(([id, label]) => `<a href="#${id}" data-nav="${id}"><span class="n">${NUM[id]}</span>${label}<span class="c">${counts[id] ?? ""}</span></a>`).join("")).join("")}</nav>
     <div class="foot">
@@ -719,7 +719,8 @@ if (document.fonts) document.fonts.ready.then(() => requestAnimationFrame(drawEd
 
 renderSide();
 render();
-if (location.protocol.startsWith("http")) { poll(); setInterval(poll, 4000); }
+// The board server only listens on this laptop, so the online copy (GitHub Pages) never asks for it.
+if (["localhost", "127.0.0.1"].includes(location.hostname)) { poll(); setInterval(poll, 4000); }
 })();
 </script>
 </body>
