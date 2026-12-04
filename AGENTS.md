@@ -47,6 +47,7 @@ uv run python scripts/plan_board.py ready                   # tasks whose inputs
 uv run python scripts/plan_board.py assign P1.3 <name>      # "take P1.3 for me" (- to unassign)
 uv run python scripts/plan_board.py start P1.3 --owner <name>
 uv run python scripts/plan_board.py done P1.3               # only after docs/handoff/P1/P1.3.md exists
+uv run python scripts/plan_board.py pr P1.3 <number>        # link the task's PR once it is open (- to clear)
 uv run python scripts/plan_board.py serve                   # dashboard with editing, http://localhost:8765
 ```
 

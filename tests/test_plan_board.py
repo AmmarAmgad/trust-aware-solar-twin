@@ -147,6 +147,41 @@ def test_apply_update_from_dashboard(board: tuple[Path, dict], tmp_path: Path) -
         pb.apply_update(plan, {"kind": "deps", "id": "P0.1"}, tmp_path)
 
 
+def test_pr_link_set_and_cleared(board: tuple[Path, dict], tmp_path: Path) -> None:
+    _, plan = board
+    pb.apply_update(plan, {"kind": "task", "id": "P0.1", "pr": 15}, tmp_path)
+    assert pb.get_task(plan, "P0.1")["pr"] == 15
+    pb.apply_update(plan, {"kind": "task", "id": "P0.1", "pr": ""}, tmp_path)
+    assert "pr" not in pb.get_task(plan, "P0.1")
+    with pytest.raises(pb.PlanError, match="positive"):
+        pb.set_pr(plan, "P0.1", 0)
+
+
+def test_validate_rejects_bad_issue_or_pr(board: tuple[Path, dict]) -> None:
+    _, plan = board
+    pb.get_task(plan, "P0.1")["pr"] = "15"
+    pb.get_task(plan, "P0.2")["issue"] = -3
+    errors = pb.validate(plan)
+    assert "P0.1: pr must be a positive number, not '15'" in errors
+    assert "P0.2: issue must be a positive number, not -3" in errors
+
+
+def test_cli_pr_links_and_clears(
+    board: tuple[Path, dict], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Point the CLI at the temporary copy so the committed board is never touched.
+    path, _ = board
+    real_load, real_save = pb.load_plan, pb.save_plan
+    md = tmp_path / "plan-tasks.md"
+    monkeypatch.setattr(pb, "load_plan", lambda p=path: real_load(p))
+    monkeypatch.setattr(pb, "save_plan", lambda plan, **_: real_save(plan, path, DAY, md))
+    assert pb.main(["pr", "P0.1", "15"]) == 0
+    assert pb.get_task(real_load(path), "P0.1")["pr"] == 15
+    assert pb.main(["pr", "P0.1", "abc"]) == 2
+    assert pb.main(["pr", "P0.1", "-"]) == 0
+    assert "pr" not in pb.get_task(real_load(path), "P0.1")
+
+
 @pytest.mark.parametrize(
     ("origin", "host", "ok"),
     [
