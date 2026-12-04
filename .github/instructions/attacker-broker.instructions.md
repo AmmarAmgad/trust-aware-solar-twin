@@ -21,7 +21,7 @@ Narrows `AGENTS.md` hard rules 2, 3 and 6, and [`SECURITY.md`](../../SECURITY.md
 
 ## Broker
 
-- Mosquitto listens on localhost only until TLS lands in Stage 2.
+- Mosquitto listens on localhost only until mutual TLS lands in P2.1.
 - Per-topic ACLs follow the written policy in `broker/acl-policy.md`; a change to one changes the other in the
   same PR. The ACL audit script checks live ACLs against the policy.
 - The reference panel has its own certificate and topic scope; no wildcard grant covers both panels.

@@ -18,10 +18,10 @@ Never edit `.agents/skills/` by hand. Where third-party skills came from: [`THIR
 
 | Skill | Use when |
 |---|---|
-| `seat-task-start` | Starting any seat task or issue: scope, other seats' contracts, plan, branch |
+| `task-start` | Starting a task ("I'm starting P0.5"): board, input handoffs, contracts, plan, branch |
 | `experiment-run` | Adding or running an experiment, producing a table or figure, checking a reported number |
-| `stage-handover` | Writing or checking an end-of-stage handover note |
-| `gate-check` | "Are we ready for the gate?", "what's left this stage?" |
+| `task-handoff` | Finishing a task: handoff note, `plan_board.py done`, one PR with code + handoff + board |
+| `gate-check` | "Are we ready for the gate?", "what's left this phase?" |
 | `pr-ready` | Right before opening or updating a PR |
 | `pr-review` | When someone asks for a review of a PR or branch (read-only; reviews are optional) |
 
@@ -40,7 +40,7 @@ Never edit `.agents/skills/` by hand. Where third-party skills came from: [`THIR
 | `api-and-interface-design` | Designing a contract in `trusttwin.common` or a module boundary |
 | `git-workflow-and-versioning` | Committing, branching, resolving conflicts |
 | `documentation-and-adrs` | Recording a decision in `docs/decisions/`, updating architecture docs |
-| `source-driven-development` | Library-specific code (pvlib, paho-mqtt, scikit-learn, XGBoost, Streamlit) where docs matter |
+| `source-driven-development` | Library-specific code (pvlib, paho-mqtt, scikit-learn, XGBoost, MAPIE, SHAP, Flower, FastAPI, React) where docs matter |
 | `doubt-driven-development` | A high-stakes or unfamiliar decision that deserves an adversarial second look |
 
 Match the skill to the task; don't run every skill on every change.

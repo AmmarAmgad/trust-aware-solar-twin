@@ -7,9 +7,9 @@
 - `results/`: final tables and figures used in the report. Committed.
 - `runs/`: raw run output and logs. Not committed.
 
-The 12 experiments and systems A–E are listed in [`docs/experiments.md`](../docs/experiments.md).
+The experiments and systems A–E are listed in [`docs/experiments.md`](../docs/experiments.md).
 
 Rules:
 - Labels come from `labels/` and are joined **only** at evaluation time, never passed to a detector.
 - Attack runs follow [`SECURITY.md`](../SECURITY.md): isolated network, rate cap, kill switch, supervisor.
-- Gate 4: the full demo and every table reproduce from a clean checkout.
+- Gate P5: the full demo and every table reproduce from a clean checkout.

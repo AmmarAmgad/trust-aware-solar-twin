@@ -1,36 +1,39 @@
 ---
-updated: 2026-12-02
+updated: 2026-12-04
 ---
 
 # Dashboard
 
 The one "where are we now" note. Keep it under a screen; link rather than copy. Sources of truth:
-[`docs/plan.md`](../docs/plan.md) · [`docs/gates.md`](../docs/gates.md) ·
-[`docs/seats-and-rotation.md`](../docs/seats-and-rotation.md) · [`docs/decisions/`](../docs/decisions/README.md).
+[`docs/plan.md`](../docs/plan.md) · [`docs/plan-tasks.md`](../docs/plan-tasks.md) · the dev dashboard
+(`uv run python scripts/plan_board.py serve`) · [`docs/workflow.md`](../docs/workflow.md) ·
+[`docs/decisions/`](../docs/decisions/README.md).
 
 ## Current state
 
-- **Stage 1: Contracts and walking skeleton.** Gate 1 due **12 Dec 2026**. Not passed.
-- Repo scaffold, plan of record, CI and agent setup (AGENTS.md, skills, path rules, push hook, this vault) are in
-  place. No code yet beyond package stubs and a smoke test.
-- Team: Stage 1 seats so far: Ammar 1, Tasbih 2, Tuqa 4, Asseel 6. Seats 3, 5 and 7 (Omar, Bondok, Megz) are
-  still _TBD_. See `docs/seats-and-rotation.md`.
-- GitHub: private repo `AmmarAmgad/trust-aware-solar-twin`, default branch `dev`; 6 members invited with
-  write access on 2026-11-30.
-- **Reviews:** not required; PRs merge into `dev` on green CI ([decision 0005](../docs/decisions/0005-no-required-pr-review.md)).
-- **Branches:** `dev` is the working branch (PRs go into `dev`); `main` is untouched until the end. See
-  [[2026-11-30-dev-working-branch]].
+- **New plan in force (4 Dec 2026):** phases P0–P6, seven tasks each, no dates; the supervisor's seven features are
+  required ([0006](../docs/decisions/0006-phase-plan-and-supervisor-features.md)). Seat rotation is gone; anyone
+  takes any ready task and leaves a handoff ([0008](../docs/decisions/0008-tasks-and-handoffs.md)).
+- **Phase P0 (Analysis & design)** is next. Ready now: P0.1 Requirements & use cases, P0.5 Data sources,
+  P0.6 Physics spec. The rest of P0 follows P0.1 → P0.2.
+- Dashboard: Streamlit is dropped; FastAPI + React come in P1.7 ([0007](../docs/decisions/0007-react-fastapi-dashboard.md)).
+- No product code yet beyond package stubs and a smoke test; `scripts/plan_board.py` and the dev dashboard exist.
+- GitHub: private repo `AmmarAmgad/trust-aware-solar-twin`, working branch `dev`
+  ([[2026-11-30-dev-working-branch]]). Reviews optional ([0005](../docs/decisions/0005-no-required-pr-review.md)).
 
 ## In flight
 
-| What | Seat | Where |
+| Task | Owner | Where |
 |---|---|---|
-| _nothing yet_ | | |
+| _see the dashboard_ | | |
 
 ## Open questions
 
-- Stage 1 seats 3, 5 and 7: which of Omar, Bondok and Megz takes each.
+- Panel datasheets (Voc, Isc, Pmax, coefficients); battery and load in the real prototype.
+- Hosting the dev dashboard online (deferred; options: Cloudflare Pages + Access).
+- University deliverables and dates.
 
 ## Recent notes
 
+- [[2026-12-04-replan-phases]]
 - [[2026-11-30-dev-working-branch]]

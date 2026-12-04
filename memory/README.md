@@ -1,7 +1,7 @@
 # Memory vault
 
 Shared working memory for the team and its AI agents, in plain Markdown (opens fine as an Obsidian vault). It
-exists so a new chat, a new laptop or the next seat holder picks up where the last session stopped, instead of
+exists so a new chat, a new laptop or the next person on a task picks up where the last session stopped, instead of
 re-deriving context from scratch.
 
 ## What lives here
@@ -18,7 +18,7 @@ Templates: [`Sessions/_TEMPLATE.md`](Sessions/_TEMPLATE.md), [`Decisions/_TEMPLA
 
 ## How agents use it
 
-- **At the start of a task:** read `Dashboard.md`, then the newest note in `Sessions/` for the same seat or topic.
+- **At the start of a task:** read `Dashboard.md`, then the newest note in `Sessions/` for the same task or topic.
 - **At the end of a meaningful session** (code changed, a decision made, something learned): write a session
   note and update `Dashboard.md` if the current state changed. Small Q&A sessions don't need a note.
 - **When the student says "remember this"** or a decision is made in chat: write it to `Decisions/` or
@@ -27,7 +27,8 @@ Templates: [`Sessions/_TEMPLATE.md`](Sessions/_TEMPLATE.md), [`Decisions/_TEMPLA
 
 ## Boundaries
 
-- **Not the source of truth.** `docs/plan.md`, `docs/gates.md`, `docs/decisions/`, `AGENTS.md` and the code win.
+- **Not the source of truth.** `docs/plan.md`, the board (`docs/plan-tasks.md`), `docs/decisions/`, `AGENTS.md`
+  and the code win.
   A memory note points to them; it never replaces or contradicts them. A decision that changes the plan, an
   interface or the message format goes in `docs/decisions/`, not here.
 - **Verify before acting.** A note reflects what was true when written. Check the code, tests and git log before

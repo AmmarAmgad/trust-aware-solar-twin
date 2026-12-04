@@ -1,0 +1,693 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dev Dashboard · Solar Trust Twin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+:root{
+  --bg:#000;--panel:#0a0a0a;--panel2:#111;--panel3:#161616;--line:#1d1d1d;--line2:#2b2b2b;
+  --text:#f2f2f2;--muted:#9a9a9a;--dim:#5f5f5f;
+  --ok:#3ddc84;--doing:#4da3ff;--ready:#ffd23f;--blocked:#ff5c6c;--cyan:#2fd4d4;
+  --mono:"JetBrains Mono",ui-monospace,Consolas,monospace;
+  --sans:Inter,system-ui,sans-serif;--head:"Space Grotesk",Inter,sans-serif;
+  --side:256px;
+}
+*{box-sizing:border-box}
+html{color-scheme:dark;scroll-behavior:smooth;scroll-padding-top:20px}
+body{margin:0;background:var(--bg);color:var(--text);font-family:var(--sans);font-size:14px;line-height:1.5}
+a{color:var(--doing)}
+h1,h2,h3{font-family:var(--head);margin:0;letter-spacing:-.01em}
+.mono{font-family:var(--mono)}
+.tag{font-family:var(--mono);font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+
+/* ---------- shell ---------- */
+.side{position:fixed;inset:0 auto 0 0;width:var(--side);background:#050505;border-right:1px solid var(--line);display:flex;flex-direction:column;z-index:15;overflow-y:auto}
+.side .brand{display:flex;align-items:center;gap:11px;padding:18px 16px 14px;border-bottom:1px solid var(--line)}
+.logo{width:38px;height:38px;flex:none;border-radius:10px;background:linear-gradient(135deg,#ffb02e,#ff5c6c);display:grid;place-items:center;font-family:var(--mono);font-weight:800;color:#000;font-size:15px}
+.brand b{font-family:var(--head);font-size:16px;display:block;line-height:1.2}
+.brand small{color:var(--muted);font-family:var(--mono);font-size:10.5px}
+.me{padding:14px 16px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
+.me label{font-family:var(--mono);font-size:10.5px;font-weight:700;letter-spacing:.1em;color:var(--muted);text-transform:uppercase}
+.mode{display:flex;align-items:center;gap:8px;font-family:var(--mono);font-size:11px;font-weight:700;padding:7px 10px;border-radius:8px;border:1px solid var(--line2);background:var(--panel2)}
+.mode i{width:8px;height:8px;border-radius:50%;background:var(--dim);flex:none}
+.mode.live i{background:var(--ok);animation:pulse 2s infinite}
+.mode.live{color:var(--ok);border-color:rgba(61,220,132,.35)}
+.mode.ro{color:var(--ready);border-color:rgba(255,210,63,.3)}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(61,220,132,.6)}70%{box-shadow:0 0 0 7px rgba(61,220,132,0)}100%{box-shadow:0 0 0 0 rgba(61,220,132,0)}}
+.nav{display:flex;flex-direction:column;padding:10px 8px;gap:2px;flex:1}
+.nav a{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:8px;color:var(--muted);text-decoration:none;font-weight:600;font-size:13.5px;border:1px solid transparent}
+.nav a .n{font-family:var(--mono);font-size:10.5px;color:var(--dim);width:18px}
+.nav a .c{margin-left:auto;font-family:var(--mono);font-size:11px;color:var(--dim)}
+.nav a:hover{color:var(--text);background:var(--panel2)}
+.nav a.on{color:var(--text);background:var(--panel2);border-color:var(--line2)}
+.nav a.on .n{color:var(--ok)}
+.nav .grp{font-family:var(--mono);font-size:10px;font-weight:700;letter-spacing:.12em;color:var(--dim);padding:12px 10px 4px;text-transform:uppercase}
+.side .foot{padding:12px 16px 16px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:6px}
+.main{margin-left:var(--side);padding:22px 26px 80px;display:flex;flex-direction:column;gap:20px;max-width:calc(1500px + var(--side))}
+.mtop{display:none}
+@media (max-width:1000px){
+  .side{transform:translateX(-100%);transition:transform .2s}
+  .side.open{transform:none;box-shadow:0 0 0 100vmax rgba(0,0,0,.6)}
+  .main{margin-left:0;padding:14px 14px 60px}
+  .mtop{display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:12;background:#000;padding:10px 0;border-bottom:1px solid var(--line)}
+}
+
+/* ---------- atoms ---------- */
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+.sec-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px 16px;margin-bottom:14px}
+.sec-head h2{font-size:20px;font-weight:700}
+.sec-head h2 span{font-family:var(--mono);color:var(--ok);font-size:13px;margin-right:10px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:36px;padding:0 13px;border-radius:9px;border:1px solid var(--line2);background:var(--panel2);color:var(--text);font:600 13px var(--sans);text-decoration:none;cursor:pointer;white-space:nowrap}
+.btn:hover{border-color:#555}
+.btn.primary{background:var(--ok);color:#03140a;border-color:var(--ok)}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn.sm{min-height:28px;padding:0 9px;font-size:12px;border-radius:7px}
+.btn[aria-disabled=true],.btn:disabled{opacity:.4;cursor:not-allowed}
+select,input[type=search],input[type=number]{min-height:36px;border-radius:9px;border:1px solid var(--line2);background:var(--panel2);color:var(--text);font:13px var(--sans);padding:0 10px}
+select:disabled{opacity:.55;cursor:not-allowed}
+select.sm{min-height:28px;font-size:12px;border-radius:7px;padding:0 6px}
+.bar{height:7px;border-radius:99px;background:var(--line2);overflow:hidden}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--ok),var(--cyan));border-radius:99px}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:2px 9px;border-radius:999px;font-family:var(--mono);font-size:11px;font-weight:700;letter-spacing:.03em;white-space:nowrap;border:1px solid transparent}
+.st-done{background:rgba(61,220,132,.12);color:var(--ok);border-color:rgba(61,220,132,.35)}
+.st-doing{background:rgba(77,163,255,.12);color:var(--doing);border-color:rgba(77,163,255,.35)}
+.st-ready{background:rgba(255,210,63,.1);color:var(--ready);border-color:rgba(255,210,63,.35)}
+.st-blocked{background:rgba(255,92,108,.08);color:#ff8a96;border-color:rgba(255,92,108,.3)}
+.trk{display:inline-flex;align-items:center;gap:6px;font-family:var(--mono);font-size:11px;font-weight:700;color:var(--tc);white-space:nowrap}
+.trk::before{content:"";width:8px;height:8px;border-radius:2px;background:var(--tc)}
+.dep{display:inline-flex;align-items:center;gap:4px;font-family:var(--mono);font-size:11.5px;font-weight:700;padding:2px 7px;border-radius:6px;border:1px solid var(--line2);background:var(--panel2);color:var(--text);cursor:pointer}
+.dep.done{border-color:rgba(61,220,132,.45);color:var(--ok)}
+.dep.done::before{content:"✓"}
+.dep:hover{border-color:#666}
+.deps{display:flex;flex-wrap:wrap;gap:4px}
+.av{width:24px;height:24px;flex:none;border-radius:50%;display:inline-grid;place-items:center;font:800 11px var(--mono);color:#000;background:var(--mc,#444)}
+.who{display:inline-flex;align-items:center;gap:7px;font-weight:600;white-space:nowrap}
+.empty{border:1px dashed var(--line2);border-radius:10px;padding:14px;color:var(--muted);font-family:var(--mono);font-size:12px;text-align:center}
+.chk{width:22px;height:22px;flex:none;border-radius:6px;border:1.5px solid var(--line2);display:grid;place-items:center;font-weight:800;font-size:13px;background:transparent;color:inherit;padding:0}
+.chk.on{background:var(--ok);border-color:var(--ok);color:#03140a}
+button.chk{cursor:pointer}
+
+/* ---------- overview ---------- */
+.hero{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:12px}
+.hero h1{font-size:28px;font-weight:700}
+.hero p{margin:4px 0 0;color:var(--muted)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;position:relative;overflow:hidden}
+.kpi::after{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--c,var(--line2))}
+.kpi .v{font-family:var(--head);font-size:30px;font-weight:700;line-height:1.1;margin-top:4px}
+.kpi .s{color:var(--muted);font-size:12px}
+.phases{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+.ph{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:12px 14px;cursor:pointer;text-align:left;color:var(--text);font:inherit;display:flex;flex-direction:column;gap:8px;min-height:116px}
+.ph:hover{border-color:var(--line2)}
+.ph.on{border-color:var(--ok);box-shadow:0 0 0 1px var(--ok) inset}
+.ph .id{font-family:var(--mono);font-weight:700;color:var(--ok)}
+.ph .nm{font-family:var(--head);font-weight:600;font-size:15px;line-height:1.25}
+.ph .meta{display:flex;justify-content:space-between;font-family:var(--mono);font-size:11px;color:var(--muted);margin-top:auto}
+
+/* ---------- cards / team ---------- */
+.card{background:var(--panel2);border:1px solid var(--line);border-left:3px solid var(--tc);border-radius:10px;padding:10px 12px;cursor:pointer;transition:border-color .15s,transform .15s,opacity .15s;text-align:left;color:var(--text);font:inherit;width:100%;display:block}
+.card:hover,.card.hl{border-color:var(--line2);border-left-color:var(--tc);transform:translateX(2px)}
+.card.fade{opacity:.3}
+.card .r1{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.card .id{font-family:var(--mono);font-weight:700;font-size:12px;color:var(--tc)}
+.card .t{font-weight:600;margin-top:3px;line-height:1.3}
+.card .after{font-family:var(--mono);font-size:11px;color:var(--muted);margin-top:5px}
+.card .acts{display:flex;gap:6px;margin-top:9px;flex-wrap:wrap}
+.grid-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+.team{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(215px,1fr);gap:10px;overflow-x:auto;padding-bottom:6px}
+.lane{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px;min-height:160px}
+.lane.me-lane{border-color:var(--mc);box-shadow:0 0 0 1px var(--mc) inset}
+.lane .lh{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:2px 2px 6px;border-bottom:1px solid var(--line)}
+.lane .lh .cnt{font-family:var(--mono);font-size:11px;color:var(--muted)}
+.lane .card{background:var(--panel3)}
+.mine-head{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-bottom:14px}
+
+/* ---------- flow ---------- */
+.flow-tabs{display:flex;flex-wrap:wrap;gap:6px}
+.flow-tabs button{font-family:var(--mono);font-weight:700;font-size:12px;min-height:32px;padding:0 12px;border-radius:8px;border:1px solid var(--line2);background:var(--panel2);color:var(--muted);cursor:pointer}
+.flow-tabs button.on{background:var(--ok);color:#03140a;border-color:var(--ok)}
+.flow{position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr) minmax(0,1fr);gap:72px;padding:8px 4px}
+.flow svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+.col{display:flex;flex-direction:column;gap:10px;justify-content:center;position:relative;z-index:1}
+.col h3{font-family:var(--mono);font-size:11px;font-weight:700;letter-spacing:.1em;color:var(--muted);text-transform:uppercase;margin-bottom:2px}
+.edge{fill:none;stroke-width:1.6;opacity:.5;transition:opacity .15s,stroke-width .15s}
+.edge.hl{opacity:1;stroke-width:2.6}
+.edge.fade{opacity:.07}
+.legend{display:flex;flex-wrap:wrap;gap:8px 14px}
+@media (max-width:1100px){.flow{grid-template-columns:1fr;gap:18px}.flow svg{display:none}}
+
+/* ---------- features / tables / gates ---------- */
+.feats{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.feat{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.feat .nm{font-weight:700;font-family:var(--head)}
+.filters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.filters input{flex:1 1 220px}
+.tbl-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{position:sticky;top:0;background:#0d0d0d;text-align:left;font-family:var(--mono);font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:11px 12px;border-bottom:1px solid var(--line2);white-space:nowrap}
+td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+tbody tr[data-open]{cursor:pointer}
+tbody tr:hover td{background:rgba(255,255,255,.022)}
+td.tcell{min-width:280px}
+tr.is-done td{background:rgba(61,220,132,.03)}
+.gates{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
+.gate{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:14px}
+.gate ul{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:7px}
+.gate li{display:flex;gap:9px;align-items:flex-start;font-size:13px;color:var(--muted)}
+.gate li.ok{color:var(--text)}
+.gate li .chk{width:18px;height:18px;font-size:11px;margin-top:1px}
+.howto code{font-family:var(--mono);font-size:12px;background:var(--panel2);border:1px solid var(--line);padding:1px 6px;border-radius:5px}
+.howto li{margin:5px 0}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}
+.step{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:14px}
+.step .k{font-family:var(--mono);color:var(--ok);font-weight:700;font-size:12px}
+.step pre{margin:8px 0 0;white-space:pre-wrap;font:12px/1.5 var(--mono);color:var(--muted)}
+
+/* ---------- drawer ---------- */
+.drawer-bg{position:fixed;inset:0;background:rgba(0,0,0,.7);display:none;z-index:20}
+.drawer-bg.open{display:block}
+.drawer{position:fixed;top:0;right:0;height:100%;width:min(600px,100%);background:#070707;border-left:1px solid var(--line2);z-index:21;transform:translateX(100%);transition:transform .2s ease;overflow-y:auto;padding:22px;display:flex;flex-direction:column;gap:16px}
+.drawer.open{transform:none}
+.drawer h2{font-size:23px}
+.kv{display:grid;grid-template-columns:110px minmax(0,1fr);gap:9px 12px;font-size:13px;align-items:center}
+.kv .k{font-family:var(--mono);font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.box{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:12px}
+.hand{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.hand:last-child{border-bottom:0}
+.prompt{margin:0;max-height:340px;overflow:auto;white-space:pre-wrap;font:12px/1.55 var(--mono);color:#cfcfcf;background:#000;border:1px solid var(--line);border-radius:8px;padding:12px}
+.cli{font:12px/1.6 var(--mono);color:var(--muted);white-space:pre-wrap;margin:10px 0 0}
+
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%) translateY(20px);background:#0d0d0d;border:1px solid var(--line2);color:var(--text);padding:11px 16px;border-radius:10px;font-size:13px;z-index:40;opacity:0;transition:opacity .2s,transform .2s;max-width:min(640px,92vw);pointer-events:none}
+.toast.show{opacity:1;transform:translateX(-50%)}
+.toast.err{border-color:rgba(255,92,108,.6);color:#ffb3ba}
+.toast.ok{border-color:rgba(61,220,132,.5)}
+:focus-visible{outline:2px solid var(--doing);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<aside class="side" id="side" aria-label="Navigation"></aside>
+<main class="main" id="app"></main>
+<div class="drawer-bg" id="drawerBg"></div>
+<aside class="drawer" id="drawer" aria-label="Task details"></aside>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="plan-data.js"></script>
+<script>
+(() => {
+let PLAN = window.PLAN;
+let LIVE = false;               // true when served by `scripts/plan_board.py serve` (editing allowed)
+let lastJSON = JSON.stringify(PLAN);
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const CLI = "uv run python scripts/plan_board.py";
+const MEMBER_COLORS = ["#3ddc84", "#4da3ff", "#ffb02e", "#ff6ec7", "#b07cff", "#2fd4d4", "#ff8a3d", "#ff5c6c"];
+const ST = { done: "DONE", doing: "IN PROGRESS", ready: "READY", blocked: "BLOCKED" };
+const ORDER = { doing: 0, ready: 1, blocked: 2, done: 3 };
+const RO = 'disabled title="Read-only: run the board server to edit"';
+
+let byId, me = localStorage.getItem("st-me") || "";
+const index = () => { byId = Object.fromEntries(PLAN.tasks.map((t) => [t.id, t])); if (me && !PLAN.meta.team.includes(me)) me = ""; };
+index();
+const phaseOf = (id) => id.split(".")[0];
+const phaseById = (id) => PLAN.phases.find((p) => p.id === id);
+const unlocks = (id) => PLAN.tasks.filter((t) => t.deps.includes(id)).map((t) => t.id);
+const isDone = (id) => byId[id] && byId[id].status === "done";
+const state = (t) => { const s = t.status || "todo"; if (s === "done" || s === "doing") return s; return t.deps.every(isDone) ? "ready" : "blocked"; };
+const handoffPath = (id) => byId[id]?.handoff || `docs/handoff/${phaseOf(id)}/${id}.md`;
+const mColor = (name) => MEMBER_COLORS[Math.max(0, PLAN.meta.team.indexOf(name)) % MEMBER_COLORS.length];
+const avatar = (name) => name ? `<span class="who"><span class="av" style="--mc:${mColor(name)}">${esc(name[0])}</span>${esc(name)}</span>` : `<span class="mono" style="color:var(--dim)">unassigned</span>`;
+const stChip = (t) => { const s = state(t); return `<span class="chip st-${s}">${s === "done" ? "✓ " : ""}${ST[s]}</span>`; };
+const trk = (k) => `<span class="trk" style="--tc:${PLAN.tracks[k].color}">${esc(PLAN.tracks[k].name)}</span>`;
+const tc = (t) => PLAN.tracks[t.track].color;
+const url = (path) => `${PLAN.meta.repo}/blob/${PLAN.meta.branch}/${path}`;
+const depChip = (id) => `<button type="button" class="dep ${isDone(id) ? "done" : ""}" data-open="${id}" title="${esc(byId[id]?.title)}">${id}</button>`;
+const handBtn = (t, small = true) => t.handoff
+  ? `<a class="btn ${small ? "sm" : ""}" href="${esc(url(t.handoff))}" target="_blank" rel="noopener">Open handoff ↗</a>`
+  : `<span class="btn ${small ? "sm" : ""}" aria-disabled="true">No handoff yet</span>`;
+const slug = (s) => s.toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+const ownerSelect = (t, cls = "sm") => `<select class="${cls}" data-owner="${t.id}" aria-label="Owner of ${t.id}" ${LIVE ? "" : RO}>
+  <option value="">— unassigned —</option>${PLAN.meta.team.map((m) => `<option ${t.owner === m ? "selected" : ""}>${esc(m)}</option>`).join("")}</select>`;
+const phaseStats = (p) => { const ts = PLAN.tasks.filter((t) => phaseOf(t.id) === p.id); const done = ts.filter((t) => t.status === "done").length; return { ts, done, pct: ts.length ? Math.round((done / ts.length) * 100) : 0 }; };
+const currentPhase = () => PLAN.phases.find((p) => phaseStats(p).done < phaseStats(p).ts.length) || PLAN.phases.at(-1);
+
+let flowPhase = currentPhase().id;
+const filters = { q: "", phase: "", track: "", status: "", owner: "" };
+
+/* ---------------- prompt for Claude Code ---------------- */
+function promptFor(t) {
+  const p = phaseById(phaseOf(t.id));
+  const who = t.owner || me || "<your name>";
+  const contract = (c) => { const k = PLAN.contracts.find((x) => x.id === c); return `${c} ${k.name} (${k.file}, ${k.status})`; };
+  const deps = t.deps.map((d) => { const x = byId[d]; return `   - ${d} ${x.title}: ${handoffPath(d)}${x.status === "done" ? "" : "  [NOT DONE YET: stop and tell me before relying on it]"}`; });
+  const sameP = t.deps.filter((d) => phaseOf(d) === p.id);
+  const u = unlocks(t.id).map((id) => `${id} ${byId[id].title}`);
+  return [
+`You are helping ${who} with task ${t.id} "${t.title}" in this repo (Trust-Aware Digital Twin for Solar Microgrids).`,
+``,
+`PHASE     ${p.id} ${p.name}: ${p.goal}`,
+`TRACK     ${PLAN.tracks[t.track].name}`,
+`TASK      ${t.summary}`,
+`DONE WHEN ${t.done}`,
+``,
+`1. Read first, before writing anything:`,
+`   - AGENTS.md and CLAUDE.md (hard rules), then memory/Dashboard.md`,
+`   - The task on the board: ${CLI} show ${t.id}`,
+`   - The rules in .github/instructions/ for every folder you will touch`,
+``,
+`2. Where the flow comes from. Read the handoffs of the tasks this one depends on:`,
+...(deps.length ? deps : [`   - none: this task starts from the plan (docs/plan.md)`]),
+...(sameP.length ? [`   (${sameP.join(", ")} ${sameP.length > 1 ? "are" : "is"} in the same phase: wait until ${sameP.length > 1 ? "they are" : "it is"} done.)`] : []),
+``,
+`3. Contracts (dashboard section "Cross-track contracts"):`,
+`   - This task owns: ${(t.owns || []).map(contract).join("; ") || "none"}`,
+`   - This task uses: ${(t.uses || []).map(contract).join("; ") || "none"}`,
+`   Keep the contracts you use unchanged. A frozen contract changes only with a record in docs/decisions/; if you need that, stop and tell me.`,
+``,
+`4. Who depends on this: ${u.join("; ") || "nothing (end of the plan)"}.`,
+`   They will read your handoff, so document every interface they need.`,
+``,
+`5. Workflow:`,
+`   - Mark it started: ${CLI} start ${t.id} --owner ${who}${t.issue ? ` --issue ${t.issue}` : ""}`,
+`   - Branch from dev: feat/${t.id.toLowerCase()}-${slug(t.title)}`,
+`   - Stay inside this task. If the work needs another task's area, stop and say so.`,
+`   - Add tests; run uv run pytest, uv run ruff check . and uv run ruff format --check .`,
+`   - Write the handoff at ${handoffPath(t.id)} from ${PLAN.meta.handoffTemplate || "docs/handoff/TEMPLATE.md"}`,
+`   - Mark it done: ${CLI} done ${t.id}  (commit the docs/dashboard/plan-data.js change in the same PR)`,
+`   - Push, open a PR into dev${t.issue ? ` with "Closes #${t.issue}"` : ""}, give me the link and stop. Do not merge.`,
+``,
+`End with the report format from AGENTS.md. Anything you did not run is NOT_VERIFIED.`,
+  ].join("\n");
+}
+
+async function copy(text) {
+  try { await navigator.clipboard.writeText(text); }
+  catch { const ta = document.createElement("textarea"); ta.value = text; document.body.append(ta); ta.select(); document.execCommand("copy"); ta.remove(); }
+  toast("Prompt copied. Paste it into Claude Code.", "ok");
+}
+
+/* ---------------- sidebar ---------------- */
+const NAV = [
+  ["Plan", [["overview", "Overview"], ["mine", "My tasks"], ["team", "Team board"], ["ready", "Ready to pick up"]]],
+  ["Structure", [["flow", "Phase flow"], ["features", "Required features"], ["table", "Dependency table"], ["contracts", "Contracts"], ["gates", "Phase gates"]]],
+  ["Help", [["howto", "How it works"]]],
+];
+function renderSide() {
+  const counts = { mine: me ? PLAN.tasks.filter((t) => t.owner === me && t.status !== "done").length : "", ready: PLAN.tasks.filter((t) => state(t) === "ready").length, table: PLAN.tasks.length, contracts: PLAN.contracts.length };
+  let n = 0;
+  $("#side").innerHTML = `
+    <div class="brand"><div class="logo" aria-hidden="true">ST</div><div><b>Solar Trust Twin</b><small>dev dashboard</small></div></div>
+    <div class="me">
+      <label for="meSel">I am</label>
+      <select id="meSel"><option value="">— pick your name —</option>${PLAN.meta.team.map((m) => `<option ${m === me ? "selected" : ""}>${esc(m)}</option>`).join("")}</select>
+      <div class="mode ${LIVE ? "live" : "ro"}" title="${LIVE ? "Changes are written to docs/dashboard/plan-data.js" : "Opened as a file: run the board server to edit"}"><i></i>${LIVE ? "LIVE · editing on" : "READ-ONLY · file view"}</div>
+    </div>
+    <nav class="nav">${NAV.map(([g, items]) => `<div class="grp">${g}</div>` + items.map(([id, label]) => `<a href="#${id}" data-nav="${id}"><span class="n">${String(++n).padStart(2, "0")}</span>${label}<span class="c">${counts[id] ?? ""}</span></a>`).join("")).join("")}</nav>
+    <div class="foot">
+      <a class="btn sm" href="${esc(PLAN.meta.repo)}" target="_blank" rel="noopener">Repo ↗</a>
+      <a class="btn sm" href="${esc(PLAN.meta.repo)}/issues" target="_blank" rel="noopener">Issues ↗</a>
+      <a class="btn sm" href="${esc(PLAN.meta.repo)}/pulls" target="_blank" rel="noopener">PRs ↗</a>
+    </div>`;
+}
+
+/* ---------------- main ---------------- */
+function render() {
+  const all = PLAN.tasks;
+  const counts = { done: 0, doing: 0, ready: 0, blocked: 0 };
+  all.forEach((t) => counts[state(t)]++);
+  const pct = Math.round((counts.done / all.length) * 100);
+  const cur = currentPhase();
+  const frozen = PLAN.contracts.filter((c) => c.status === "frozen").length;
+  const gatesPassed = PLAN.phases.filter((p) => p.gate.every((g) => g.done)).length;
+  const assigned = all.filter((t) => t.owner).length;
+
+  $("#app").innerHTML = `
+  <div class="mtop"><button class="btn sm" id="menuBtn" aria-label="Open navigation">☰ Menu</button><b style="font-family:var(--head)">Solar Trust Twin</b></div>
+
+  <section id="overview" style="display:flex;flex-direction:column;gap:16px">
+    <div class="hero">
+      <div><h1>${me ? `Hi ${esc(me)}` : "Development dashboard"}</h1>
+      <p class="mono" style="font-size:12px">${esc(PLAN.meta.project)} · updated ${esc(PLAN.meta.updated)} · branch ${esc(PLAN.meta.branch)}</p></div>
+      ${me ? "" : `<span class="tag" style="color:var(--ready)">← pick your name in the sidebar</span>`}
+    </div>
+    <div class="kpis">
+      <div class="kpi" style="--c:var(--ok)"><div class="tag">Overall</div><div class="v">${pct}%</div><div class="bar" style="margin-top:8px"><i style="width:${pct}%"></i></div></div>
+      <div class="kpi" style="--c:var(--ok)"><div class="tag">Current phase</div><div class="v">${cur.id}</div><div class="s">${esc(cur.name)}</div></div>
+      <div class="kpi" style="--c:var(--ok)"><div class="tag">Done</div><div class="v">${counts.done}<span class="s"> / ${all.length}</span></div><div class="s">tasks finished</div></div>
+      <div class="kpi" style="--c:var(--doing)"><div class="tag">In progress</div><div class="v">${counts.doing}</div><div class="s">being worked on</div></div>
+      <div class="kpi" style="--c:var(--ready)"><div class="tag">Ready</div><div class="v">${counts.ready}</div><div class="s">all inputs done</div></div>
+      <div class="kpi" style="--c:var(--blocked)"><div class="tag">Blocked</div><div class="v">${counts.blocked}</div><div class="s">waiting on inputs</div></div>
+      <div class="kpi" style="--c:var(--cyan)"><div class="tag">Assigned</div><div class="v">${assigned}<span class="s"> / ${all.length}</span></div><div class="s">contracts frozen ${frozen}/${PLAN.contracts.length} · gates ${gatesPassed}/${PLAN.phases.length}</div></div>
+    </div>
+    <div class="panel">
+      <div class="sec-head"><h2><span>P0–P6</span>Phases</h2><span class="tag">Click a phase to open its flow</span></div>
+      <div class="phases">${PLAN.phases.map((p) => { const s = phaseStats(p); return `
+        <button type="button" class="ph ${p.id === flowPhase ? "on" : ""}" data-phase="${p.id}">
+          <span class="id">${p.id}</span><span class="nm">${esc(p.name)}</span>
+          <span class="bar"><i style="width:${s.pct}%"></i></span>
+          <span class="meta"><span>${s.done}/${s.ts.length} tasks</span><span>${p.gate.every((g) => g.done) ? "GATE ✓" : "gate open"}</span></span>
+        </button>`; }).join("")}</div>
+    </div>
+  </section>
+
+  <section class="panel" id="mine">${renderMine()}</section>
+
+  <section class="panel" id="team">
+    <div class="sec-head"><h2><span>02</span>Team board</h2><span class="tag">Who owns what · pick tasks with the owner dropdown</span></div>
+    <div class="team">${renderLanes()}</div>
+  </section>
+
+  <section class="panel" id="ready">
+    <div class="sec-head"><h2><span>03</span>Ready to pick up</h2><span class="tag">Every input is done · take one, read its input handoffs, start</span></div>
+    <div class="grid-cards">${all.filter((t) => state(t) === "ready").map((t) => taskCard(t, { owner: true })).join("") || `<div class="empty">Nothing ready. Finish an in-progress task to unlock the next ones.</div>`}</div>
+  </section>
+
+  <section class="panel" id="flow">
+    <div class="sec-head">
+      <h2><span>04</span>Phase flow</h2>
+      <div class="flow-tabs" role="tablist" aria-label="Phase">${PLAN.phases.map((p) => `<button type="button" role="tab" aria-selected="${p.id === flowPhase}" class="${p.id === flowPhase ? "on" : ""}" data-phase="${p.id}">${p.id}</button>`).join("")}</div>
+    </div>
+    <div id="flowGoal" class="mono" style="color:var(--muted);font-size:12.5px;margin:-4px 0 14px"></div>
+    <div class="flow" id="flowGrid"></div>
+    <div class="legend" style="margin-top:14px">${Object.keys(PLAN.tracks).map(trk).join("")}</div>
+  </section>
+
+  <section class="panel" id="features">
+    <div class="sec-head"><h2><span>05</span>Required features</h2><span class="tag">The supervisor's 7 features · all mandatory</span></div>
+    <div class="feats">${PLAN.features.map((f) => { const d = f.tasks.filter(isDone).length; const p = Math.round((d / f.tasks.length) * 100); return `
+      <div class="feat"><div style="display:flex;justify-content:space-between;gap:8px"><span class="nm">${esc(f.name)}</span><span class="mono" style="color:var(--muted);font-size:12px">${d}/${f.tasks.length}</span></div>
+      <div class="bar"><i style="width:${p}%"></i></div><div class="deps">${f.tasks.map(depChip).join("")}</div></div>`; }).join("")}</div>
+  </section>
+
+  <section class="panel" id="table">
+    <div class="sec-head"><h2><span>06</span>Master dependency table</h2><span class="tag">Depends on → task → unlocks</span></div>
+    <div class="filters">
+      <input id="fq" type="search" placeholder="Search tasks, ids, owners…" aria-label="Search tasks" value="${esc(filters.q)}">
+      <select id="fphase" aria-label="Filter by phase"><option value="">All phases</option>${PLAN.phases.map((p) => `<option value="${p.id}" ${filters.phase === p.id ? "selected" : ""}>${p.id} · ${esc(p.name)}</option>`).join("")}</select>
+      <select id="ftrack" aria-label="Filter by track"><option value="">All tracks</option>${Object.entries(PLAN.tracks).map(([k, v]) => `<option value="${k}" ${filters.track === k ? "selected" : ""}>${esc(v.name)}</option>`).join("")}</select>
+      <select id="fstatus" aria-label="Filter by status"><option value="">All statuses</option>${Object.entries(ST).map(([k, v]) => `<option value="${k}" ${filters.status === k ? "selected" : ""}>${v}</option>`).join("")}</select>
+      <select id="fowner" aria-label="Filter by owner"><option value="">Everyone</option><option value="-" ${filters.owner === "-" ? "selected" : ""}>Unassigned</option>${PLAN.meta.team.map((m) => `<option ${filters.owner === m ? "selected" : ""}>${esc(m)}</option>`).join("")}</select>
+    </div>
+    <div class="tbl-wrap"><table>
+      <thead><tr><th scope="col"><span class="sr">Done</span></th><th scope="col">ID</th><th scope="col">Task</th><th scope="col">Track</th><th scope="col">Depends on</th><th scope="col">Unlocks</th><th scope="col">Owner</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead>
+      <tbody id="tbody"></tbody>
+    </table></div>
+  </section>
+
+  <section class="panel" id="contracts">
+    <div class="sec-head"><h2><span>07</span>Cross-track contracts</h2><span class="tag">Interfaces one track produces and others consume · frozen = change only via a decision record</span></div>
+    <div class="tbl-wrap"><table>
+      <thead><tr><th scope="col">ID</th><th scope="col">Contract</th><th scope="col">What it fixes</th><th scope="col">Owner tasks</th><th scope="col">Used by</th><th scope="col">File</th><th scope="col">Status</th></tr></thead>
+      <tbody>${PLAN.contracts.map((c) => { const users = PLAN.tasks.filter((t) => (t.uses || []).includes(c.id)).map((t) => t.id); return `
+        <tr>
+          <td class="mono" style="font-weight:700;color:var(--cyan)">${c.id}</td>
+          <td style="font-weight:600">${esc(c.name)}</td>
+          <td style="color:var(--muted)">${esc(c.what)}</td>
+          <td class="mono" style="font-size:12px;white-space:nowrap">${esc(c.owner)}</td>
+          <td><div class="deps">${users.map(depChip).join("") || "—"}</div></td>
+          <td><a class="mono" style="font-size:12px" href="${esc(url(c.file))}" target="_blank" rel="noopener">${esc(c.file)}</a></td>
+          <td>${LIVE ? `<select class="sm" data-contract="${c.id}" aria-label="Status of ${c.id}"><option value="draft" ${c.status === "draft" ? "selected" : ""}>DRAFT</option><option value="frozen" ${c.status === "frozen" ? "selected" : ""}>✓ FROZEN</option></select>` : `<span class="chip ${c.status === "frozen" ? "st-done" : "st-ready"}">${c.status === "frozen" ? "✓ FROZEN" : "DRAFT"}</span>`}</td>
+        </tr>`; }).join("")}</tbody>
+    </table></div>
+  </section>
+
+  <section class="panel" id="gates">
+    <div class="sec-head"><h2><span>08</span>Phase gates</h2><span class="tag">A phase is done when its gate passes with evidence${LIVE ? " · click a box to tick it" : ""}</span></div>
+    <div class="gates">${PLAN.phases.map((p) => `
+      <div class="gate"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="mono" style="font-weight:700;color:var(--ok)">${p.id}</span><span class="chip ${p.gate.every((g) => g.done) ? "st-done" : "st-blocked"}">${p.gate.every((g) => g.done) ? "✓ PASSED" : `${p.gate.filter((g) => g.done).length}/${p.gate.length}`}</span></div>
+      <div style="font-family:var(--head);font-weight:600;margin-top:4px">${esc(p.name)}</div>
+      <ul>${p.gate.map((g, i) => `<li class="${g.done ? "ok" : ""}">${LIVE ? `<button type="button" class="chk ${g.done ? "on" : ""}" data-gate="${p.id}" data-i="${i}" aria-pressed="${!!g.done}" aria-label="${p.id} gate item ${i + 1}">${g.done ? "✓" : ""}</button>` : `<span class="chk ${g.done ? "on" : ""}">${g.done ? "✓" : ""}</span>`}<span>${esc(g.text)}</span></li>`).join("")}</ul></div>`).join("")}</div>
+  </section>
+
+  <section class="panel howto" id="howto">
+    <div class="sec-head"><h2><span>09</span>How it works</h2><span class="tag">One file, two ways to change it</span></div>
+    <div class="steps">
+      <div class="step"><div class="k">1 · ONE SOURCE</div><p style="margin:6px 0 0;color:var(--muted)">Everything here comes from <code>docs/dashboard/plan-data.js</code>. The dashboard and every AI agent read and write that same file through <code>scripts/plan_board.py</code>, so the rules are the same for both.</p></div>
+      <div class="step"><div class="k">2 · EDIT FROM HERE</div><pre>uv run python scripts/plan_board.py serve
+→ http://localhost:8765</pre><p style="margin:6px 0 0;color:var(--muted)">Pick your name, then use the owner and status dropdowns. Opening the HTML file directly gives a read-only view.</p></div>
+      <div class="step"><div class="k">3 · OR TELL THE AGENT</div><pre>"take P1.3 for me"
+→ plan_board.py assign P1.3 Ammar
+"I finished P1.3"
+→ plan_board.py done P1.3</pre><p style="margin:6px 0 0;color:var(--muted)">An open dashboard shows the change within a few seconds.</p></div>
+      <div class="step"><div class="k">4 · SHARE IT</div><p style="margin:6px 0 0;color:var(--muted)">Changes are local until committed. Put the <code>plan-data.js</code> change in the same PR as the work; everyone sees it once the PR is merged into <code>dev</code>.</p></div>
+    </div>
+    <ul style="margin:16px 0 0;padding-left:18px;color:var(--muted)">
+      <li>Rules the tool enforces: owners must be on the team; a task starts only when every input is done; a task is done only when its handoff file <code>docs/handoff/P&lt;n&gt;/P&lt;n&gt;.&lt;m&gt;.md</code> exists.</li>
+      <li>Starting a task? Open it, press <b>Copy prompt</b>, and paste it into Claude Code. The prompt points to the inputs, handoffs, contracts and workflow.</li>
+      <li>Dependencies change only through a record in <code>docs/decisions/</code>. Check the plan with <code>${CLI} check</code>.</li>
+    </ul>
+  </section>`;
+
+  renderTable();
+  renderFlow();
+  spy();
+}
+
+function taskCard(t, { owner = false, acts = true } = {}) {
+  return `<div class="card" style="--tc:${tc(t)}" data-open="${t.id}" tabindex="0" role="button" aria-label="${t.id} ${esc(t.title)}">
+    <div class="r1"><span class="id">${t.id}</span>${stChip(t)}</div>
+    <div class="t">${esc(t.title)}</div>
+    <div class="after">${t.deps.length ? "after " + t.deps.join(", ") : "no inputs: start any time"}</div>
+    ${acts ? `<div class="acts">${owner ? ownerSelect(t) : ""}<button type="button" class="btn sm" data-prompt="${t.id}">⧉ Copy prompt</button></div>` : ""}
+  </div>`;
+}
+
+function renderMine() {
+  const head = `<div class="sec-head"><h2><span>01</span>My tasks</h2><span class="tag">${me ? `${esc(me)} · what you own and what you can take next` : "Pick your name in the sidebar"}</span></div>`;
+  if (!me) return head + `<div class="empty">Choose who you are in the sidebar (“I am”). Your tasks, and the ones you can take next, show up here.</div>`;
+  const mine = PLAN.tasks.filter((t) => t.owner === me).sort((a, b) => ORDER[state(a)] - ORDER[state(b)]);
+  const next = PLAN.tasks.filter((t) => !t.owner && state(t) === "ready");
+  return head + `
+    <div class="mine-head">${avatar(me)}<span class="chip st-doing">${mine.filter((t) => state(t) === "doing").length} in progress</span><span class="chip st-done">${mine.filter((t) => t.status === "done").length} done</span></div>
+    <div class="grid-cards">${mine.map((t) => taskCard(t)).join("") || `<div class="empty">You have no tasks yet. Take one from the list below.</div>`}</div>
+    <div class="tag" style="margin:18px 0 10px">Free and ready: take one</div>
+    <div class="grid-cards">${next.map((t) => `<div class="card" style="--tc:${tc(t)}" data-open="${t.id}" tabindex="0" role="button" aria-label="${t.id} ${esc(t.title)}">
+      <div class="r1"><span class="id">${t.id}</span>${stChip(t)}</div><div class="t">${esc(t.title)}</div>
+      <div class="acts"><button type="button" class="btn sm primary" data-take="${t.id}" ${LIVE ? "" : RO}>Take it</button><button type="button" class="btn sm" data-prompt="${t.id}">⧉ Copy prompt</button></div></div>`).join("") || `<div class="empty">No free ready task right now.</div>`}</div>`;
+}
+
+function renderLanes() {
+  const lane = (name, tasks, extra) => `<div class="lane ${name && name === me ? "me-lane" : ""}" style="--mc:${mColor(name)}">
+    <div class="lh">${name ? avatar(name) : `<span class="who" style="color:var(--muted)">Unassigned · ready</span>`}<span class="cnt">${tasks.filter((t) => t.status !== "done").length} open</span></div>
+    ${tasks.map((t) => taskCard(t, { acts: false })).join("") || `<div class="empty" style="padding:10px">${extra}</div>`}</div>`;
+  const sorted = (xs) => xs.sort((a, b) => ORDER[state(a)] - ORDER[state(b)] || a.id.localeCompare(b.id, undefined, { numeric: true }));
+  return PLAN.meta.team.map((m) => lane(m, sorted(PLAN.tasks.filter((t) => t.owner === m)), "free: take a ready task")).join("")
+    + lane("", sorted(PLAN.tasks.filter((t) => !t.owner && state(t) === "ready")), "nothing free");
+}
+
+function renderTable() {
+  const q = filters.q.trim().toLowerCase();
+  const rows = PLAN.tasks.filter((t) =>
+    (!filters.phase || phaseOf(t.id) === filters.phase) &&
+    (!filters.track || t.track === filters.track) &&
+    (!filters.status || state(t) === filters.status) &&
+    (!filters.owner || (filters.owner === "-" ? !t.owner : t.owner === filters.owner)) &&
+    (!q || [t.id, t.title, t.summary, t.owner].join(" ").toLowerCase().includes(q)));
+  $("#tbody").innerHTML = rows.map((t) => { const u = unlocks(t.id); return `
+    <tr class="${t.status === "done" ? "is-done" : ""}" data-open="${t.id}" tabindex="0">
+      <td><span class="chk ${t.status === "done" ? "on" : ""}" aria-label="${t.status === "done" ? "Done" : "Not done"}">${t.status === "done" ? "✓" : ""}</span></td>
+      <td class="mono" style="font-weight:700;color:${tc(t)};white-space:nowrap">${t.id}</td>
+      <td class="tcell"><div style="font-weight:600">${esc(t.title)}</div><div style="color:var(--muted);font-size:12.5px;margin-top:2px">${esc(t.summary)}</div></td>
+      <td>${trk(t.track)}</td>
+      <td><div class="deps">${t.deps.map(depChip).join("") || '<span class="mono" style="color:var(--dim)">—</span>'}</div></td>
+      <td><div class="deps">${u.map(depChip).join("") || '<span class="mono" style="color:var(--dim)">—</span>'}</div></td>
+      <td>${ownerSelect(t)}</td>
+      <td>${stChip(t)}</td>
+      <td><div style="display:flex;gap:6px">${handBtn(t)}<button type="button" class="btn sm" data-prompt="${t.id}" title="Copy the Claude Code prompt">⧉ Prompt</button></div></td>
+    </tr>`; }).join("") || `<tr><td colspan="9" style="text-align:center;color:var(--muted);padding:24px">No task matches these filters.</td></tr>`;
+}
+
+function renderFlow() {
+  const p = phaseById(flowPhase);
+  $("#flowGoal").textContent = `${p.id} · ${p.name} — ${p.goal}`;
+  const mine = PLAN.tasks.filter((t) => phaseOf(t.id) === p.id);
+  const mineIds = new Set(mine.map((t) => t.id));
+  const inputs = [...new Set(mine.flatMap((t) => t.deps).filter((d) => !mineIds.has(d)))].sort();
+  const outs = [...new Set(PLAN.tasks.filter((t) => !mineIds.has(t.id) && t.deps.some((d) => mineIds.has(d))).map((t) => t.id))].sort();
+  const card = (t, main = false) => `
+    <button type="button" class="card" style="--tc:${tc(t)}" data-open="${t.id}" data-node="${t.id}">
+      <div class="r1"><span class="id">${t.id}</span>${stChip(t)}</div>
+      <div class="t">${esc(t.title)}</div>
+      ${main ? `<div class="after">${t.owner ? esc(t.owner) : "unassigned"}${t.deps.some((d) => mineIds.has(d)) ? ` · after ${t.deps.filter((d) => mineIds.has(d)).join(", ")} (same phase)` : ""}</div>` : ""}
+    </button>`;
+  $("#flowGrid").innerHTML = `
+    <svg id="edges" aria-hidden="true"></svg>
+    <div class="col"><h3>Reads handoffs from</h3>${inputs.map((id) => card(byId[id])).join("") || `<div class="empty">Starting point: no earlier inputs</div>`}</div>
+    <div class="col"><h3>${p.id} tasks</h3>${mine.map((t) => card(t, true)).join("")}</div>
+    <div class="col"><h3>Unlocks next</h3>${outs.map((id) => card(byId[id])).join("") || `<div class="empty">End of the plan</div>`}</div>`;
+  requestAnimationFrame(drawEdges);
+}
+
+function drawEdges() {
+  const flow = $("#flowGrid"), svg = $("#edges");
+  if (!flow || !svg) return;
+  const fb = flow.getBoundingClientRect();
+  const cols = flow.querySelectorAll(".col");
+  const node = (col, id) => cols[col].querySelector(`[data-node="${CSS.escape(id)}"]`);
+  const edges = [];
+  cols[1].querySelectorAll("[data-node]").forEach((m) => {
+    const t = byId[m.dataset.node];
+    t.deps.forEach((d) => { const s = node(0, d); if (s) edges.push([s, m, d, t.id]); });
+    unlocks(t.id).forEach((u) => { const e = node(2, u); if (e) edges.push([m, e, t.id, u]); });
+  });
+  svg.innerHTML = edges.map(([a, b, from, to]) => {
+    const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
+    const x1 = ra.right - fb.left, y1 = ra.top + ra.height / 2 - fb.top;
+    const x2 = rb.left - fb.left, y2 = rb.top + rb.height / 2 - fb.top;
+    const dx = (x2 - x1) / 2;
+    return `<path class="edge" data-from="${from}" data-to="${to}" stroke="${tc(byId[to])}" d="M${x1} ${y1} C${x1 + dx} ${y1},${x2 - dx} ${y2},${x2} ${y2}"/>`;
+  }).join("");
+}
+
+function highlight(id) {
+  const svg = $("#edges");
+  if (!svg) return;
+  const linked = new Set([id]);
+  svg.querySelectorAll(".edge").forEach((e) => { if (id && (e.dataset.from === id || e.dataset.to === id)) { linked.add(e.dataset.from); linked.add(e.dataset.to); } });
+  svg.querySelectorAll(".edge").forEach((e) => { const on = id && (e.dataset.from === id || e.dataset.to === id); e.classList.toggle("hl", !!on); e.classList.toggle("fade", !!id && !on); });
+  $("#flowGrid").querySelectorAll("[data-node]").forEach((c) => { c.classList.toggle("hl", !!id && linked.has(c.dataset.node)); c.classList.toggle("fade", !!id && !linked.has(c.dataset.node)); });
+}
+
+/* ---------------- drawer ---------------- */
+let openId = null;
+function openTask(id, focus = true) {
+  const t = byId[id];
+  if (!t) return;
+  openId = id;
+  const u = unlocks(id);
+  const contracts = (ids, label) => ids && ids.length ? `<span class="k">${label}</span><div class="deps">${ids.map((c) => { const k = PLAN.contracts.find((x) => x.id === c); return `<span class="chip ${k.status === "frozen" ? "st-done" : "st-ready"}" title="${esc(k.what)}">${c} · ${esc(k.name)}</span>`; }).join("")}</div>` : "";
+  const s = t.status || "todo";
+  $("#drawer").innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+      <span class="mono" style="font-weight:700;color:${tc(t)};font-size:15px">${t.id} · ${esc(phaseById(phaseOf(id)).name)}</span>
+      <button type="button" class="btn sm" id="closeDrawer" aria-label="Close details">Close ✕</button>
+    </div>
+    <h2>${esc(t.title)}</h2>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">${stChip(t)} ${trk(t.track)}</div>
+    <p style="margin:0;color:var(--muted)">${esc(t.summary)}</p>
+    <div class="box"><div class="tag" style="margin-bottom:4px">Done when</div>${esc(t.done)}</div>
+    <div class="box"><div class="kv">
+      <span class="k">Owner</span><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${ownerSelect(t, "")}${me && t.owner !== me && LIVE ? `<button type="button" class="btn sm primary" data-take="${t.id}">Take it (${esc(me)})</button>` : ""}</div>
+      <span class="k">Status</span><div><select data-status="${t.id}" aria-label="Status of ${t.id}" ${LIVE ? "" : RO}>
+        <option value="todo" ${s === "todo" ? "selected" : ""}>To do (${state(t) === "blocked" ? "blocked" : "ready"})</option>
+        <option value="doing" ${s === "doing" ? "selected" : ""}>In progress</option>
+        <option value="done" ${s === "done" ? "selected" : ""}>Done</option></select></div>
+      <span class="k">Issue</span>${LIVE ? `<input type="number" min="1" data-issue="${t.id}" value="${esc(t.issue || "")}" placeholder="#" style="width:110px" aria-label="Issue number for ${t.id}">` : `<span>${t.issue ? `#${esc(t.issue)}` : "—"}</span>`}
+      ${t.issue ? `<span class="k"></span><a href="${esc(PLAN.meta.repo)}/issues/${esc(t.issue)}" target="_blank" rel="noopener">Open issue #${esc(t.issue)} ↗</a>` : ""}
+      <span class="k">Unlocks</span><div class="deps">${u.map(depChip).join("") || "—"}</div>
+      ${contracts(t.owns, "Owns")}
+      ${contracts(t.uses, "Uses")}
+    </div>
+    ${LIVE ? "" : `<div class="cli"># read-only view: change it from a terminal, or ask your agent
+${CLI} assign ${t.id} ${me || "<name>"}
+${CLI} start ${t.id}
+${CLI} done ${t.id}</div>`}</div>
+    <div class="box">
+      <div class="tag" style="margin-bottom:6px">Read these handoffs first</div>
+      ${t.deps.length ? t.deps.map((d) => `<div class="hand"><span><span class="mono" style="font-weight:700;color:${tc(byId[d])}">${d}</span> ${esc(byId[d].title)}</span>${handBtn(byId[d])}</div>`).join("") : `<div style="color:var(--muted)">No inputs: this task starts from the plan.</div>`}
+    </div>
+    <div class="box"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px"><span class="tag">This task's handoff</span>${handBtn(t)}</div>
+      <div class="mono" style="font-size:12px;color:var(--muted)">${esc(handoffPath(t.id))}${t.handoff ? "" : " · write it from docs/handoff/TEMPLATE.md before marking done"}</div></div>
+    <div class="box">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px"><span class="tag">Prompt for Claude Code</span><button type="button" class="btn sm primary" data-prompt="${t.id}">⧉ Copy prompt</button></div>
+      <pre class="prompt">${esc(promptFor(t))}</pre>
+    </div>`;
+  $("#drawer").classList.add("open");
+  $("#drawerBg").classList.add("open");
+  if (focus) $("#closeDrawer").focus();
+}
+function closeDrawer() { openId = null; $("#drawer").classList.remove("open"); $("#drawerBg").classList.remove("open"); }
+
+/* ---------------- live sync with plan-data.js ---------------- */
+function rerender() {
+  const y = window.scrollY;
+  index(); renderSide(); render();
+  window.scrollTo(0, y);
+  if (openId) openTask(openId, false);
+}
+function adopt(plan) {
+  const j = JSON.stringify(plan);
+  if (j === lastJSON) return;
+  lastJSON = j; PLAN = plan; rerender();
+}
+async function send(change, okMsg) {
+  if (!LIVE) { toast("Read-only view. Run: uv run python scripts/plan_board.py serve", "err"); return; }
+  try {
+    const r = await fetch("api/update", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(change) });
+    const data = await r.json();
+    if (!r.ok) { toast(data.error || "Update refused", "err"); rerender(); return; }
+    adopt(data); toast(`${okMsg} · saved to plan-data.js (commit it in your PR)`, "ok");
+  } catch { toast("Board server not reachable", "err"); rerender(); }
+}
+async function poll() {
+  try {
+    const r = await fetch("api/plan", { cache: "no-store" });
+    if (!r.ok) return;
+    const p = await r.json();
+    if (!LIVE) { LIVE = true; lastJSON = ""; }
+    if (!document.activeElement?.matches("select,input")) adopt(p);
+  } catch { /* opened as a file or server stopped: stay as is */ }
+}
+let toastT;
+function toast(msg, kind = "") { const el = $("#toast"); el.textContent = msg; el.className = `toast show ${kind}`; clearTimeout(toastT); toastT = setTimeout(() => (el.className = "toast"), kind === "err" ? 5200 : 2600); }
+
+/* ---------------- scrollspy ---------------- */
+let spyObs;
+function spy() {
+  spyObs?.disconnect();
+  spyObs = new IntersectionObserver((es) => {
+    es.filter((e) => e.isIntersecting).forEach((e) => document.querySelectorAll("[data-nav]").forEach((a) => a.classList.toggle("on", a.dataset.nav === e.target.id)));
+  }, { rootMargin: "-15% 0px -75% 0px" });
+  document.querySelectorAll("main > section[id]").forEach((s) => spyObs.observe(s));
+}
+
+/* ---------------- events ---------------- */
+document.addEventListener("click", (e) => {
+  const nav = e.target.closest("[data-nav]");
+  if (nav) { e.preventDefault(); document.getElementById(nav.dataset.nav).scrollIntoView({ behavior: "smooth", block: "start" }); $("#side").classList.remove("open"); return; }
+  if (e.target.closest("#menuBtn")) { $("#side").classList.toggle("open"); return; }
+  if (e.target.closest("select,input")) return;
+  const pr = e.target.closest("[data-prompt]");
+  if (pr) { copy(promptFor(byId[pr.dataset.prompt])); return; }
+  const tk = e.target.closest("[data-take]");
+  if (tk) { if (!me) { toast("Pick your name in the sidebar first", "err"); return; } send({ kind: "task", id: tk.dataset.take, owner: me }, `${tk.dataset.take} is yours`); return; }
+  const g = e.target.closest("[data-gate]");
+  if (g) { send({ kind: "gate", phase: g.dataset.gate, index: +g.dataset.i, done: g.getAttribute("aria-pressed") !== "true" }, `Gate ${g.dataset.gate} updated`); return; }
+  const ph = e.target.closest("[data-phase]");
+  if (ph) { flowPhase = ph.dataset.phase; render(); document.getElementById("flow").scrollIntoView({ behavior: "smooth", block: "start" }); return; }
+  if (e.target.closest("#closeDrawer") || e.target.id === "drawerBg") { closeDrawer(); return; }
+  const op = e.target.closest("[data-open]");
+  if (op) openTask(op.dataset.open);
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") { closeDrawer(); $("#side").classList.remove("open"); }
+  if ((e.key === "Enter" || e.key === " ") && e.target.matches("[data-open]:not(button)")) { e.preventDefault(); openTask(e.target.dataset.open); }
+});
+document.addEventListener("input", (e) => {
+  const map = { fq: "q", fphase: "phase", ftrack: "track", fstatus: "status", fowner: "owner" };
+  if (map[e.target.id]) { filters[map[e.target.id]] = e.target.value; renderTable(); }
+});
+document.addEventListener("change", (e) => {
+  const el = e.target;
+  if (el.id === "meSel") { me = el.value; localStorage.setItem("st-me", me); el.blur(); rerender(); return; }
+  if (el.dataset.owner) { el.blur(); send({ kind: "task", id: el.dataset.owner, owner: el.value || null }, el.value ? `${el.dataset.owner} → ${el.value}` : `${el.dataset.owner} unassigned`); return; }
+  if (el.dataset.status) { el.blur(); send({ kind: "task", id: el.dataset.status, status: el.value }, `${el.dataset.status} → ${el.value}`); return; }
+  if (el.dataset.issue) { el.blur(); send({ kind: "task", id: el.dataset.issue, issue: el.value ? +el.value : null }, "Issue saved"); return; }
+  if (el.dataset.contract) { el.blur(); send({ kind: "contract", id: el.dataset.contract, status: el.value }, `${el.dataset.contract} → ${el.value}`); }
+});
+document.addEventListener("mouseover", (e) => { const n = e.target.closest("#flowGrid [data-node]"); highlight(n ? n.dataset.node : null); });
+document.addEventListener("focusin", (e) => { const n = e.target.closest("#flowGrid [data-node]"); if (n) highlight(n.dataset.node); });
+window.addEventListener("resize", () => requestAnimationFrame(drawEdges));
+if (document.fonts) document.fonts.ready.then(() => requestAnimationFrame(drawEdges));
+
+renderSide();
+render();
+if (location.protocol.startsWith("http")) { poll(); setInterval(poll, 4000); }
+})();
+</script>
+</body>
+</html>

@@ -3,24 +3,18 @@
 Save as `docs/meetings/YYYY-MM-DD.md`.
 
 - **Present:**
-- **Stage / days to gate:**
+- **Current phase / gate items left:** (from the dashboard)
 
-## Status per seat
+## Tasks
 
-| Seat | Holder | Done since last meeting | Blocked on |
+| Task | Owner | Done since last meeting | Blocked on |
 |---|---|---|---|
-| 1 | | | |
-| 2 | | | |
-| 3 | | | |
-| 4 | | | |
-| 5 | | | |
-| 6 | | | |
-| 7 | | | |
+| | | | |
 
 ## Decisions
 
-- (Anything that changes the plan or an interface also gets a record in `docs/decisions/`.)
+- (Anything that changes the plan, a dependency or a frozen contract also gets a record in `docs/decisions/`.)
 
 ## Action items
 
-- [ ] @who — what — by when
+- [ ] @who — what

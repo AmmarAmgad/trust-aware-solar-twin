@@ -6,7 +6,7 @@ description: Structures git workflow practices. Use when making any code change.
 <!--
   PRECEDENCE NOTE (added for this repo; the body below is upstream, unchanged).
   The generic examples use `feature/<x>` branch names. This repo names branches
-  `<type>/s<seat>-<short-desc>` (e.g. feat/s2-verifier-replay), branches from and
+  `<type>/p<n>.<m>-<short-desc>` (e.g. feat/p2.2-verifier-replay), branches from and
   squash-merges into `dev` (the working branch) once CI is green (reviews are
   optional), and never pushes to `dev` or `main` directly. `main` only receives one
   dev -> main PR when the project is finished. Where the text below says `main`,

@@ -1,32 +1,46 @@
 name: Task
-description: A seat task from the plan
+description: A task from the plan (P0.1 … P6.7)
+title: "P?.? <task title>"
 labels: ["task"]
 body:
-  - type: dropdown
-    id: seat
-    attributes:
-      label: Seat
-      options: ["Seat 1 — Message format and CUSUM", "Seat 2 — Verifier and digital twin", "Seat 3 — Broker security and virtual devices", "Seat 4 — Attacker and plant simulator", "Seat 5 — Trust response and cause classifier", "Seat 6 — Security evaluation and dashboard", "Seat 7 — Keys and AI baseline"]
-    validations: {required: true}
-  - type: dropdown
-    id: field
-    attributes:
-      label: Field
-      options: ["Cybersecurity", "IoT / AI"]
-    validations: {required: true}
-  - type: textarea
+  - type: input
     id: task
     attributes:
+      label: Task ID and title
+      description: Exactly as on the board (`uv run python scripts/plan_board.py show <id>`).
+      placeholder: "P1.3 Plant simulator"
+    validations: {required: true}
+  - type: dropdown
+    id: phase
+    attributes:
+      label: Phase
+      options: ["P0 — Analysis & design", "P1 — Walking skeleton", "P2 — Security & detection", "P3 — AI & trust", "P4 — Decisions, federated & dashboard", "P5 — Experiments & report", "P6 — Hardware"]
+    validations: {required: true}
+  - type: dropdown
+    id: track
+    attributes:
+      label: Track
+      options: ["sec — Security", "phy — Physics & simulation", "ai — AI", "plat — Platform & contracts", "dec — Decisions", "ui — Dashboard & assistant", "exp — Experiments & report", "hw — Hardware"]
+    validations: {required: true}
+  - type: textarea
+    id: summary
+    attributes:
       label: Task
-      description: What has to be built, copied from the plan where possible.
+      description: What has to be built, copied from the board.
     validations: {required: true}
   - type: textarea
     id: done
     attributes:
       label: Done when
-      description: The evidence that shows it works (tests, a recorded run, a table).
+      description: The "done when" line from the board, plus the evidence that will show it (tests, a run, a table).
     validations: {required: true}
   - type: textarea
-    id: notes
+    id: inputs
     attributes:
-      label: Notes / dependencies
+      label: Inputs and handoffs to read
+      description: The tasks this depends on and their handoff files (docs/handoff/P<n>/P<n>.<m>.md).
+  - type: textarea
+    id: contracts
+    attributes:
+      label: Contracts
+      description: Contracts (C1–C16) this task owns, and the ones it only uses.

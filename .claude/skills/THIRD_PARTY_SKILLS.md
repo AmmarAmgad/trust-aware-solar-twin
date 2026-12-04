@@ -28,5 +28,5 @@ Bodies are as upstream, except:
 
 Some upstream examples use TypeScript or web stacks; the practices apply to this Python repo as written.
 
-`seat-task-start`, `experiment-run`, `stage-handover`, `gate-check`, `pr-ready` and `pr-review` were written for
+`task-start`, `experiment-run`, `task-handoff`, `gate-check`, `pr-ready` and `pr-review` were written for
 this repo.

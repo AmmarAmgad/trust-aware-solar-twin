@@ -1,12 +1,12 @@
 name: Experiment
-description: One of the experiments (1–12) or an ablation run
+description: One of the experiments in docs/experiments.md (1–18) or an ablation run
 labels: ["experiment"]
 body:
   - type: input
     id: number
     attributes:
       label: Experiment number and name
-      placeholder: "8 — valid-key forgery with slow drift"
+      placeholder: "8 — valid-key forgery with slow drift (task P5.3)"
     validations: {required: true}
   - type: checkboxes
     id: systems
@@ -28,13 +28,13 @@ body:
     id: metrics
     attributes:
       label: Metrics to report
-      description: F1 per cause, detection / false-positive rate, time to isolation, EGP, litres saved…
+      description: F1 per cause, conformal coverage, detection / false-positive rate, time to isolation, EGP, litres saved, federated F1, assistant accuracy…
   - type: checkboxes
     id: safety
     attributes:
       label: Attack safety (if this is an attack run)
       options:
-        - label: Isolated network
+        - label: Local broker / isolated network only
         - label: Rate cap set
         - label: Kill switch tested
         - label: Supervising student named in the run log

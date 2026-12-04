@@ -1,24 +1,30 @@
 # Experiments
 
-All in simulation (Stage 4), with a subset rerun on hardware in Stage 5. Every result comes from a script and a
-seeded config in `experiments/`.
+All in simulation (P5), with a subset rerun on hardware in P6. Every result comes from a script and a seeded config
+in `experiments/` (contract C14). The runner is built in P4.7.
 
 ## Scenarios
 
-| # | Scenario | Type | Config |
-|---|---|---|---|
-| 1 | Dust: slow uniform loss on the main panel only | fault | |
-| 2 | Shading: sudden partial loss, reference panel unaffected or also affected | fault | |
-| 3 | Added series resistance | fault | |
-| 4 | Stuck or biased sensor | fault | |
-| 5 | No credentials | attack | |
-| 6 | Tampered value without re-signing | attack | |
-| 7 | Replay, delay and burst | attack | |
-| 8 | Valid-key forgery with slow drift (single-key and full-key compromise) | attack | |
-| 9 | Capped DoS on MQTT | attack | |
-| 10 | Command injection on the relay | attack | |
-| 11 | MQTT retained-message injection and wildcard-subscription eavesdropping | attack | |
-| 12 | Clock-shift replay against the timestamp window | attack | |
+| # | Scenario | Type | Task | Config |
+|---|---|---|---|---|
+| 1 | Dust: slow uniform loss on the main panel only | fault | P5.1 | |
+| 2 | Shading: sudden partial loss, reference panel unaffected or also affected | fault | P5.1 | |
+| 3 | Added series resistance | fault | P5.1 | |
+| 4 | Stuck or biased sensor | fault | P5.1 | |
+| 5 | No credentials | attack | P5.2 | |
+| 6 | Tampered value without re-signing | attack | P5.2 | |
+| 7 | Replay, delay and burst | attack | P5.2 | |
+| 8 | Valid-key forgery with slow drift, including detector-aware drift (single-key and full-key) | attack | P5.3 | |
+| 9 | Capped DoS on MQTT | attack | P5.2 | |
+| 10 | Command injection on the relay | attack | P5.2 | |
+| 11 | MQTT retained-message injection and wildcard-subscription eavesdropping | attack | P5.2 | |
+| 12 | Clock-shift replay against the timestamp window | attack | P5.2 | |
+| 13 | Uncertainty: conformal coverage and UNKNOWN rate on held-out days | diagnosis | P5.1 | |
+| 14 | Autonomous response: time to isolation, recovery, correct actions | response | P5.3 | |
+| 15 | Cleaning decisions vs fixed-interval cleaning, with and without attack and dust-storm forecast | decision | P5.4 | |
+| 16 | Energy management on trusted vs forged forecasts | decision | P5.4 | |
+| 17 | Federated: local vs FedAvg vs median vs trust-weighted, with and without a poisoned site | federated | P5.5 | |
+| 18 | Assistant: answer accuracy against snapshots, prompt-injection attempts | assistant | P5.6 | |
 
 ## Systems compared on the same data
 
@@ -28,12 +34,14 @@ seeded config in `experiments/`.
 | B | AI only |
 | C | Twin only |
 | D | Twin + AI |
-| E | Full system with the reference panel |
+| E | Full system with the reference panel and trust score |
 
 ## Metrics
 
-F1 per cause · UNKNOWN rate · attack detection rate · false-positive rate · false-rejection rate on clean traffic ·
-time to isolation · EGP recovered vs fixed-interval cleaning · litres of water saved.
+F1 per cause · UNKNOWN rate · conformal coverage · attack detection rate · false-positive rate · false-rejection
+rate on clean traffic · forgery miss rate (single-key, full-key) · time to isolation · EGP recovered vs
+fixed-interval cleaning · litres of water saved · rejected bad decisions · federated F1 per method · assistant
+accuracy and injection success rate.
 
 ## Results
 
@@ -41,4 +49,4 @@ time to isolation · EGP recovered vs fixed-interval cleaning · litres of water
 |---|---|---|---|---|---|
 | 1–12 | | | | | |
 
-_Filled in Stage 4 from `experiments/results/`._
+Experiments 13–18 get their own tables. _Filled in P5 from `experiments/results/`; never by hand._
