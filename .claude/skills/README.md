@@ -1,6 +1,6 @@
 # Shared agent skills
 
-19 project skills, committed so every student and every AI tool gets the same versions. A skill is a
+20 project skills, committed so every student and every AI tool gets the same versions. A skill is a
 **workflow** that activates when a task matches its `description`; permanent rules live in
 [`AGENTS.md`](../../AGENTS.md) and are never copied into a skill.
 
@@ -18,6 +18,7 @@ Never edit `.agents/skills/` by hand. Where third-party skills came from: [`THIR
 
 | Skill | Use when |
 |---|---|
+| `dashboard` | "Open the dashboard": update from `dev`, run the editable board, share board changes as a PR |
 | `task-start` | Starting a task ("I'm starting P0.5"): board, input handoffs, contracts, plan, branch |
 | `experiment-run` | Adding or running an experiment, producing a table or figure, checking a reported number |
 | `task-handoff` | Finishing a task: handoff note, `plan_board.py done`, one PR with code + handoff + board |

@@ -4,7 +4,7 @@ The board is the one place where the team and AI agents see who owns which task,
 which handoff to read. Everyone changes it through this script, so the rules are the same whether
 a student uses the dashboard or tells an agent:
 
-    uv run python scripts/plan_board.py serve              # dashboard with editable dropdowns
+    uv run python scripts/plan_board.py serve --open       # dashboard with editable dropdowns
     uv run python scripts/plan_board.py ready              # tasks whose inputs are all done
     uv run python scripts/plan_board.py show P1.3          # one task, its inputs and handoffs
     uv run python scripts/plan_board.py assign P1.3 Ammar  # pick a task (use - to unassign)
@@ -26,7 +26,9 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import socket
 import sys
+import webbrowser
 from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -416,10 +418,31 @@ def same_origin(origin: str | None, host: str | None) -> bool:
     return origin is None or origin in (f"http://{host}", f"https://{host}")
 
 
-def serve(port: int) -> None:
+def already_serving(port: int) -> bool:
+    """True if something already listens on the port.
+
+    Checked by connecting rather than by binding: on Windows a second server can bind the same port
+    (SO_REUSEADDR), and two board servers writing one file would race.
+    """
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=0.5):
+            return True
+    except OSError:
+        return False
+
+
+def serve(port: int, open_browser: bool = False) -> None:
+    url = f"http://localhost:{port}"
+    if already_serving(port):
+        print(f"Plan board already running: {url}")
+        if open_browser:
+            webbrowser.open(url)
+        return
     server = ThreadingHTTPServer(("127.0.0.1", port), BoardHandler)
-    print(f"Plan board: http://localhost:{port}  (Ctrl+C to stop)")
+    print(f"Plan board: {url}  (Ctrl+C to stop)")
     print(f"Edits are written to {DATA_FILE.relative_to(ROOT)}; commit them in your PR.")
+    if open_browser:
+        webbrowser.open(url)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
@@ -466,6 +489,7 @@ def main(argv: list[str] | None = None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("serve", help="run the dashboard with editing on localhost")
     s.add_argument("--port", type=int, default=8765)
+    s.add_argument("--open", action="store_true", help="open the dashboard in the browser")
     ls = sub.add_parser("list", help="list tasks")
     ls.add_argument("--owner")
     ls.add_argument("--phase")
@@ -496,7 +520,7 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
 
     if args.cmd == "serve":
-        serve(args.port)
+        serve(args.port, open_browser=args.open)
         return 0
     plan = load_plan()
     try:
