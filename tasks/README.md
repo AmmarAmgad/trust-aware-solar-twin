@@ -20,6 +20,9 @@ One or two sentences: what's true when this is done.
 ## Acceptance criteria
 - [ ] From the task's "done when" line and the issue, each one testable.
 
+## Inputs read
+- Handoffs of the input tasks this plan relies on (docs/handoff/P<n>/P<n>.<m>.md).
+
 ## Out of scope
 - Contracts this task only uses (must not change), and other tasks' areas.
 
@@ -33,8 +36,6 @@ One or two sentences: what's true when this is done.
 ## Next step
 The single next action.
 ```
-
-Inputs read: list the handoffs this plan relies on.
 
 When the task merges, set the status to `done`. Delete plans that are done and no longer useful at the end of the
 phase.
