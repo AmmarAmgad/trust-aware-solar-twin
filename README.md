@@ -67,8 +67,11 @@ Adding a dependency: `uv add <package>` (or `uv add --dev <package>` for tools),
 The team's single view of the plan: phases, the flow of each phase with arrows, the master dependency table,
 contracts, gates, who owns what, and a ready-made Claude Code prompt for every task.
 
+Easiest: tell your AI agent **"open the dashboard"** (the `dashboard` skill). It updates from `dev`, opens the
+editable board in your browser, and on **"share my board changes"** turns your edits into a small PR. By hand:
+
 ```bash
-uv run python scripts/plan_board.py serve   # http://localhost:8765, with owner/status dropdowns
+uv run python scripts/plan_board.py serve --open   # http://localhost:8765, with owner/status dropdowns
 ```
 
 Opening `docs/dashboard/index.html` directly gives a read-only view. The same data is changed from the terminal or

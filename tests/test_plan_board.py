@@ -5,6 +5,7 @@ from __future__ import annotations
 import datetime as dt
 import importlib.util
 import shutil
+import socket
 import sys
 from pathlib import Path
 
@@ -145,6 +146,20 @@ def test_apply_update_from_dashboard(board: tuple[Path, dict], tmp_path: Path) -
     assert plan["contracts"][0]["status"] == "frozen"
     with pytest.raises(pb.PlanError):
         pb.apply_update(plan, {"kind": "deps", "id": "P0.1"}, tmp_path)
+
+
+def test_serve_reuses_a_running_board(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A second `serve --open` must open the running board, not start a rival server."""
+    opened: list[str] = []
+    monkeypatch.setattr(pb.webbrowser, "open", opened.append)
+    with socket.socket() as busy:
+        busy.bind(("127.0.0.1", 0))
+        busy.listen()
+        port = busy.getsockname()[1]
+        assert pb.already_serving(port)
+        pb.serve(port, open_browser=True)  # returns at once instead of serving forever
+    assert opened == [f"http://localhost:{port}"]
+    assert not pb.already_serving(port)
 
 
 @pytest.mark.parametrize(
