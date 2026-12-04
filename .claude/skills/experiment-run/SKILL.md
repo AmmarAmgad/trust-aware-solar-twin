@@ -1,12 +1,12 @@
 ---
 name: experiment-run
-description: Add or run an experiment reproducibly — seeded config in experiments/configs, a script that writes experiments/results, labels joined only at evaluation time, no hand-edited numbers. Use when creating a scenario config, running one of the 12 experiments or systems A–E, producing a table or figure for the report, or checking a reported number.
+description: Add or run an experiment reproducibly — seeded config in experiments/configs, a script that writes experiments/results, labels joined only at evaluation time, no hand-edited numbers. Use when creating a scenario config, running one of the experiments in docs/experiments.md or systems A–E, producing a table or figure for the report, or checking a reported number.
 ---
 
 # Experiment run
 
 Every number in the report comes from a script in `experiments/` and a seeded config saved in
-`experiments/configs/`. Gate 4 checks that every table reproduces from a clean checkout. See
+`experiments/configs/` (contract C14). Gate P5 checks that every table reproduces from a clean checkout. See
 `experiments/README.md` and `docs/experiments.md`.
 
 ## 1. Config

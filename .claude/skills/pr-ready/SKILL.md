@@ -13,10 +13,13 @@ assumed pass (`AGENTS.md`, "Honest verification").
 
 1. `git status` and `git diff origin/dev...HEAD`: the diff is exactly the intended change. Remove anything unrelated
    before continuing; don't explain it away in the PR description.
-2. Check the branch name: `<type>/s<seat>-<short-desc>` (for example `feat/s2-verifier-replay`).
-3. Run the checks below. They are cheap here, so run all three for any code change.
-4. Walk the PR template checklist (`.github/pull_request_template.md`) against the diff, item by item.
-5. Fill in the report exactly as it ran.
+2. Check the branch name: `<type>/p<n>.<m>-<short-desc>` (for example `feat/p2.2-verifier-replay`); non-task
+   work drops the id.
+3. For a task PR, check it carries the handoff (`docs/handoff/P<n>/P<n>.<m>.md`) and the board change
+   (`docs/dashboard/plan-data.js` + `docs/plan-tasks.md` from `plan_board.py done`).
+4. Run the checks below. They are cheap here, so run all three for any code change.
+5. Walk the PR template checklist (`.github/pull_request_template.md`) against the diff, item by item.
+6. Fill in the report exactly as it ran.
 
 ## Checks
 
@@ -26,10 +29,11 @@ assumed pass (`AGENTS.md`, "Honest verification").
 | Lint | `uv run ruff check .` | Any `.py` change |
 | Format | `uv run ruff format --check .` | Any `.py` change |
 | Lockfile | `uv lock --check` | `pyproject.toml` changed |
+| Board | `uv run python scripts/plan_board.py check` | `docs/dashboard/plan-data.js` changed |
 | No secrets | `git diff origin/dev...HEAD --name-only` shows no `.pem/.key/.crt/.p12/.pfx/.der/.csr/.env` | Always |
 | Experiment reproduces | run the experiment script from its saved config and diff `experiments/results/` | Any change under `experiments/` that touches results |
 
-CI (`.github/workflows/ci.yml`) runs tests, lint, format and the secrets check on every PR. Local runs are the
+CI (`.github/workflows/ci.yml`) runs tests, lint, format, the board check and the secrets check on every PR. Local runs are the
 fast feedback; CI is the authority.
 
 ## Repo-specific things to look for in the diff
@@ -38,8 +42,8 @@ fast feedback; CI is the authority.
 - **Keys:** no key material in code, tests, logs or fixtures; main and reference panels still use separate
   KeyProvider instances.
 - **Interfaces:** devices and gateway use the `Clock` and `Sensor` interfaces, not `time.time()` or hardware.
-- **Seats:** the change stays inside the seat's task. A change to another seat's contract
-  (message spec, KeyProvider, Sensor/Clock) is flagged in the PR, not slipped in.
+- **Task scope:** the change stays inside the task. A change to a contract the task only uses (C1–C16) is
+  flagged in the PR, not slipped in; a frozen contract also needs a decision record.
 - **Docs:** an interface change updates `docs/architecture.md`; a plan change has a record in `docs/decisions/`.
 
 ## Report
@@ -51,6 +55,7 @@ Tests:   PASSED (N passed) | FAILED (<summary>) | NOT_VERIFIED: <why>
 Lint:    PASSED | FAILED | NOT_VERIFIED: <why>
 Format:  PASSED | FAILED | NOT_VERIFIED: <why>
 Secrets: none in diff | FOUND: <file>
+Handoff + board: present | missing (<what>) | n/a (not a task PR)
 Template checklist: <items ticked honestly; items that don't apply say so>
 Ready: YES | NO — <what blocks>
 ```

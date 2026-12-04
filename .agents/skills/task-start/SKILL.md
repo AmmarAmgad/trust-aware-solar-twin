@@ -1,0 +1,51 @@
+---
+name: task-start
+description: Start a plan task the right way — read the task on the board, the handoffs of its inputs and the contracts it owns and uses, explain what is needed, then plan and branch before writing code. Use when a student says "I'm starting P0.5", "what's my task", "take P1.3 for me", or begins any task in this repo.
+---
+
+# Task start
+
+Every unit of work is a task (`P<n>.<m>`) on the team board. Getting the scope and the inputs right before coding
+is cheaper than undoing a change that redesigned another task's contract.
+
+## 1. Read the task and its inputs
+
+```bash
+uv run python scripts/plan_board.py show P0.5     # summary, done-when, inputs + handoff paths, unlocks, contracts
+gh issue view <n>                                 # if the task has an issue
+```
+
+- Read the task's row in `docs/plan-tasks.md` and its phase goal in `docs/plan.md`.
+- **Read every input's handoff** (`docs/handoff/P<n>/P<n>.<m>.md`). If an input is not done, say so first: the board
+  refuses `start` until it is. Reading ahead and planning is fine; building on an unfinished input is not.
+- Read `memory/Dashboard.md` and the newest relevant note in `memory/Sessions/`.
+
+## 2. Map the boundaries
+
+- Contracts (C1–C16, `docs/plan-tasks.md` § Cross-track contracts): which does the task **own** (it defines them),
+  which does it only **use** (it must not reshape them)? Frozen contracts change only through `docs/decisions/`.
+- If the work needs a change in a contract it only uses, or in another task's area, stop and say so.
+- Which hard rules in `AGENTS.md` does it touch (labels, keys, interfaces, reproducibility, attack safety, message
+  format, physics, trusted decisions)? List them; they become review points.
+- Read the `.github/instructions/` files for the folders it will touch.
+
+## 3. Explain before coding
+
+One short message to the student: the task in one line, its "done when", what the inputs' handoffs say that matters,
+what is in and out of scope, the hard rules it touches, and the handoff it will have to write. Then wait for "plan".
+
+## 4. Plan
+
+- Small task (one module, under ~100 lines): a short plan in the reply is enough.
+- Otherwise write `tasks/P0.5-PLAN.md` (template in `tasks/README.md`): goal, acceptance criteria from the
+  "done when" line, steps with the tests that prove each one.
+
+## 5. Branch and claim
+
+```bash
+git switch dev && git pull
+git switch -c feat/p0.5-data-sources            # <type>/p<n>.<m>-<short-desc>
+uv run python scripts/plan_board.py start P0.5 --owner <name>
+```
+
+Then build, test first where there's logic (`test-driven-development`). Finish with the `task-handoff` skill.
