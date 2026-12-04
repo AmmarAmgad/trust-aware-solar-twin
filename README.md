@@ -1,5 +1,7 @@
 # Trust-Aware Digital Twin for Solar Microgrids
 
+**Live dev dashboard (view only):** <https://ammaramgad.github.io/trust-aware-solar-twin/>
+
 > A low-cost, trust-aware digital twin for small solar systems that tells dust, shading, electrical and sensor
 > faults apart from cyberattacks. It checks each reading against cryptography, physics and an independent
 > reference panel, and turns only trusted diagnoses into cleaning and energy decisions priced in EGP.
@@ -9,7 +11,8 @@ Graduation project · 7 students · software first: the whole system runs in sim
 
 - **Plan of record:** [`docs/plan.md`](docs/plan.md) (approved by the supervisor)
 - **Tasks, dependencies, gates, contracts:** [`docs/plan-tasks.md`](docs/plan-tasks.md)
-- **Dev dashboard:** [`docs/dashboard/index.html`](docs/dashboard/index.html) (see below)
+- **Dev dashboard:** [online, view only](https://ammaramgad.github.io/trust-aware-solar-twin/) · to edit, tell
+  your agent "open the dashboard" ([`docs/dashboard/index.html`](docs/dashboard/index.html), see below)
 - **How we work:** [`docs/workflow.md`](docs/workflow.md)
 
 ## Phases
