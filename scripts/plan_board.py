@@ -10,7 +10,6 @@ a student uses the dashboard or tells an agent:
     uv run python scripts/plan_board.py assign P1.3 Ammar  # pick a task (use - to unassign)
     uv run python scripts/plan_board.py start P1.3 --owner Ammar
     uv run python scripts/plan_board.py done P1.3          # needs docs/handoff/P1/P1.3.md
-    uv run python scripts/plan_board.py pr P1.3 15         # link the task's PR (- to clear)
     uv run python scripts/plan_board.py check              # plan valid, plan-tasks.md in sync
     uv run python scripts/plan_board.py export             # regenerate docs/plan-tasks.md
 
@@ -218,10 +217,6 @@ def validate(plan: dict[str, Any]) -> list[str]:
             errors.append(f"{tid}: owner {t['owner']!r} is not on the team")
         if t.get("status") == "done" and not t.get("handoff"):
             errors.append(f"{tid}: done without a handoff")
-        for key in ("issue", "pr"):
-            v = t.get(key)
-            if v is not None and (not isinstance(v, int) or isinstance(v, bool) or v <= 0):
-                errors.append(f"{tid}: {key} must be a positive number, not {v!r}")
         for c in t.get("owns", []) + t.get("uses", []):
             if c not in contracts:
                 errors.append(f"{tid}: unknown contract {c}")
@@ -301,29 +296,15 @@ def set_status(
     return task
 
 
-def _set_number(plan: dict[str, Any], task_id: str, key: str, value: int | None) -> dict[str, Any]:
-    task = get_task(plan, task_id)
-    if value is None:
-        task.pop(key, None)
-    elif value <= 0:
-        raise PlanError(f"{key} must be a positive number")
-    else:
-        task[key] = value
-    return task
-
-
 def set_issue(plan: dict[str, Any], task_id: str, issue: int | None) -> dict[str, Any]:
-    return _set_number(plan, task_id, "issue", issue)
-
-
-def set_pr(plan: dict[str, Any], task_id: str, pr: int | None) -> dict[str, Any]:
-    """Link the task's pull request, so the board shows it as in review before the merge."""
-    return _set_number(plan, task_id, "pr", pr)
-
-
-def _number(value: Any) -> int | None:
-    """A dashboard field: empty clears it, anything else must be a whole number."""
-    return int(value) if value not in (None, "") else None
+    task = get_task(plan, task_id)
+    if issue is None:
+        task.pop("issue", None)
+    elif issue <= 0:
+        raise PlanError("issue must be a positive number")
+    else:
+        task["issue"] = issue
+    return task
 
 
 def set_gate(plan: dict[str, Any], phase: str, index: int, done: bool) -> None:
@@ -350,9 +331,8 @@ def apply_update(plan: dict[str, Any], change: dict[str, Any], root: Path = ROOT
         if "owner" in change:
             assign(plan, tid, change["owner"])
         if "issue" in change:
-            set_issue(plan, tid, _number(change["issue"]))
-        if "pr" in change:
-            set_pr(plan, tid, _number(change["pr"]))
+            issue = change["issue"]
+            set_issue(plan, tid, int(issue) if issue not in (None, "") else None)
         if "status" in change:
             set_status(plan, tid, str(change["status"]), root)
     elif kind == "gate":
@@ -478,9 +458,6 @@ def _show(plan: dict[str, Any], t: dict[str, Any]) -> str:
         f"{', '.join(t.get('uses', [])) or '-'}"
     )
     lines.append(f"  handoff to write: {t.get('handoff') or handoff_path(t['id'])}")
-    links = [f"{k} #{t[k]}" for k in ("issue", "pr") if t.get(k)]
-    if links:
-        lines.append(f"  links: {', '.join(links)}")
     return "\n".join(lines)
 
 
@@ -507,9 +484,6 @@ def main(argv: list[str] | None = None) -> int:
     st.add_argument("--issue", type=int)
     d = sub.add_parser("done", help="mark a task done (its handoff file must exist)")
     d.add_argument("task")
-    p = sub.add_parser("pr", help="link a task's pull request (- to clear)")
-    p.add_argument("task")
-    p.add_argument("number")
     r = sub.add_parser("reopen", help="set a task back to todo")
     r.add_argument("task")
     g = sub.add_parser("gate", help="tick a phase gate item (1-based)")
@@ -561,13 +535,6 @@ def main(argv: list[str] | None = None) -> int:
             set_status(plan, args.task, "doing")
         elif args.cmd == "done":
             set_status(plan, args.task, "done")
-        elif args.cmd == "pr":
-            if args.number == "-":
-                set_pr(plan, args.task, None)
-            elif args.number.isdigit():
-                set_pr(plan, args.task, int(args.number))
-            else:
-                raise PlanError("pr number must be a whole number, or - to clear it")
         elif args.cmd == "reopen":
             set_status(plan, args.task, "todo")
         elif args.cmd == "gate":

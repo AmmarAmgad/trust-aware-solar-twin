@@ -41,7 +41,7 @@ board stays the single source of truth.
 | 5. Build | Code with tests; run pytest, ruff check, ruff format --check | |
 | 6. Hand off | Write the handoff from [the template](handoff/TEMPLATE.md) | `docs/handoff/P1/P1.3.md` |
 | 7. Done | Mark it done (refused until the handoff exists) | `plan_board.py done P1.3` |
-| 8. PR | Open a PR into `dev` with `Closes #<issue>`, then link it on the board (shows "in review") | board change, handoff and code in **one** PR · `plan_board.py pr P1.3 <number>` |
+| 8. PR | Open a PR into `dev` with `Closes #<issue>` | board change, handoff and code in **one** PR |
 | 9. Merge | You merge on GitHub once CI is green | the task shows ✓ and the next tasks become ready |
 
 The dashboard prompt (**Copy prompt** on any task) gives your agent all of this in one message.

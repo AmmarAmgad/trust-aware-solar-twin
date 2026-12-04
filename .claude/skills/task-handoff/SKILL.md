@@ -38,8 +38,6 @@ uv run pytest && uv run ruff check . && uv run ruff format --check .
 uv run python scripts/plan_board.py done P1.3    # refuses until the handoff exists; rewrites plan-tasks.md
 ```
 
-Commit the handoff, `docs/dashboard/plan-data.js` and `docs/plan-tasks.md` with the code, then use `pr-ready`.
-Once the PR is open, link it on the board (`plan_board.py pr P1.3 <number>`) and push that change to the same
-branch, so the dashboard shows the task as in review. The
+Commit the handoff, `docs/dashboard/plan-data.js` and `docs/plan-tasks.md` with the code, then use `pr-ready`. The
 merge into `dev` is what makes the task done for everyone. Add a line to `memory/Dashboard.md` if the handoff
 records something other tasks must know.

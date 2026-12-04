@@ -80,7 +80,6 @@ select.sm{min-height:28px;font-size:12px;border-radius:7px;padding:0 6px}
 .st-blocked{background:rgba(255,92,108,.08);color:#ff8a96;border-color:rgba(255,92,108,.3)}
 .st-open{background:var(--panel3);color:var(--muted);border-color:var(--line2)}
 .iss{font-family:var(--mono);font-size:11px;font-weight:700;color:var(--muted);white-space:nowrap}
-.iss.pr{color:var(--doing)}
 .now{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 14px}
 .now .item{display:inline-flex;align-items:center;gap:7px;padding:4px 10px 4px 4px;border-radius:999px;border:1px solid var(--line2);background:var(--panel2);cursor:pointer;color:var(--text);font:600 12.5px var(--sans)}
 .now .item:hover{border-color:#555}
@@ -230,8 +229,7 @@ const state = (t) => { const s = t.status || "todo"; if (s === "done" || s === "
 const handoffPath = (id) => byId[id]?.handoff || `docs/handoff/${phaseOf(id)}/${id}.md`;
 const mColor = (name) => MEMBER_COLORS[Math.max(0, PLAN.meta.team.indexOf(name)) % MEMBER_COLORS.length];
 const avatar = (name) => name ? `<span class="who"><span class="av" style="--mc:${mColor(name)}">${esc(name[0])}</span>${esc(name)}</span>` : `<span class="mono" style="color:var(--dim)">unassigned</span>`;
-// A task in progress with a linked PR is waiting for its merge: say so.
-const stChip = (t) => { const s = state(t); return `<span class="chip st-${s}">${s === "done" ? "✓ " : ""}${s === "doing" && t.pr ? "IN REVIEW" : ST[s]}</span>`; };
+const stChip = (t) => { const s = state(t); return `<span class="chip st-${s}">${s === "done" ? "✓ " : ""}${ST[s]}</span>`; };
 const trk = (k) => `<span class="trk" style="--tc:${PLAN.tracks[k].color}">${esc(PLAN.tracks[k].name)}</span>`;
 const tc = (t) => PLAN.tracks[t.track].color;
 const url = (path) => `${PLAN.meta.repo}/blob/${PLAN.meta.branch}/${path}`;
@@ -241,8 +239,7 @@ const handBtn = (t, small = true) => t.handoff
   : `<span class="btn ${small ? "sm" : ""}" aria-disabled="true">No handoff yet</span>`;
 // Branch type from AGENTS.md: P0 produces design documents, the EXP track produces experiments, the rest is code.
 const branchType = (t) => phaseOf(t.id) === "P0" ? "docs" : t.track === "EXP" ? "exp" : "feat";
-const issueTag = (t) => (t.issue ? `<span class="iss" title="GitHub issue">#${esc(t.issue)}</span>` : "")
-  + (t.pr ? ` <span class="iss pr" title="Pull request">PR #${esc(t.pr)}</span>` : "");
+const issueTag = (t) => t.issue ? `<span class="iss" title="GitHub issue">#${esc(t.issue)}</span>` : "";
 const slug = (s) => s.toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 const ownerSelect = (t, cls = "sm") => `<select class="${cls}" data-owner="${t.id}" aria-label="Owner of ${t.id}" ${LIVE ? "" : RO}>
   <option value="">— unassigned —</option>${PLAN.meta.team.map((m) => `<option ${t.owner === m ? "selected" : ""}>${esc(m)}</option>`).join("")}</select>`;
@@ -292,9 +289,7 @@ function promptFor(t) {
 `   - Add tests; run uv run pytest, uv run ruff check . and uv run ruff format --check .`,
 `   - Write the handoff at ${handoffPath(t.id)} from ${PLAN.meta.handoffTemplate || "docs/handoff/TEMPLATE.md"}`,
 `   - Mark it done: ${CLI} done ${t.id}  (commit docs/dashboard/plan-data.js and docs/plan-tasks.md in the same PR)`,
-`   - Push, open a PR into dev${t.issue ? ` with "Closes #${t.issue}"` : ""}.`,
-`   - Link it on the board: ${CLI} pr ${t.id} <PR number>, then commit and push that change to the same branch.`,
-`   - Give me the PR link and stop. Do not merge.`,
+`   - Push, open a PR into dev${t.issue ? ` with "Closes #${t.issue}"` : ""}, give me the link and stop. Do not merge.`,
 ``,
 `End with the report format from AGENTS.md. Anything you did not run is NOT_VERIFIED.`,
   ].join("\n");
@@ -470,7 +465,7 @@ function render() {
 // One line under the KPIs: who is working on what right now, or what can start.
 function renderNow() {
   const doing = PLAN.tasks.filter((t) => state(t) === "doing");
-  const item = (t) => `<button type="button" class="item" style="--tc:${tc(t)}" data-open="${t.id}">${t.owner ? `<span class="av" style="--mc:${mColor(t.owner)}">${esc(t.owner[0])}</span>` : ""}<span class="id">${t.id}</span>${esc(t.owner || "unassigned")}${t.pr ? ` <span class="iss pr">PR #${esc(t.pr)}</span>` : ""}</button>`;
+  const item = (t) => `<button type="button" class="item" style="--tc:${tc(t)}" data-open="${t.id}">${t.owner ? `<span class="av" style="--mc:${mColor(t.owner)}">${esc(t.owner[0])}</span>` : ""}<span class="id">${t.id}</span>${esc(t.owner || "unassigned")}</button>`;
   if (doing.length) return `<div class="now"><span class="tag">In progress</span>${doing.map(item).join("")}</div>`;
   const ready = PLAN.tasks.filter((t) => state(t) === "ready");
   return `<div class="now"><span class="tag">Nothing in progress</span><span style="color:var(--muted);font-size:13px">Ready to start:</span>${ready.map((t) => `<button type="button" class="dep" data-open="${t.id}" title="${esc(t.title)}">${t.id}</button>`).join("") || "—"}</div>`;
@@ -616,8 +611,6 @@ function openTask(id, focus = true) {
         <option value="done" ${s === "done" ? "selected" : ""}>Done</option></select></div>
       <span class="k">Issue</span>${LIVE ? `<input type="number" min="1" data-issue="${t.id}" value="${esc(t.issue || "")}" placeholder="#" style="width:110px" aria-label="Issue number for ${t.id}">` : `<span>${t.issue ? `#${esc(t.issue)}` : "—"}</span>`}
       ${t.issue ? `<span class="k"></span><a href="${esc(PLAN.meta.repo)}/issues/${esc(t.issue)}" target="_blank" rel="noopener">Open issue #${esc(t.issue)} ↗</a>` : ""}
-      <span class="k">Pull request</span>${LIVE ? `<input type="number" min="1" data-pr="${t.id}" value="${esc(t.pr || "")}" placeholder="#" style="width:110px" aria-label="Pull request number for ${t.id}">` : `<span>${t.pr ? `#${esc(t.pr)}` : "—"}</span>`}
-      ${t.pr ? `<span class="k"></span><a href="${esc(PLAN.meta.repo)}/pull/${esc(t.pr)}" target="_blank" rel="noopener">Open PR #${esc(t.pr)} ↗</a>` : ""}
       <span class="k">Unlocks</span><div class="deps">${u.map(depChip).join("") || "—"}</div>
       ${contracts(t.owns, "Owns")}
       ${contracts(t.uses, "Uses")}
@@ -625,8 +618,7 @@ function openTask(id, focus = true) {
     ${LIVE ? "" : `<div class="cli"># read-only view: change it from a terminal, or ask your agent
 ${CLI} assign ${t.id} ${me || "<name>"}
 ${CLI} start ${t.id}
-${CLI} done ${t.id}
-${CLI} pr ${t.id} <number></div>`}</div>
+${CLI} done ${t.id}</div>`}</div>
     <div class="box">
       <div class="tag" style="margin-bottom:6px">Read these handoffs first</div>
       ${t.deps.length ? t.deps.map((d) => `<div class="hand"><span><span class="mono" style="font-weight:700;color:${tc(byId[d])}">${d}</span> ${esc(byId[d].title)}</span>${handBtn(byId[d])}</div>`).join("") : `<div style="color:var(--muted)">No inputs: this task starts from the plan.</div>`}
@@ -718,7 +710,6 @@ document.addEventListener("change", (e) => {
   if (el.dataset.owner) { el.blur(); send({ kind: "task", id: el.dataset.owner, owner: el.value || null }, el.value ? `${el.dataset.owner} → ${el.value}` : `${el.dataset.owner} unassigned`); return; }
   if (el.dataset.status) { el.blur(); send({ kind: "task", id: el.dataset.status, status: el.value }, `${el.dataset.status} → ${el.value}`); return; }
   if (el.dataset.issue) { el.blur(); send({ kind: "task", id: el.dataset.issue, issue: el.value ? +el.value : null }, "Issue saved"); return; }
-  if (el.dataset.pr) { el.blur(); send({ kind: "task", id: el.dataset.pr, pr: el.value ? +el.value : null }, "PR saved"); return; }
   if (el.dataset.contract) { el.blur(); send({ kind: "contract", id: el.dataset.contract, status: el.value }, `${el.dataset.contract} → ${el.value}`); }
 });
 document.addEventListener("mouseover", (e) => { const n = e.target.closest("#flowGrid [data-node]"); highlight(n ? n.dataset.node : null); });
