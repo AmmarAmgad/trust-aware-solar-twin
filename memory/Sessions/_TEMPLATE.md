@@ -1,6 +1,6 @@
 ---
 date: YYYY-MM-DD
-seat: N            # or "repo" for repo-wide work
+task: P1.3         # or "repo" for repo-wide work
 branch: <branch>
 ---
 
