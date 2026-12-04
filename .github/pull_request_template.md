@@ -4,7 +4,7 @@
 
 Closes #
 
-**Seat / field:** seat-? · cyber / iot-ai
+**Task:** P?.? <title> (or "not a task": repo tooling, docs fix…)
 
 ## How to test it
 
@@ -16,11 +16,13 @@ uv run pytest
 
 - [ ] Tests added or updated, and `uv run pytest` passes locally
 - [ ] `uv run ruff check .` and `uv run ruff format --check .` pass
-- [ ] No keys, certificates, passwords or `.env` files in the diff
+- [ ] Task PR: handoff written at `docs/handoff/P?/P?.?.md` and `plan_board.py done` run (board + `plan-tasks.md` in this PR)
+- [ ] The task's "done when" line is met (or the PR says what is left)
+- [ ] No keys, certificates, passwords, API keys or `.env` files in the diff
 - [ ] Labels are not readable by any detector (ground truth stays in `labels/` / evaluation only)
 - [ ] New experiments have a fixed seed and a saved config in `experiments/configs/`
 - [ ] Uses message format v1 and the shared interfaces (KeyProvider, Sensor, Clock); no hard-coded hardware
-- [ ] Attack code respects the rate cap and kill switch (if applicable)
-- [ ] Docs updated if behaviour, an interface or the plan changed
+- [ ] Attack code respects the rate cap and kill switch, and targets the local broker only (if applicable)
+- [ ] Docs updated if behaviour, an interface or the plan changed; contracts used by other tasks unchanged or flagged here
 
-**Review:** optional. Merge once CI is green. If this changes another seat's contract, tag that seat's holder.
+**Review:** optional. Merge once CI is green; merging marks the task done for everyone.

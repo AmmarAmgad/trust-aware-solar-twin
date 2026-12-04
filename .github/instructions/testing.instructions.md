@@ -9,8 +9,8 @@ Narrows `AGENTS.md` "Code style" and "Honest verification".
 ## Deterministic, always
 
 - Seed every RNG. Use the Clock interface or a fake clock; never sleep or read the wall clock.
-- No network. Mock the broker unless the test is explicitly an integration test, marked
-  `@pytest.mark.integration` and skipped when no local broker is running.
+- No network. Mock the broker and external APIs (Gemini, Open-Meteo, PVGIS) unless the test is explicitly an
+  integration test, marked `@pytest.mark.integration` and skipped when the service is not available.
 - No real keys: tests build throwaway keys in the test (`secrets.token_bytes(32)`), separate ones for main and
   reference.
 
@@ -24,6 +24,8 @@ Narrows `AGENTS.md` "Code style" and "Honest verification".
 | Trust boundary (Verifier, signing, ACLs, KeyProvider) | Negative tests: forged, tampered, replayed, stale, wrong key, wrong topic; each rejected with the right cause |
 | Contract in `trusttwin.common` | Known-answer tests that pin the format |
 | Detector (twin, CUSUM, classifier) | A clean case that must **not** alarm and a fault case that must |
+| API endpoint | Unauthenticated and wrong-role calls refused; no secret in any response |
+| Assistant | Answers come from the snapshot; an injected instruction in the data does not change them |
 
 ## Guards worth keeping
 

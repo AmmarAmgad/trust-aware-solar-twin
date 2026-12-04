@@ -2,9 +2,9 @@
 applyTo: "src/trusttwin/gateway/**"
 ---
 
-# Gateway (Verifier, quarantine, twin, CUSUM, AI diagnosis, trust score): path-specific rules
+# Gateway (Verifier, quarantine, twin, CUSUM, diagnosis, trust, response, decisions): path-specific rules
 
-Narrows `AGENTS.md` hard rules 1, 4 and 8.
+Narrows `AGENTS.md` hard rules 1, 4, 8 and 9.
 
 ## Labels never reach detectors
 
@@ -29,7 +29,17 @@ with gateway output later, in `experiments/`. If a design seems to need labels h
 
 ## Diagnosis and trust
 
-- The classifier must be able to answer UNKNOWN; it never forces a cause.
-- Only trusted diagnoses become cleaning decisions. A reading the trust score down-weights must not drive an EGP
-  decision on its own.
+- The classifier must be able to answer UNKNOWN; it never forces a cause. A diagnosis result (contract C8) carries
+  the cause, confidence, the conformal prediction set and the top SHAP features.
+- Only trusted diagnoses become decisions. A reading the trust gate (C9) down-weights or rejects must not drive a
+  cleaning or energy decision on its own.
 - Models are trained in `experiments/`, split by day; the gateway only loads a saved model.
+
+## Autonomous response and decisions
+
+- The response (C10) is graded: down-weight, isolate (block the topic), continue on twin estimates, recover. Every
+  action is logged with its reason. Key rotation never happens without a recorded human approval.
+- Cleaning and energy decisions record the inputs they used (trust state, soiling forecast, cost, forecast weather)
+  so the dashboard and the assistant can explain them.
+- External forecasts (Open-Meteo) are inputs, not authority: a failed or odd forecast degrades the decision, it does
+  not crash the pipeline. Tests mock them.
