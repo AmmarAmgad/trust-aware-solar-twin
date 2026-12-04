@@ -71,8 +71,10 @@ contracts, gates, who owns what, and a ready-made Claude Code prompt for every t
 uv run python scripts/plan_board.py serve   # http://localhost:8765, with owner/status dropdowns
 ```
 
-Opening `docs/dashboard/index.html` directly gives a read-only view. The same data is changed from the terminal or
-by an AI agent:
+Opening `docs/dashboard/index.html` directly gives a read-only view, and so does the online copy on GitHub Pages
+(published from `dev` by `.github/workflows/pages.yml` after every merge that changes the board:
+<https://ammaramgad.github.io/trust-aware-solar-twin/>). It is public to anyone with the link. The same data is
+changed from the terminal or by an AI agent:
 
 ```bash
 uv run python scripts/plan_board.py ready              # tasks you can start now

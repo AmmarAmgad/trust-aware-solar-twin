@@ -1,0 +1,36 @@
+name: Dashboard online
+
+# Publishes the dev dashboard (docs/dashboard only, nothing else from the repo) to GitHub Pages
+# after every merge into dev that changes it. The online copy is read-only; the board is still
+# changed locally with scripts/plan_board.py and merged through a PR.
+# The site is public to anyone with the link, even though the repo is private.
+
+on:
+  push:
+    branches: [dev]
+    paths: ["docs/dashboard/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: docs/dashboard
+      - id: deploy
+        uses: actions/deploy-pages@v4

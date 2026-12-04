@@ -30,7 +30,8 @@ The one "where are we now" note. Keep it under a screen; link rather than copy. 
 ## Open questions
 
 - Panel datasheets (Voc, Isc, Pmax, coefficients); battery and load in the real prototype.
-- Hosting the dev dashboard online (deferred; options: Cloudflare Pages + Access).
+- Dev dashboard online: GitHub Pages from `dev` (`.github/workflows/pages.yml`), read-only and public by link;
+  Pages must be switched on in the repo settings (Source: GitHub Actions).
 - University deliverables and dates.
 
 ## Recent notes
