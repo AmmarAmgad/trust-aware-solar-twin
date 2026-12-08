@@ -313,7 +313,9 @@ window.PLAN = {
       ],
       "uses": [],
       "issue": 6,
-      "owner": "Ammar"
+      "owner": "Ammar",
+      "status": "done",
+      "handoff": "docs/handoff/P0/P0.1.md"
     },
     {
       "id": "P0.2",

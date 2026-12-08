@@ -1,0 +1,181 @@
+"""Checks every experiment config against contract C14 (P0.1).
+
+Configs are the only way an experiment is run (hard rule 5), and attack configs are where the
+attack-safety limits are set (hard rule 6), so a config that is missing its seed, its systems or an
+attack's rate cap must fail CI before any runner reads it. The runner (P4.7) does its own checks;
+this test keeps the committed files honest.
+"""
+
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+
+CONFIG_DIR = Path(__file__).resolve().parents[1] / "experiments" / "configs"
+
+REQUIRED = {
+    "experiment": str,
+    "seed": int,
+    "systems": list,
+    "sites": list,
+    "duration_days": (int, float),
+    "timestep_s": (int, float),
+    "run_path": str,
+}
+SYSTEMS = {"A", "B", "C", "D", "E"}
+SITES = {"cairo", "aswan", "alexandria"}
+RUN_PATHS = {"python", "hil", "hardware"}
+OPTIONAL_SECTIONS = {
+    "description",
+    "timestamp_window_s",
+    "broker",
+    "faults",
+    "attacks",
+    "response",
+    "prices",
+    "cleaning",
+    "energy",
+    "federated",
+    "assistant",
+}
+LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
+
+
+def config_problems(cfg: Any) -> list[str]:
+    """Return every way `cfg` breaks C14; an empty list means it is valid."""
+    if not isinstance(cfg, dict):
+        return ["config is not a mapping"]
+    problems: list[str] = []
+    for key, kind in REQUIRED.items():
+        if key not in cfg:
+            problems.append(f"missing {key}")
+        elif isinstance(cfg[key], bool) or not isinstance(cfg[key], kind):
+            problems.append(f"{key} has the wrong type")
+    unknown = set(cfg) - set(REQUIRED) - OPTIONAL_SECTIONS
+    if unknown:
+        problems.append(f"unknown keys {sorted(unknown)}")
+    if problems:
+        return problems
+
+    if not cfg["systems"] or not set(cfg["systems"]) <= SYSTEMS:
+        problems.append("systems must be a non-empty list from A-E")
+    if not cfg["sites"] or not set(cfg["sites"]) <= SITES:
+        problems.append(f"sites must be a non-empty list from {sorted(SITES)}")
+    if cfg["run_path"] not in RUN_PATHS:
+        problems.append(f"run_path must be one of {sorted(RUN_PATHS)}")
+    if cfg["duration_days"] <= 0 or cfg["timestep_s"] <= 0:
+        problems.append("duration_days and timestep_s must be positive")
+
+    attacks = cfg.get("attacks") or []
+    for i, attack in enumerate(attacks):
+        cap = attack.get("rate_cap_per_s") if isinstance(attack, dict) else None
+        if isinstance(cap, bool) or not isinstance(cap, (int, float)) or cap <= 0:
+            problems.append(f"attack {i} needs a positive rate_cap_per_s")
+    if attacks:
+        broker = cfg.get("broker") or {}
+        host = broker.get("host")
+        if host is None:
+            problems.append("a config with attacks must name broker.host")
+        elif host not in LOCAL_HOSTS and broker.get("isolated_network") is not True:
+            problems.append("attacks may target only a local broker or one marked isolated_network")
+    return problems
+
+
+def load(path: Path) -> Any:
+    return yaml.safe_load(path.read_text(encoding="utf-8"))
+
+
+CONFIGS = sorted(CONFIG_DIR.glob("*.yaml"))
+
+
+def test_config_dir_has_the_example() -> None:
+    assert CONFIG_DIR / "_example.yaml" in CONFIGS
+
+
+@pytest.mark.parametrize("path", CONFIGS, ids=lambda p: p.name)
+def test_committed_config_follows_c14(path: Path) -> None:
+    assert config_problems(load(path)) == []
+
+
+def test_example_shows_every_optional_section() -> None:
+    """The example is the contract's documentation, so it must show every section."""
+    example = load(CONFIG_DIR / "_example.yaml")
+    assert OPTIONAL_SECTIONS <= set(example)
+
+
+def _valid() -> dict[str, Any]:
+    return {
+        "experiment": "t",
+        "seed": 1,
+        "systems": ["E"],
+        "sites": ["cairo"],
+        "duration_days": 1,
+        "timestep_s": 60,
+        "run_path": "python",
+    }
+
+
+def test_minimal_config_is_valid() -> None:
+    assert config_problems(_valid()) == []
+
+
+@pytest.mark.parametrize("key", sorted(REQUIRED))
+def test_missing_required_field_is_rejected(key: str) -> None:
+    cfg = _valid()
+    del cfg[key]
+    assert f"missing {key}" in config_problems(cfg)
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("seed", True),
+        ("systems", ["F"]),
+        ("systems", []),
+        ("sites", ["paris"]),
+        ("run_path", "cloud"),
+        ("timestep_s", 0),
+    ],
+)
+def test_bad_value_is_rejected(key: str, value: Any) -> None:
+    cfg = _valid()
+    cfg[key] = value
+    assert config_problems(cfg) != []
+
+
+def test_unknown_key_is_rejected() -> None:
+    cfg = _valid() | {"labels": "labels/run.csv"}
+    assert config_problems(cfg) != []
+
+
+@pytest.mark.parametrize("cap", [None, 0, -1, True])
+def test_attack_without_positive_rate_cap_is_rejected(cap: Any) -> None:
+    attack: dict[str, Any] = {"type": "replay"}
+    if cap is not None:
+        attack["rate_cap_per_s"] = cap
+    cfg = _valid() | {"broker": {"host": "localhost"}, "attacks": [attack]}
+    assert "attack 0 needs a positive rate_cap_per_s" in config_problems(cfg)
+
+
+def test_attack_on_remote_broker_is_rejected() -> None:
+    cfg = _valid() | {
+        "broker": {"host": "test.mosquitto.org"},
+        "attacks": [{"type": "replay", "rate_cap_per_s": 1}],
+    }
+    assert config_problems(cfg) == [
+        "attacks may target only a local broker or one marked isolated_network"
+    ]
+
+
+def test_attack_without_broker_is_rejected() -> None:
+    cfg = _valid() | {"attacks": [{"type": "replay", "rate_cap_per_s": 1}]}
+    assert config_problems(cfg) == ["a config with attacks must name broker.host"]
+
+
+def test_attack_on_explicitly_isolated_broker_is_allowed() -> None:
+    cfg = _valid() | {
+        "broker": {"host": "192.168.50.2", "isolated_network": True},
+        "attacks": [{"type": "replay", "rate_cap_per_s": 1}],
+    }
+    assert config_problems(cfg) == []
