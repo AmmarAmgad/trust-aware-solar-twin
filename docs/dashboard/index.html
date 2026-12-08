@@ -170,6 +170,13 @@ tr.is-done td{background:rgba(61,220,132,.03)}
 .gate li .chk{width:18px;height:18px;font-size:11px;margin-top:1px}
 .howto code{font-family:var(--mono);font-size:12px;background:var(--panel2);border:1px solid var(--line);padding:1px 6px;border-radius:5px}
 .howto li{margin:5px 0}
+.qs{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px}
+.qs .step p{margin:6px 0 0;color:var(--muted)}
+.qs .who{display:inline-block;font-family:var(--mono);font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px;margin:8px 6px 0 0}
+.qs .who.you{background:rgba(245,158,11,.14);color:#f5b547}
+.qs .who.say{background:rgba(56,189,248,.14);color:var(--cyan)}
+.qs .say-line{margin:5px 0 0;padding:7px 10px;border-left:3px solid var(--cyan);background:var(--panel2);border-radius:6px;font-family:var(--mono);font-size:12px;color:var(--text)}
+.qs ol,.qs ul{margin:6px 0 0;padding-left:18px;color:var(--muted)}
 .steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}
 .step{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:14px}
 .step .k{font-family:var(--mono);color:var(--ok);font-weight:700;font-size:12px}
@@ -311,7 +318,7 @@ async function copy(text) {
 const NAV = [
   ["Plan", [["overview", "Overview"], ["mine", "My tasks"], ["team", "Team board"], ["ready", "Ready to pick up"]]],
   ["Structure", [["flow", "Phase flow"], ["features", "Required features"], ["table", "Dependency table"], ["contracts", "Contracts"], ["gates", "Phase gates"]]],
-  ["Help", [["howto", "How it works"]]],
+  ["Help", [["quickstart", "Team quick start"], ["howto", "How it works"]]],
 ];
 // Section numbers come from NAV, so the sidebar and the headings always agree.
 const NUM = Object.fromEntries(NAV.flatMap(([, items]) => items).map(([id], i) => [id, String(i + 1).padStart(2, "0")]));
@@ -442,6 +449,22 @@ function render() {
       <div class="gate"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="mono" style="font-weight:700;color:var(--ok)">${p.id}</span><span class="chip ${p.gate.every((g) => g.done) ? "st-done" : "st-open"}">${p.gate.every((g) => g.done) ? "✓ PASSED" : `${p.gate.filter((g) => g.done).length}/${p.gate.length}`}</span></div>
       <div style="font-family:var(--head);font-weight:600;margin-top:4px">${esc(p.name)}</div>
       <ul>${p.gate.map((g, i) => `<li class="${g.done ? "ok" : ""}">${LIVE ? `<button type="button" class="chk ${g.done ? "on" : ""}" data-gate="${p.id}" data-i="${i}" aria-pressed="${!!g.done}" aria-label="${p.id} gate item ${i + 1}">${g.done ? "✓" : ""}</button>` : `<span class="chk ${g.done ? "on" : ""}">${g.done ? "✓" : ""}</span>`}<span>${esc(g.text)}</span></li>`).join("")}</ul></div>`).join("")}</div>
+  </section>
+
+  <section class="panel howto" id="quickstart">
+    <div class="sec-head"><h2><span>${NUM.quickstart}</span>Team quick start</h2><span class="tag">We don't type commands: 🖐 you do it, 💬 you say it to your agent</span></div>
+    <div class="qs">
+      <div class="step"><div class="k">1 · START FROM SCRATCH (ONCE)</div><span class="who you">🖐 YOU</span><p>Make an empty folder for the project on your laptop and open your agent in it.</p><span class="who say">💬 SAY</span><div class="say-line">Clone https://github.com/AmmarAmgad/trust-aware-solar-twin here, switch to the dev branch and set it up following the README.</div><p>If something is missing (Git, uv, your GitHub login, the repo invite), your agent tells you and walks you through it. It should finish by saying the tests pass.</p></div>
+      <div class="step"><div class="k">2 · EVERY TIME YOU SIT DOWN</div><span class="who say">💬 SAY</span><div class="say-line">Pull the latest dev.</div></div>
+      <div class="step"><div class="k">3 · THE DASHBOARD</div><p><b>To look:</b> this page online, <a href="https://ammaramgad.github.io/trust-aware-solar-twin/" target="_blank" rel="noopener">ammaramgad.github.io/trust-aware-solar-twin</a>. <b>To edit</b> (take a task, change a status):</p><span class="who say">💬 SAY</span><div class="say-line">Open the dashboard.</div><p>It opens at <code>http://localhost:8765</code>; pick your name in the sidebar. Your edits reach the team only when you say:</p><div class="say-line">Share my board changes.</div><p>Your agent opens a small PR, and you merge it (step 6).</p></div>
+      <div class="step"><div class="k">4 · TAKE A TASK</div><span class="who you">🖐 YOU</span><p>Agree in the group chat who takes which task. It's one task per person per phase, and every task in a phase can start on day one.</p><span class="who say">💬 SAY</span><div class="say-line">Take P0.5 for me and share the board change.</div><span class="who you">🖐 YOU</span><p>Merge the small PR it opens (step 6). Now everyone sees the task is yours.</p></div>
+      <div class="step"><div class="k">5 · WORK ON THE TASK</div><span class="who say">💬 SAY</span><div class="say-line">I'm starting P0.5.</div><p>Your agent reads the task, the handoffs it builds on and its issue, then explains what's needed <b>before</b> writing anything. Ask questions, then:</p><div class="say-line">Make a plan and start.</div><p>When the task's "done when" line is met:</p><div class="say-line">P0.5 is finished. Write the handoff and my report section, mark it done and open the PR.</div><p>It runs the checks, opens <b>one PR into <code>dev</code></b> and gives you the link. It does not merge it.</p></div>
+      <div class="step"><div class="k">6 · MERGE YOUR PR (BY HAND)</div><span class="who you">🖐 YOU</span><ol><li>Open the PR link and wait for the checks to turn <b>green ✓</b>. A red ✗ means something broke: tell your agent "CI failed on my PR, fix it".</li><li>Press <b>Squash and merge</b>, then <b>Confirm</b>. No review from anyone else is needed.</li></ol><p>(Or say "Merge PR #23" and your agent merges it.)</p><span class="who say">💬 SAY</span><div class="say-line">I merged PR #23.</div><p>Your agent switches back to <code>dev</code> and pulls; the task shows as done ✓ here.</p></div>
+    </div>
+    <ul style="margin:16px 0 0;padding-left:18px;color:var(--muted)">
+      <li><b>Golden rules:</b> never push to <code>dev</code> or <code>main</code> directly, everything goes through a PR · stay inside your task; if you need to change someone else's part, tell them or open an issue · no real keys or passwords in the repo · stuck, or can't do your task this phase? Say so in the group chat early.</li>
+      <li><b>Hardware task only:</b> you also need VS Code with the Wokwi extension and your own free Wokwi license (30 days, renewable).</li>
+    </ul>
   </section>
 
   <section class="panel howto" id="howto">
