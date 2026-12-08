@@ -328,7 +328,8 @@ window.PLAN = {
       "done": "Every component in plan §2.1 appears with where it runs and what it talks to.",
       "owns": [],
       "uses": [],
-      "issue": 7
+      "issue": 7,
+      "owner": "Tasbih"
     },
     {
       "id": "P0.3",
