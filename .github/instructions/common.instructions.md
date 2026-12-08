@@ -11,7 +11,7 @@ is a change to every task that uses them.
 
 | Contract | Owner tasks |
 |---|---|
-| C1 Message format v1: fields (incl. `site_id`, `boot_id`), canonical string, HMAC-SHA256 signing, sequence number, timestamp rule | P0.3 (draft) → P1.1 |
+| C1 Message format v1: fields (incl. `site_id`), canonical string, HMAC-SHA256 signing, sequence number, timestamp rule | P0.3 (draft) → P1.1 |
 | C2 KeyProvider, one key per device identity | P0.7 (signature) → P1.2 |
 | C3 Sensor and Clock interfaces | P0.7 → P1.2 |
 

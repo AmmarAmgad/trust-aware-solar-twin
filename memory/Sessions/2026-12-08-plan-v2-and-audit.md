@@ -38,3 +38,6 @@ branch: docs/plan-v2-and-audit
 ## Links
 
 - Decisions 0009, 0010; `docs/workflow.md`; `docs/plan.md`.
+- Later the same day, decision 0011: the tool tests must not shape the hardware work. Version pin, `boot_id`,
+  firmware details, parts fixes and the esp32sim setup method were removed from the tasks and docs; the tools are a
+  starting point and P0.8's owner chooses the approach. Don't point task owners at the test notes or patches.

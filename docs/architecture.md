@@ -75,7 +75,7 @@ only at evaluation time.
 | Frontend | `web/` | P1.7, P2.7, P4.5 |
 | Attacker client | `trusttwin.attacker` | P2.3, P3.6 |
 | Experiment runner, configs, results | `experiments/` | P4.7 |
-| ESP32-S3 firmware, Wokwi project, INA226 custom chip, esp32sim setup | `hardware/` | P0.8, P1.8, P2.8 |
+| ESP32-S3 firmware, simulator setup (Wokwi, esp32sim) | `hardware/` | P0.8, P1.8, P2.8 |
 | Simulator → emulated sensor bridge (C17), HIL runs | `hardware/bridge/` | P1.8, P3.8 |
 | Real boards: bring-up, per-board keys, calibration | `hardware/` | P6.2–P6.5 |
 
@@ -88,7 +88,7 @@ Packages that do not exist yet are created by the task that first builds them.
 - **Sensor (C3):** simulated values for the Python devices. The firmware reads the INA226 and DS18B20, emulated
   until P6 and real after, and publishes the same message (C1).
 - **Clock (C3):** simulated or system clock in Python; the firmware's clock follows the timestamp rules in the
-  message spec (drift allowed for, `boot_id` per boot).
+  message spec (C1).
 
 ## Hard rules
 

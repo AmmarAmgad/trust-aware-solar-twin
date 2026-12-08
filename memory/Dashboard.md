@@ -16,8 +16,9 @@ The one "where are we now" note. Keep it under a screen; link rather than copy. 
   ([0009](../docs/decisions/0009-plan-v2-eight-tasks-and-virtual-hardware.md)). Scope unchanged from the
   supervisor-approved plan; GRU/LSTM and the hash-chained log are dropped.
 - **Hardware simulation:** Wokwi for VS Code (live, visual) + esp32sim (scripted, CI), one firmware in `hardware/`,
-  Arduino-ESP32 3.3.x, `SIM-ONLY` keys only ([0010](../docs/decisions/0010-public-repo-and-hardware-simulation-tools.md)).
-  The earlier tool-selection tests count as nothing done; P0.8 builds `hardware/` fresh.
+  `SIM-ONLY` keys only ([0010](../docs/decisions/0010-public-repo-and-hardware-simulation-tools.md)). The tools are a
+  starting point and the approach is the task owners' ([0011](../docs/decisions/0011-hardware-approach-left-to-the-task-owners.md));
+  the earlier tool tests count as nothing done and don't shape the work.
 - **Phase P0 (Foundations)** is next. All eight P0 tasks start together; none has an earlier-phase input.
 - No product code yet beyond package stubs and a smoke test; `scripts/plan_board.py` and the dev dashboard exist.
 - GitHub: repo `AmmarAmgad/trust-aware-solar-twin`, MIT license, going public (decision 0010); working branch `dev`

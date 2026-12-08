@@ -216,5 +216,5 @@ editing a skill, run the sync script and commit both folders.
   normalised to LF by `.gitattributes`.
 - Mosquitto runs locally on the gateway laptop (`broker/mosquitto.conf`, localhost only until TLS in P2.1).
 - Hardware simulation (decision 0010): Wokwi for VS Code needs each person's free open-source license (renewed every
-  30 days); esp32sim needs none. Firmware builds with Arduino-ESP32 3.3.x; the commands are in `hardware/README.md`
+  30 days); esp32sim needs none. Tools are a starting point (decision 0011); the setup and versions are in `hardware/README.md`
   once P0.8 lands.

@@ -337,7 +337,7 @@ window.PLAN = {
       "links": [
         "P0.2"
       ],
-      "summary": "Define the message fields (including `site_id`), canonical string, HMAC and MQTT topics (C16). Add a `boot_id` so a reboot is not mistaken for a replay, and timestamp rules for device clocks that drift (both found in the tool tests, decision 0010). Draw the sequence diagram of one reading.",
+      "summary": "Define the message fields (including `site_id`), canonical string, HMAC, sequence and timestamp rules, and the MQTT topics (C16). Hint: think about what a device restart does to the sequence number, and what a device clock that runs fast or slow does to the timestamp check; the design is yours. Draw the sequence diagram of one reading.",
       "output": "`docs/message-spec.md` + `broker/acl-policy.md` topics + sequence diagram",
       "done": "The spec has a test vector (key, message, expected HMAC) that a teammate recomputes with a script.",
       "owns": [
@@ -424,9 +424,9 @@ window.PLAN = {
         "P0.3",
         "P0.6"
       ],
-      "summary": "Build `hardware/` from scratch, to the repo's standards, using the tool-selection tests only as a reference: node firmware, Wokwi project (wiring diagram, INA226 custom chip + its build script), and the esp32sim setup: our two patches as patch files, a script that fetches upstream esp32sim at a pinned commit, applies them and builds it, and a CI job that publishes the built simulator for Windows so teammates download it instead of installing Rust. Add one setup script for arduino-cli with Arduino-ESP32 3.3.x, a CI job that builds the firmware, and parts list v0 with the known fixes (R010 shunt, charge controller, fuses).",
-      "output": "`hardware/` + `hardware/README.md` + parts list v0",
-      "done": "A teammate sets up from a fresh clone with the setup script (no Rust needed), opens the Wokwi project and gets signed readings, and runs the same firmware in esp32sim; the firmware's HMAC routine reproduces the P0.3 test vector; CI builds the firmware and esp32sim.",
+      "summary": "Set up `hardware/` so everyone can run our ESP32-S3 node firmware in simulation: the firmware (reads the panel sensors, signs each reading and publishes it in the P0.3 format), a live, visual simulation and a scriptable one. Start from Wokwi for VS Code and esp32sim, set up however you choose, or use other tools if the plan still holds (decision 0011). Write the setup steps and chosen versions in `hardware/README.md`, add a CI job that builds the firmware, and start parts list v0.",
+      "output": "`hardware/` (firmware + simulator setup) + `hardware/README.md` + parts list v0",
+      "done": "A teammate follows `hardware/README.md` on a fresh clone and gets signed readings from the emulated board, both live and from a script; the firmware's HMAC routine reproduces the P0.3 test vector; CI builds the firmware.",
       "owns": [],
       "uses": [
         "C1"
@@ -585,7 +585,7 @@ window.PLAN = {
         "P1.3",
         "P1.5"
       ],
-      "summary": "Complete message v1 in the firmware (all fields, `boot_id`, topics). Build a bridge that feeds the plant simulator's currents into the emulated INA226s and define how simulated time maps to device time, so a day runs compressed (contract C17). Run two emulated nodes that publish into the same verifier, and add a CI job that boots both briefly.",
+      "summary": "Complete message v1 in the firmware (all fields and topics). Build a bridge that feeds the plant simulator's currents into the emulated INA226s and define how simulated time maps to device time, so a day runs compressed (contract C17). Run two emulated nodes that publish into the same verifier, and add a CI job that boots both briefly.",
       "output": "`hardware/bridge/`, firmware on message v1, `docs/design/hardware-bridge.md`",
       "done": "The emulated nodes' messages pass the P1.5 verifier; their readings match the simulator within the INA226 resolution (test); the CI boot check passes.",
       "owns": [
@@ -624,9 +624,9 @@ window.PLAN = {
         "P1.5"
       ],
       "links": [],
-      "summary": "Add every reject cause, a configurable timestamp window and the `boot_id` + sequence rules to the verifier. Log every rejected message to the quarantine log with its cause.",
+      "summary": "Add every reject cause, a configurable timestamp window and the sequence rules from the spec to the verifier. Log every rejected message to the quarantine log with its cause.",
       "output": "Verifier + quarantine log in `src/trusttwin/gateway/` + tests",
-      "done": "One test per cause, each logged as INTEGRITY_VIOLATION or COMM_FAULT; a reboot is not flagged as a replay; the timestamp window is tested at 5 s and 30 s.",
+      "done": "One test per cause, each logged as INTEGRITY_VIOLATION or COMM_FAULT; the timestamp window is tested at 5 s and 30 s.",
       "owns": [],
       "uses": [
         "C1",
@@ -903,7 +903,7 @@ window.PLAN = {
         "P3.2",
         "P3.4"
       ],
-      "summary": "Run the fault and attack scenarios through the emulated firmware (esp32sim, seeded, scripted, on compressed days) to build a test set that has passed through the real sensor resolution, timing and reboots. Labels stay in a separate file.",
+      "summary": "Run the fault and attack scenarios through the emulated firmware (seeded, scripted runs on compressed days) to build a test set that has passed through the real sensor resolution and timing. Labels stay in a separate file.",
       "output": "HIL dataset + runner config",
       "done": "The HIL set reproduces from its config; P3.2 and P3.4 are scored on it, and the difference from pure-Python data is reported and explained.",
       "owns": [],
@@ -1067,7 +1067,7 @@ window.PLAN = {
         "P4.2",
         "P4.5"
       ],
-      "summary": "Build a dashboard page that shows the live circuit (both nodes, signed values, trust per message); the tool-selection view is only a sketch to start from. Choose the battery, charge controller and load, and check their sizing (capacity, charge current, daily energy balance) in the plant simulator and the energy manager.",
+      "summary": "Build a dashboard page that shows the live circuit (both nodes, signed values, trust per message). Choose the power-side parts (battery, load, and the charging and protection they need), and check their sizing (capacity, charge current, daily energy balance) in the plant simulator and the energy manager.",
       "output": "Hardware page in `web/`; parts list v1",
       "done": "The page shows the emulated nodes live; the power-side parts in parts list v1 are justified by simulated numbers.",
       "owns": [],
@@ -1382,7 +1382,7 @@ window.PLAN = {
       "owner": "P0.3 → P1.1",
       "file": "docs/message-spec.md",
       "status": "draft",
-      "what": "Signed reading on the wire: fields (incl. site_id and boot_id), canonical string, HMAC, seq, timestamp rules. Python devices and ESP32 firmware both follow it."
+      "what": "Signed reading on the wire: fields (incl. site_id), canonical string, HMAC, seq, timestamp rules. Python devices and ESP32 firmware both follow it."
     },
     {
       "id": "C2",

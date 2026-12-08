@@ -23,8 +23,7 @@ covers both panels.
 |---|---|---|---|
 | `site_id` | string | | site the device belongs to (`cairo`, `aswan`, `alexandria`); used by federated learning |
 | `device_id` | string | | `main` / `reference`, unique within a site |
-| `boot_id` | | | changes at every device boot, so a sequence restart after a reboot is not a replay (decision 0010); format: _TBD_ |
-| `seq` | int | | strictly increasing per device and boot |
+| `seq` | int | | strictly increasing per device |
 | `ts` | | | timestamp rule: _TBD_ |
 | _measurements_ | | | voltage, current, temperature… with units |
 | `sig` | hex | | HMAC-SHA256 over the canonical string |
@@ -35,9 +34,8 @@ _Exact field order and encoding used for signing: TBD. `site_id` is part of the 
 
 ## Timestamp rule
 
-Window configurable, default 5 s. Tested at 5 s, 30 s and under a clock-shift attack (P3.6, P5.2). The rule must
-allow for device clocks that drift: emulated boards run slower than real time (decision 0010). Exact rule: _TBD in
-P0.3_.
+Window configurable, default 5 s. Tested at 5 s, 30 s and under a clock-shift attack (P3.6, P5.2). Exact rule:
+_TBD in P0.3_.
 
 ## Reject reasons (Verifier)
 
