@@ -337,7 +337,7 @@ window.PLAN = {
       "links": [
         "P0.2"
       ],
-      "summary": "Define the message fields (including `site_id`), canonical string, HMAC, sequence and timestamp rules, and the MQTT topics (C16). Draw the sequence diagram of one reading.",
+      "summary": "Define the message fields (including `site_id`), canonical string, HMAC, sequence and timestamp rules, and the MQTT topics (C16). Hint: think about what a device restart does to the sequence number, and what a device clock that runs fast or slow does to the timestamp check; the design is yours. Draw the sequence diagram of one reading.",
       "output": "`docs/message-spec.md` + `broker/acl-policy.md` topics + sequence diagram",
       "done": "The spec has a test vector (key, message, expected HMAC) that a teammate recomputes with a script.",
       "owns": [

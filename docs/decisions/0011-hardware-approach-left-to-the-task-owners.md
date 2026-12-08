@@ -31,7 +31,8 @@ may find a better one or a better tool.
 3. **No version pins or firmware details are set in advance.** P0.8 chooses the toolchain and versions and writes
    them in `hardware/README.md`; changing them later needs a note in the handoff of the task that does it.
 4. **The message format is P0.3's to design.** The `boot_id` field and the drift rule that 0010 added are removed
-   from the draft spec. P0.3 decides how the format handles device restarts and clocks, if at all.
+   from the draft spec. P0.3's task keeps only a hint to think about device restarts and clock drift; how the format
+   handles them, if at all, is P0.3's decision.
 5. **Parts are chosen by the hardware tasks** (P4.8, P5.8) from their own simulations and the datasheets, not from
    the tests.
 
