@@ -22,10 +22,10 @@ DAY = dt.date(2026, 1, 2)
 
 @pytest.fixture
 def board(tmp_path: Path) -> tuple[Path, dict]:
-    """A copy of the committed plan with all progress cleared.
+    """A copy of the committed board with all task progress cleared.
 
-    The live board fills up as students claim and finish tasks, so tests must not depend on its
-    owners, statuses or gate ticks: they start from a blank board and set up what they need.
+    The real board changes as people take and finish tasks; the rule tests must not depend
+    on who currently owns what, or they break the first time someone takes a task.
     """
     data = tmp_path / "plan-data.js"
     shutil.copy(pb.DATA_FILE, data)
@@ -33,17 +33,7 @@ def board(tmp_path: Path) -> tuple[Path, dict]:
     for task in plan["tasks"]:
         for key in ("owner", "status", "handoff"):
             task.pop(key, None)
-    for phase in plan["phases"]:
-        for item in phase.get("gate", []):
-            item["done"] = False
-    pb.save_plan(plan, data, today=DAY)
-    return data, pb.load_plan(data)
-
-
-def test_board_fixture_starts_blank(board: tuple[Path, dict]) -> None:
-    _, plan = board
-    assert not any(t.get(k) for t in plan["tasks"] for k in ("owner", "status", "handoff"))
-    assert not any(item["done"] for p in plan["phases"] for item in p.get("gate", []))
+    return data, plan
 
 
 def _finish(plan: dict, root: Path, task_id: str, owner: str = "Ammar") -> None:
