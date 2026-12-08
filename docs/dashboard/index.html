@@ -322,7 +322,7 @@ const NAV = [
 ];
 // Section numbers come from NAV, so the sidebar and the headings always agree.
 const NUM = Object.fromEntries(NAV.flatMap(([, items]) => items).map(([id], i) => [id, String(i + 1).padStart(2, "0")]));
-const LINKS = [["Plan", "docs/plan.md"], ["Workflow", "docs/workflow.md"], ["Approved summary", "docs/references/supervisor-approved-summary-2026-12-04.pdf"], ["Decisions", "docs/decisions/README.md"]];
+const LINKS = [["Plan", "docs/plan.md"], ["Workflow", "docs/workflow.md"], ["Supervisor summary", "docs/references/supervisor-summary-updated-2026-12-08.pdf"], ["Decisions", "docs/decisions/README.md"]];
 function renderSide() {
   const counts = { mine: me ? PLAN.tasks.filter((t) => t.owner === me && t.status !== "done").length : "", ready: PLAN.tasks.filter((t) => state(t) === "ready").length, table: PLAN.tasks.length, contracts: PLAN.contracts.length };
   $("#side").innerHTML = `
