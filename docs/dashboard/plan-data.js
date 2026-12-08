@@ -361,7 +361,8 @@ window.PLAN = {
       "done": "Every attack maps to a security requirement and an experiment.",
       "owns": [],
       "uses": [],
-      "issue": 9
+      "issue": 9,
+      "owner": "Megz"
     },
     {
       "id": "P0.5",
