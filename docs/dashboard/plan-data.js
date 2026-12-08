@@ -393,7 +393,8 @@ window.PLAN = {
       "done": "Worked example of the 10 W ↔ 100 W Isc normalisation; every fault and every hardware part has its parameters.",
       "owns": [],
       "uses": [],
-      "issue": 11
+      "issue": 11,
+      "owner": "Tuqa"
     },
     {
       "id": "P0.7",
