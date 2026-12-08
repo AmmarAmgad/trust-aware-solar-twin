@@ -17,4 +17,4 @@
 | [decisions/](decisions/) | Decision records (why we chose what we chose) |
 | [meetings/](meetings/) | Meeting notes |
 | [university/](university/) | Faculty deliverables (proposal, reports, thesis) |
-| [references/](references/) | The approved summary, the plan as of 4 Dec, similar projects, reading list |
+| [references/](references/) | The approved summary, the plan PDF, similar projects, reading list |

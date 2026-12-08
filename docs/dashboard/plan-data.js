@@ -424,9 +424,9 @@ window.PLAN = {
         "P0.3",
         "P0.6"
       ],
-      "summary": "Build `hardware/` from scratch, to the repo's standards, using the tool-selection tests only as a reference: node firmware, Wokwi project (wiring diagram, INA226 custom chip + its build script), esp32sim setup (our fork with its 2 patches). Pin Arduino-ESP32 3.3.x, add a CI job that builds the firmware, and write parts list v0 with the known fixes (R010 shunt, charge controller, fuses).",
+      "summary": "Build `hardware/` from scratch, to the repo's standards, using the tool-selection tests only as a reference: node firmware, Wokwi project (wiring diagram, INA226 custom chip + its build script), and the esp32sim setup: our two patches as patch files, a script that fetches upstream esp32sim at a pinned commit, applies them and builds it, and a CI job that publishes the built simulator for Windows so teammates download it instead of installing Rust. Add one setup script for arduino-cli with Arduino-ESP32 3.3.x, a CI job that builds the firmware, and parts list v0 with the known fixes (R010 shunt, charge controller, fuses).",
       "output": "`hardware/` + `hardware/README.md` + parts list v0",
-      "done": "A teammate opens the Wokwi project from a fresh clone and gets signed readings; the firmware's HMAC routine reproduces the P0.3 test vector; CI builds the firmware.",
+      "done": "A teammate sets up from a fresh clone with the setup script (no Rust needed), opens the Wokwi project and gets signed readings, and runs the same firmware in esp32sim; the firmware's HMAC routine reproduces the P0.3 test vector; CI builds the firmware and esp32sim.",
       "owns": [],
       "uses": [
         "C1"

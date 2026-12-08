@@ -16,6 +16,10 @@ branch: docs/plan-v2-and-audit
 - `plan_board.py`: `links` (same phase, never waited for) vs `deps` (earlier phases); `output` and `type` fields;
   one task per person per phase; `show` prints links, output and a branch name. Dashboard updated to match.
 - Audit: every doc, rule, skill, template and the dashboard brought in line; MIT `LICENSE` added.
+- New plan PDF `docs/references/plan-2026-12-08.pdf` (plan.md + task appendix; markdown + headless Edge). The 4 Dec
+  PDF, the re-plan drafts and old tool screenshots moved to `../archive/` outside the repo.
+- esp32sim has no GitHub fork: the two patches were saved as patch files in `../hardware-sim-workspace/esp32sim-patches/`
+  with the upstream commit; P0.8 turns them into a setup script and a CI-built download.
 
 ## Verified
 

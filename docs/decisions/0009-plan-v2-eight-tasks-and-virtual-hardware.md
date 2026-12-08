@@ -48,4 +48,5 @@
   drafts must be clear by the start of each phase.
 - The P0 issues (#6–#12) keep their numbers; their titles and bodies are updated, P0.8 gets a new issue, and the
   phase labels and milestones are renamed.
-- The previous structure stays readable in Git history and in `references/plan-2026-12-04.pdf`.
+- The previous structure stays readable in Git history (including the 4 Dec plan PDF);
+  `references/plan-2026-12-08.pdf` is the PDF of plan v2.
