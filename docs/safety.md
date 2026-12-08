@@ -14,9 +14,6 @@ Before any wiring:
    starts before that. P5.8 prepares the review pack: the final parts list, the KiCad schematic and the checks
    above.
 5. eFuse burning is permanent: try it on a spare board first. Each board gets its own key (P6.4).
-6. Known from the simulation tests (decision 0010): the 100 W INA226 needs an R010 shunt, the battery needs a charge
-   controller, each chain needs a fuse, and the DS18B20 needs a 4.7 kΩ pull-up. P5.8 confirms them against the
-   datasheets.
 
 Record each review here:
 

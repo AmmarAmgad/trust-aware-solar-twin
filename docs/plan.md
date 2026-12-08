@@ -47,7 +47,7 @@ Everything in this section is committed work. Nothing is STRETCH.
 | Plant simulator | 100 W main and 10 W reference panels on real PVGIS hourly weather for Cairo, Aswan and Alexandria; battery, charge controller and load; injected faults; labels written to a separate file. The simulator uses a more detailed model than the twin, so the twin is not checked against itself. | P1.3, P2.4 |
 | Devices | One device per panel, each with its own identity, key, certificate and topic scope; sign and publish over MQTT. Built twice: in Python for speed, and as ESP32-S3 firmware that runs in emulation (Wokwi, esp32sim) and later on the real boards. | P1.4, P1.8, P2.8 |
 | Broker | Mosquitto with a self-signed CA, mutual TLS, per-topic ACLs and an ACL audit script. | P2.1 |
-| Verifier + quarantine | Rejects bad signature, replay, stale timestamp, sequence gap and duplicate, and tells a reboot (`boot_id`) from a replay; logs each reject with its cause. | P1.5, P2.2 |
+| Verifier + quarantine | Rejects bad signature, replay, stale timestamp, sequence gap and duplicate; logs each reject with its cause. | P1.5, P2.2 |
 | Digital twin + CUSUM | pvlib twin of the main panel, residual, CUSUM drift detection. | P1.6, P2.6 |
 | Reference witness | Reference panel compared through each panel's rated Isc (never raw power); V/I/P consistency check. | P2.5 |
 | AI diagnosis | Random Forest / XGBoost with an UNKNOWN class; Isolation Forest baseline. | P3.1, P3.2 |
@@ -163,15 +163,14 @@ consistent with the physics on every path may go undetected: it is tested, and i
 | Assistant | Gemini API, read-only, numbers-only snapshot |
 | Weather forecast | Open-Meteo (dust storm) |
 | Messaging | Mosquitto MQTT, HMAC-SHA256, mutual TLS |
-| Hardware | One ESP32-S3 per panel, Arduino-ESP32 3.3.x firmware in `hardware/`; INA226 current sensor ([0004](decisions/0004-ina226-current-sensor.md)); DS18B20 temperature; final parts chosen in P5.8 |
-| Hardware simulation | Wokwi for VS Code (wiring, live interaction, custom INA226 chip) and esp32sim (scripted, seeded runs and CI), both running the same firmware ([0010](decisions/0010-public-repo-and-hardware-simulation-tools.md)) |
+| Hardware | One ESP32-S3 per panel, firmware in `hardware/`; INA226 current sensor ([0004](decisions/0004-ina226-current-sensor.md)); DS18B20 temperature; final parts chosen in P5.8 |
+| Hardware simulation | Starting from Wokwi for VS Code (live, visual) and esp32sim (scripted, seeded runs), both running the same firmware ([0010](decisions/0010-public-repo-and-hardware-simulation-tools.md)). How they are set up, or whether other tools replace them, is up to the hardware tasks ([0011](decisions/0011-hardware-approach-left-to-the-task-owners.md)) |
 
 Recommendations carried over:
 
 - **Physics first, then AI:** twin residual and CUSUM, then Isolation Forest, then the cause classifier with
   UNKNOWN. Report the result even if AI adds nothing.
-- **Timestamp window:** configurable, default 5 s; tested at 5 s, 30 s and under a clock-shift attack. Device clocks
-  in emulation run slower than real time, so the spec's timestamp rules account for drift (P0.3).
+- **Timestamp window:** configurable, default 5 s; tested at 5 s, 30 s and under a clock-shift attack.
 - **Panel comparison:** through each panel's rated Isc and coefficients, never raw power. Placeholders until the
   datasheets arrive.
 - **Keys:** development keys from environment variables in Python; fixed `SIM-ONLY` placeholder keys in the

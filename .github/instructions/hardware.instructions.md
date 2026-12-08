@@ -10,8 +10,9 @@ Narrows `AGENTS.md` hard rules 2, 3, 4 and 6. Tools and findings: decision 0010.
 
 - The same firmware runs in Wokwi, in esp32sim and on the real boards. No simulator-only branches in the signing,
   message or sensor code; simulator settings (Wi-Fi name, broker host) are build-time config.
-- Arduino-ESP32 stays on 3.3.x (4.x removed the HMAC call we use). A change needs a decision record.
-- Messages follow `docs/message-spec.md` (C1) exactly, including `boot_id`; the firmware's HMAC routine is tested
+- The toolchain and versions are the ones in `hardware/README.md` (chosen by P0.8); a change is noted in the
+  handoff of the task that makes it. Switching or adding a simulation tool needs a decision record (0011).
+- Messages follow `docs/message-spec.md` (C1) exactly; the firmware's HMAC routine is tested
   against the spec's test vector in CI.
 - The INA226 custom chip and its build script live here; the built `.wasm` is reproducible from the script.
 

@@ -91,8 +91,9 @@ review:
 - **Interfaces first.** Hardware, sensors, clocks and key access sit behind interfaces in `trusttwin.common`,
   and the ESP32 firmware speaks the same message format, so emulated and real boards replace the Python devices
   without changing the gateway.
-- **Hardware** (`hardware/`): the same firmware runs in Wokwi, esp32sim and on the real boards; Arduino-ESP32 stays
-  on 3.3.x; simulator firmware holds only `SIM-ONLY` placeholder keys ([decision 0010](docs/decisions/0010-public-repo-and-hardware-simulation-tools.md)).
+- **Hardware** (`hardware/`): the same firmware runs in Wokwi, esp32sim and on the real boards; simulator firmware
+  holds only `SIM-ONLY` placeholder keys ([decision 0010](docs/decisions/0010-public-repo-and-hardware-simulation-tools.md)); how the
+  tools are set up is up to the hardware tasks ([decision 0011](docs/decisions/0011-hardware-approach-left-to-the-task-owners.md)).
 - **Labels never sit in files a detector reads.** Ground truth goes in `labels/` or a clearly separate file; the
   gateway and detectors must never open it.
 - **Every experiment has a fixed seed and a saved config** in `experiments/configs/`. Every number in the report

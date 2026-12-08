@@ -1,8 +1,9 @@
 # 0010 — Public repo, MIT license, and the hardware-simulation tools
 
 - **Date:** 2026-12-08
-- **Status:** Accepted. Supersedes the `firmware/` location in [0002](0002-python-uv-monorepo.md). Adds findings for
-  [0004](0004-ina226-current-sensor.md), which stays Proposed until P5.8.
+- **Status:** Accepted; decisions 2, 4 and 6, the test findings and the method in decision 3 superseded by
+  [0011](0011-hardware-approach-left-to-the-task-owners.md). Supersedes the `firmware/` location in
+  [0002](0002-python-uv-monorepo.md).
 - **Deciders:** Ammar (repo owner), for the team
 
 ## Context
