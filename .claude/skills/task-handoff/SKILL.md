@@ -25,19 +25,27 @@ uv run pytest && uv run ruff check . && uv run ruff format --check .
 - **How to use it:** the smallest example the next tasks need (a call, a CLI command, a config field).
 - **Verified:** the commands run this session and their result. Anything not run: `NOT_VERIFIED`.
 - **Known limits and open questions:** placeholders, assumptions, what a later task must replace.
-- **For the next tasks:** one line per task in "unlocks".
+- **For the next tasks:** one line per task in "unlocks", and one per same-phase link: what the end-of-phase join
+  must check (the contract, the fixture you used).
 
-## 3. Check
+## 3. Report section
+
+Add the task's section to the phase's chapter in `docs/report/` (see `docs/report/README.md`; create the file if
+this is the first task of the phase to finish): what was built and why in plain words, and the evidence (a test,
+a run or a results table). Numbers come from scripts in `experiments/`, never typed in.
+
+## 4. Check
 
 - Every file the note names exists (`ls` them). No keys, passwords or personal data.
 - The task's "done when" line is actually met. If not, say what is missing instead of marking it done.
 
-## 4. Mark done and open the PR
+## 5. Mark done and open the PR
 
 ```bash
 uv run python scripts/plan_board.py done P1.3    # refuses until the handoff exists; rewrites plan-tasks.md
 ```
 
-Commit the handoff, `docs/dashboard/plan-data.js` and `docs/plan-tasks.md` with the code, then use `pr-ready`. The
+Commit the handoff, the report section, `docs/dashboard/plan-data.js` and `docs/plan-tasks.md` with the code, then
+use `pr-ready`. The
 merge into `dev` is what makes the task done for everyone. Add a line to `memory/Dashboard.md` if the handoff
 records something other tasks must know.

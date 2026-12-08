@@ -39,14 +39,37 @@ def _finish(plan: dict, root: Path, task_id: str, owner: str = "Ammar") -> None:
 def test_committed_plan_is_valid() -> None:
     plan = pb.load_plan()
     assert pb.validate(plan) == []
-    assert len(plan["tasks"]) == 49
-    assert plan["meta"]["team"] == ["Ammar", "Megz", "Bondok", "Omar", "Asseel", "Tuqa", "Tasbih"]
+    assert len(plan["tasks"]) == 56
+    assert plan["meta"]["team"] == [
+        "Ammar",
+        "Megz",
+        "Bondok",
+        "Omar",
+        "Asseel",
+        "Tuqa",
+        "Tasbih",
+        "Mohamed",
+    ]
 
 
-def test_every_phase_has_seven_tasks() -> None:
+def test_every_phase_has_one_task_per_person() -> None:
+    """Decision 0009: one task per member in every phase; in P0–P5 task 8 is the hardware task."""
     plan = pb.load_plan()
+    team = len(plan["meta"]["team"])
     for phase in plan["phases"]:
-        assert sum(pb.phase_of(t["id"]) == phase["id"] for t in plan["tasks"]) == 7
+        ids = [t["id"] for t in plan["tasks"] if pb.phase_of(t["id"]) == phase["id"]]
+        assert len(ids) == team
+        if phase["id"] != "P6":  # P6 is all real hardware; its task 8 is the final report
+            assert pb.get_task(plan, f"{phase['id']}.8")["track"] == "HW"
+
+
+def test_every_task_has_an_output_and_feeds_the_plan() -> None:
+    """Every task names its output, and every task before P6 is continued by a later task."""
+    plan = pb.load_plan()
+    for t in plan["tasks"]:
+        assert t.get("output"), t["id"]
+        if pb.phase_of(t["id"]) != "P6":
+            assert pb.unlocks(plan, t["id"]), f"{t['id']} feeds no later task"
 
 
 def test_round_trip_keeps_data_and_sets_date(board: tuple[Path, dict]) -> None:
@@ -71,13 +94,34 @@ def test_assign_rejects_people_not_on_the_team(board: tuple[Path, dict]) -> None
 def test_start_needs_owner_and_finished_inputs(board: tuple[Path, dict], tmp_path: Path) -> None:
     _, plan = board
     with pytest.raises(pb.PlanError, match="no owner"):
-        pb.set_status(plan, "P0.1", "doing", tmp_path)
-    pb.assign(plan, "P0.2", "Omar")
-    with pytest.raises(pb.PlanError, match="waiting on P0.1"):
-        pb.set_status(plan, "P0.2", "doing", tmp_path)
-    _finish(plan, tmp_path, "P0.1")
-    pb.set_status(plan, "P0.2", "doing", tmp_path)
-    assert pb.state(plan, "P0.2") == "doing"
+        pb.set_status(plan, "P0.3", "doing", tmp_path)
+    pb.assign(plan, "P1.1", "Omar")
+    with pytest.raises(pb.PlanError, match="waiting on P0.3"):
+        pb.set_status(plan, "P1.1", "doing", tmp_path)
+    _finish(plan, tmp_path, "P0.3")
+    pb.set_status(plan, "P1.1", "doing", tmp_path)
+    assert pb.state(plan, "P1.1") == "doing"
+
+
+def test_same_phase_links_do_not_block(board: tuple[Path, dict], tmp_path: Path) -> None:
+    """All tasks of a phase start together: a same-phase link is never waited for."""
+    _, plan = board
+    p14 = pb.get_task(plan, "P1.4")
+    assert "P1.1" in p14["links"] and "P1.1" not in p14["deps"]
+    _finish(plan, tmp_path, "P0.2")
+    assert pb.state(plan, "P1.4") == "ready"
+    assert "P1.4" in pb.linked(plan, "P1.1")
+
+
+def test_one_task_per_person_per_phase(board: tuple[Path, dict]) -> None:
+    _, plan = board
+    pb.assign(plan, "P0.1", "Tuqa")
+    with pytest.raises(pb.PlanError, match="already owns P0.1"):
+        pb.assign(plan, "P0.2", "Tuqa")
+    pb.assign(plan, "P1.1", "Tuqa")  # another phase is fine
+    pb.assign(plan, "P0.1", "Tuqa")  # re-assigning the same task is fine
+    pb.get_task(plan, "P0.2")["owner"] = "Tuqa"  # a hand edit is caught by validate
+    assert any("already owns another task in P0" in e for e in pb.validate(plan))
 
 
 def test_done_needs_the_handoff_file(board: tuple[Path, dict], tmp_path: Path) -> None:
@@ -93,11 +137,11 @@ def test_done_needs_the_handoff_file(board: tuple[Path, dict], tmp_path: Path) -
 
 def test_ready_and_blocked_are_computed(board: tuple[Path, dict], tmp_path: Path) -> None:
     _, plan = board
-    assert pb.state(plan, "P0.1") == "ready"
-    assert pb.state(plan, "P0.2") == "blocked"
-    _finish(plan, tmp_path, "P0.1")
-    assert pb.state(plan, "P0.2") == "ready"
-    assert "P0.2" in pb.unlocks(plan, "P0.1")
+    assert pb.state(plan, "P0.3") == "ready"
+    assert pb.state(plan, "P1.1") == "blocked"
+    _finish(plan, tmp_path, "P0.3")
+    assert pb.state(plan, "P1.1") == "ready"
+    assert "P1.1" in pb.unlocks(plan, "P0.3")
 
 
 def test_reopen_clears_status_and_handoff(board: tuple[Path, dict], tmp_path: Path) -> None:
@@ -118,11 +162,31 @@ def test_cannot_unassign_a_task_in_progress(board: tuple[Path, dict], tmp_path: 
 
 def test_validate_catches_cycles_and_forward_deps(board: tuple[Path, dict]) -> None:
     _, plan = board
-    pb.get_task(plan, "P0.1")["deps"] = ["P0.2"]
+    pb.get_task(plan, "P1.1")["deps"] = ["P1.2"]
+    pb.get_task(plan, "P1.2")["deps"] = ["P1.1"]
     pb.get_task(plan, "P0.5")["deps"] = ["P1.1"]
     errors = pb.validate(plan)
     assert any("cycle" in e for e in errors)
     assert any("P0.5: depends on later task P1.1" in e for e in errors)
+    assert any("P1.1: P1.2 is in the same phase; list it under links" in e for e in errors)
+
+
+def test_validate_checks_links_and_branch_type(board: tuple[Path, dict]) -> None:
+    _, plan = board
+    pb.get_task(plan, "P1.4")["links"] = ["P0.2", "P1.4"]
+    pb.get_task(plan, "P1.5")["type"] = "wip"
+    errors = pb.validate(plan)
+    assert any("P1.4: link P0.2 must be another task in the same phase" in e for e in errors)
+    assert any("P1.4: link P1.4 must be another task in the same phase" in e for e in errors)
+    assert any("P1.5: bad branch type 'wip'" in e for e in errors)
+
+
+def test_branch_type() -> None:
+    plan = pb.load_plan()
+    assert pb.branch_type(pb.get_task(plan, "P0.4")) == "docs"
+    assert pb.branch_type(pb.get_task(plan, "P0.8")) == "feat"
+    assert pb.branch_type(pb.get_task(plan, "P5.2")) == "exp"
+    assert pb.branch_type(pb.get_task(plan, "P2.6")) == "feat"
 
 
 def test_save_refuses_an_invalid_plan(board: tuple[Path, dict]) -> None:
@@ -181,7 +245,9 @@ def test_cli_check_and_show(capsys: pytest.CaptureFixture[str]) -> None:
     assert "plan OK" in capsys.readouterr().out
     assert pb.main(["show", "P1.4"]) == 0
     out = capsys.readouterr().out
-    assert "docs/handoff/P1/P1.3.md" in out and "unlocks: P2.1, P2.3" in out
+    assert "docs/handoff/P0/P0.2.md" in out and "unlocks: P2.1, P2.3" in out
+    assert "same phase (work against the contract, join at the end): P1.1, P1.2, P1.3" in out
+    assert "branch: feat/p1.4-" in out
 
 
 def test_committed_markdown_view_is_in_sync() -> None:
@@ -196,4 +262,4 @@ def test_save_rewrites_the_markdown_view(board: tuple[Path, dict], tmp_path: Pat
     pb.save_plan(plan, path, today=DAY, md_path=md)
     text = md.read_text(encoding="utf-8")
     assert "GENERATED" in text
-    assert "| P0.6 | **Physics spec**" in text and "| Tasbih | 🟡 ready |" in text
+    assert "| P0.6 | **Write the physics spec**" in text and "| Tasbih | 🟡 ready |" in text

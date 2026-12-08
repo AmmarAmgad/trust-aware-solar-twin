@@ -1,5 +1,5 @@
 name: Task
-description: A task from the plan (P0.1 … P6.7)
+description: A task from the plan (P0.1 … P6.8)
 title: "P?.? <task title>"
 labels: ["task"]
 body:
@@ -8,13 +8,13 @@ body:
     attributes:
       label: Task ID and title
       description: Exactly as on the board (`uv run python scripts/plan_board.py show <id>`).
-      placeholder: "P1.3 Plant simulator"
+      placeholder: "P1.3 Build the plant simulator (clean day)"
     validations: {required: true}
   - type: dropdown
     id: phase
     attributes:
       label: Phase
-      options: ["P0 — Analysis & design", "P1 — Walking skeleton", "P2 — Security & detection", "P3 — AI & trust", "P4 — Decisions, federated & dashboard", "P5 — Experiments & report", "P6 — Hardware"]
+      options: ["P0 — Foundations", "P1 — Walking skeleton", "P2 — Security & detection", "P3 — AI & trust", "P4 — Decisions, federated & dashboard", "P5 — Experiments & software complete", "P6 — Real hardware & final delivery"]
     validations: {required: true}
   - type: dropdown
     id: track
@@ -29,6 +29,12 @@ body:
       description: What has to be built, copied from the board.
     validations: {required: true}
   - type: textarea
+    id: output
+    attributes:
+      label: Output
+      description: The output line from the board (code, document, table or page).
+    validations: {required: true}
+  - type: textarea
     id: done
     attributes:
       label: Done when
@@ -37,10 +43,10 @@ body:
   - type: textarea
     id: inputs
     attributes:
-      label: Inputs and handoffs to read
-      description: The tasks this depends on and their handoff files (docs/handoff/P<n>/P<n>.<m>.md).
+      label: Continues from, and same-phase links
+      description: The earlier-phase tasks and their handoff files (docs/handoff/P<n>/P<n>.<m>.md), and the same-phase tasks it works with through a contract or fixture.
   - type: textarea
     id: contracts
     attributes:
       label: Contracts
-      description: Contracts (C1–C16) this task owns, and the ones it only uses.
+      description: Contracts (C1–C17) this task owns, and the ones it only uses.

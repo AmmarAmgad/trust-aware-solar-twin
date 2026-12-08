@@ -25,6 +25,7 @@ maps every attack to an experiment.
 | Detector-aware attacker | Knows the CUSUM threshold | Drift just under the alarm level |
 | Broker-level attacker | Abuses MQTT features | Retained-message injection, wildcard subscription |
 | Clock attacker | Shifts device time | Replay inside the timestamp window |
+| Device-level attacker | Reboots a device, cuts a sensor, resets its clock | Sequence restart after reboot passed off as fresh data; tested on the emulated boards (P2.8) |
 | Command attacker | Reaches the actuator path | Command injection on the simulated relay |
 | API attacker | Reaches the dashboard API | Unauthenticated calls, role escalation, forged approvals |
 | Prompt injector | Puts text where the assistant may read it | Instructions hidden in data to change answers or leak secrets |

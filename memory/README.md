@@ -8,7 +8,7 @@ re-deriving context from scratch.
 
 | Path | What | Written by |
 |---|---|---|
-| `Dashboard.md` | The one "where are we now" note: current stage, what's in flight, open questions, links | Anyone, kept short |
+| `Dashboard.md` | The one "where are we now" note: current phase, what's in flight, open questions, links | Anyone, kept short |
 | `Sessions/YYYY-MM-DD-<slug>.md` | One note per meaningful work session: what was done, what's next, what's unverified | The agent at the end of a session, or a student |
 | `Decisions/YYYY-MM-DD-<slug>.md` | Working decisions and the reason behind them that aren't big enough for `docs/decisions/` | Agents + students |
 | `Lessons/YYYY-MM-DD-<slug>.md` | Reusable lessons: environment quirks, gotchas, "don't do X because Y" | Agents + students |

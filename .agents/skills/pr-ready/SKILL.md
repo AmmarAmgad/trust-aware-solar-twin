@@ -15,8 +15,9 @@ assumed pass (`AGENTS.md`, "Honest verification").
    before continuing; don't explain it away in the PR description.
 2. Check the branch name: `<type>/p<n>.<m>-<short-desc>` (for example `feat/p2.2-verifier-replay`); non-task
    work drops the id.
-3. For a task PR, check it carries the handoff (`docs/handoff/P<n>/P<n>.<m>.md`) and the board change
-   (`docs/dashboard/plan-data.js` + `docs/plan-tasks.md` from `plan_board.py done`).
+3. For a task PR, check it carries the handoff (`docs/handoff/P<n>/P<n>.<m>.md`), its section of the phase's
+   report chapter (`docs/report/`) and the board change (`docs/dashboard/plan-data.js` + `docs/plan-tasks.md` from
+   `plan_board.py done`).
 4. Run the checks below. They are cheap here, so run all three for any code change.
 5. Walk the PR template checklist (`.github/pull_request_template.md`) against the diff, item by item.
 6. Fill in the report exactly as it ran.
@@ -40,9 +41,9 @@ fast feedback; CI is the authority.
 
 - **Labels:** nothing under `src/trusttwin/gateway/` opens `labels/` or reads a ground-truth field.
 - **Keys:** no key material in code, tests, logs or fixtures; main and reference panels still use separate
-  KeyProvider instances.
+  KeyProvider instances; firmware under `hardware/` holds only `SIM-ONLY-NOT-A-REAL-KEY` placeholders.
 - **Interfaces:** devices and gateway use the `Clock` and `Sensor` interfaces, not `time.time()` or hardware.
-- **Task scope:** the change stays inside the task. A change to a contract the task only uses (C1–C16) is
+- **Task scope:** the change stays inside the task. A change to a contract the task only uses (C1–C17) is
   flagged in the PR, not slipped in; a frozen contract also needs a decision record.
 - **Docs:** an interface change updates `docs/architecture.md`; a plan change has a record in `docs/decisions/`.
 
@@ -55,7 +56,7 @@ Tests:   PASSED (N passed) | FAILED (<summary>) | NOT_VERIFIED: <why>
 Lint:    PASSED | FAILED | NOT_VERIFIED: <why>
 Format:  PASSED | FAILED | NOT_VERIFIED: <why>
 Secrets: none in diff | FOUND: <file>
-Handoff + board: present | missing (<what>) | n/a (not a task PR)
+Handoff + report section + board: present | missing (<what>) | n/a (not a task PR)
 Template checklist: <items ticked honestly; items that don't apply say so>
 Ready: YES | NO — <what blocks>
 ```

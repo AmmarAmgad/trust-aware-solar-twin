@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-04
+updated: 2026-12-08
 ---
 
 # Dashboard
@@ -11,14 +11,16 @@ The one "where are we now" note. Keep it under a screen; link rather than copy. 
 
 ## Current state
 
-- **New plan in force (4 Dec 2026):** phases P0–P6, seven tasks each, no dates; the supervisor's seven features are
-  required ([0006](../docs/decisions/0006-phase-plan-and-supervisor-features.md)). Seat rotation is gone; anyone
-  takes any ready task and leaves a handoff ([0008](../docs/decisions/0008-tasks-and-handoffs.md)).
-- **Phase P0 (Analysis & design)** is next. Ready now: P0.1 Requirements & use cases, P0.5 Data sources,
-  P0.6 Physics spec. The rest of P0 follows P0.1 → P0.2.
-- Dashboard: Streamlit is dropped; FastAPI + React come in P1.7 ([0007](../docs/decisions/0007-react-fastapi-dashboard.md)).
+- **Plan v2 in force (8 Dec 2026):** 8 people, phases P0–P6, eight tasks each, one per person, owners rotate; task 8
+  of P0–P5 is the virtual-hardware task; each phase writes its report chapter and records its gate
+  ([0009](../docs/decisions/0009-plan-v2-eight-tasks-and-virtual-hardware.md)). Scope unchanged from the
+  supervisor-approved plan; GRU/LSTM and the hash-chained log are dropped.
+- **Hardware simulation:** Wokwi for VS Code (live, visual) + esp32sim (scripted, CI), one firmware in `hardware/`,
+  Arduino-ESP32 3.3.x, `SIM-ONLY` keys only ([0010](../docs/decisions/0010-public-repo-and-hardware-simulation-tools.md)).
+  The earlier tool-selection tests count as nothing done; P0.8 builds `hardware/` fresh.
+- **Phase P0 (Foundations)** is next. All eight P0 tasks start together; none has an earlier-phase input.
 - No product code yet beyond package stubs and a smoke test; `scripts/plan_board.py` and the dev dashboard exist.
-- GitHub: private repo `AmmarAmgad/trust-aware-solar-twin`, working branch `dev`
+- GitHub: repo `AmmarAmgad/trust-aware-solar-twin`, MIT license, going public (decision 0010); working branch `dev`
   ([[2026-11-30-dev-working-branch]]). Reviews optional ([0005](../docs/decisions/0005-no-required-pr-review.md)).
 
 ## In flight
@@ -29,12 +31,13 @@ The one "where are we now" note. Keep it under a screen; link rather than copy. 
 
 ## Open questions
 
-- Panel datasheets (Voc, Isc, Pmax, coefficients); battery and load in the real prototype.
-- Dev dashboard online: GitHub Pages from `dev` (`.github/workflows/pages.yml`), read-only and public by link;
-  Pages must be switched on in the repo settings (Source: GitHub Actions).
+- Mohamed's GitHub handle and invite; then add it to `docs/workflow.md`.
+- Panel datasheets (Voc, Isc, Pmax, coefficients): placeholders until P5.8.
 - University deliverables and dates.
+- Before switching the repo to public: rerun the history secret scan; commit author emails become public.
 
 ## Recent notes
 
+- [[2026-12-08-plan-v2-and-audit]]
 - [[2026-12-04-replan-phases]]
 - [[2026-11-30-dev-working-branch]]

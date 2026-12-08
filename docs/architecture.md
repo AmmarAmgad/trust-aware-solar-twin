@@ -1,7 +1,7 @@
 # Architecture
 
 Living document. Update it in the same PR as any change to a component boundary or interface. Task P0.2 turns
-this into component and deployment diagrams in `docs/design/`; the contracts (C1–C16) are listed in
+this into component and deployment diagrams; the contracts (C1–C17) are listed in
 [`plan-tasks.md`](plan-tasks.md#cross-track-contracts).
 
 ## Components
@@ -19,6 +19,9 @@ this into component and deployment diagrams in `docs/design/`; the contracts (C1
 ┌──────────────┐ ┌────────────────────┐
 │ device-main  │ │ device-reference   │   own identity, KeyProvider (C2), certificate, topic scope;
 └──────┬───────┘ └─────────┬──────────┘   signed message v1 with site_id (C1)
+       │  Python devices (P1.4), or the same two nodes as ESP32-S3 firmware:
+       │  emulated in Wokwi / esp32sim and fed by the simulator through the bridge (C17),
+       │  then real boards in P6. The gateway does not change between them.
        │ MQTT over mutual TLS          │
        ▼                               ▼
 ┌───────────────────────────────────────────┐      ┌──────────────────┐
@@ -72,16 +75,20 @@ only at evaluation time.
 | Frontend | `web/` | P1.7, P2.7, P4.5 |
 | Attacker client | `trusttwin.attacker` | P2.3, P3.6 |
 | Experiment runner, configs, results | `experiments/` | P4.7 |
-| ESP32-S3 firmware | `firmware/` | P6.2, P6.3 |
+| ESP32-S3 firmware, Wokwi project, INA226 custom chip, esp32sim setup | `hardware/` | P0.8, P1.8, P2.8 |
+| Simulator → emulated sensor bridge (C17), HIL runs | `hardware/bridge/` | P1.8, P3.8 |
+| Real boards: bring-up, per-board keys, calibration | `hardware/` | P6.2–P6.5 |
 
 Packages that do not exist yet are created by the task that first builds them.
 
 ## Interfaces that must not leak hardware details
 
-- **KeyProvider (C2):** one instance per device identity. Development key from an environment variable now, ESP32-S3
-  eFuse HMAC in P6.
-- **Sensor (C3):** simulated values now, INA226 and DS18B20 drivers in P6.
-- **Clock (C3):** simulated or system clock now, NTP-synced ESP32 clock in P6.
+- **KeyProvider (C2):** one instance per device identity. Development key from an environment variable in Python;
+  `SIM-ONLY` placeholder keys in emulated firmware; a key provisioned per real board in P6.4.
+- **Sensor (C3):** simulated values for the Python devices. The firmware reads the INA226 and DS18B20, emulated
+  until P6 and real after, and publishes the same message (C1).
+- **Clock (C3):** simulated or system clock in Python; the firmware's clock follows the timestamp rules in the
+  message spec (drift allowed for, `boot_id` per boot).
 
 ## Hard rules
 

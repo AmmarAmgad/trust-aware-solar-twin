@@ -11,18 +11,22 @@ is cheaper than undoing a change that redesigned another task's contract.
 ## 1. Read the task and its inputs
 
 ```bash
-uv run python scripts/plan_board.py show P0.5     # summary, done-when, inputs + handoff paths, unlocks, contracts
+uv run python scripts/plan_board.py show P0.5     # work, output, done-when, inputs, same-phase links, contracts
 gh issue view <n>                                 # if the task has an issue
 ```
 
 - Read the task's row in `docs/plan-tasks.md` and its phase goal in `docs/plan.md`.
-- **Read every input's handoff** (`docs/handoff/P<n>/P<n>.<m>.md`). If an input is not done, say so first: the board
-  refuses `start` until it is. Reading ahead and planning is fine; building on an unfinished input is not.
+- **Read every input's handoff** (`docs/handoff/P<n>/P<n>.<m>.md`). Inputs (`deps`) are earlier-phase tasks; if one
+  is not done, say so first: the board refuses `start` until it is. Reading ahead and planning is fine; building on
+  an unfinished input is not.
+- **Same-phase links** start at the same time and are never waited for. Plan to build against the shared contract
+  or a small fixture, and note in the handoff what the end-of-phase join must check.
+- One task per person per phase: if the student already owns a task in this phase, the board refuses a second.
 - Read `memory/Dashboard.md` and the newest relevant note in `memory/Sessions/`.
 
 ## 2. Map the boundaries
 
-- Contracts (C1–C16, `docs/plan-tasks.md` § Cross-track contracts): which does the task **own** (it defines them),
+- Contracts (C1–C17, `docs/plan-tasks.md` § Cross-track contracts): which does the task **own** (it defines them),
   which does it only **use** (it must not reshape them)? Frozen contracts change only through `docs/decisions/`.
 - If the work needs a change in a contract it only uses, or in another task's area, stop and say so.
 - Which hard rules in `AGENTS.md` does it touch (labels, keys, interfaces, reproducibility, attack safety, message
@@ -31,8 +35,9 @@ gh issue view <n>                                 # if the task has an issue
 
 ## 3. Explain before coding
 
-One short message to the student: the task in one line, its "done when", what the inputs' handoffs say that matters,
-what is in and out of scope, the hard rules it touches, and the handoff it will have to write. Then wait for "plan".
+One short message to the student: the task in one line, its output and "done when", what the inputs' handoffs say
+that matters, which same-phase tasks it works with and through which contract, what is in and out of scope, the hard
+rules it touches, and the handoff and report section it will have to write. Then wait for "plan".
 
 ## 4. Plan
 
@@ -44,7 +49,7 @@ what is in and out of scope, the hard rules it touches, and the handoff it will 
 
 ```bash
 git switch dev && git pull
-git switch -c feat/p0.5-data-sources            # <type>/p<n>.<m>-<short-desc>
+git switch -c feat/p0.5-data-downloads          # <type>/p<n>.<m>-<short-desc>; `show` suggests the type
 uv run python scripts/plan_board.py start P0.5 --owner <name>
 ```
 

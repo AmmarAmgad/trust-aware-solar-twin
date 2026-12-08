@@ -1,8 +1,8 @@
-# How we work: tasks, handoffs and phases
+# How we work: phases, tasks, handoffs and gates
 
-Replaces the old seat rotation ([decision 0008](decisions/0008-tasks-and-handoffs.md)). The plan is in
-[`plan.md`](plan.md); the task list in [`plan-tasks.md`](plan-tasks.md); the live view in the
-[dev dashboard](dashboard/index.html).
+The plan is in [`plan.md`](plan.md), the task list in [`plan-tasks.md`](plan-tasks.md) and the live view in the
+[dev dashboard](dashboard/index.html). The model below is [decision 0009](decisions/0009-plan-v2-eight-tasks-and-virtual-hardware.md),
+built on the handoffs of [decision 0008](decisions/0008-tasks-and-handoffs.md).
 
 ## Team
 
@@ -15,17 +15,26 @@ Replaces the old seat rotation ([decision 0008](decisions/0008-tasks-and-handoff
 | Asseel | [@asseeltarek123](https://github.com/asseeltarek123) |
 | Tuqa | [@tuqamohamed5](https://github.com/tuqamohamed5) |
 | Tasbih | [@taspiihalazap](https://github.com/taspiihalazap) |
+| Mohamed | _invite pending_ |
 
 ## The model
 
-- The work is split into **phases P0–P6**. Each phase has **seven tasks** (P1.1 … P1.7) and a **gate**.
-- A task is one cohesive job with a "done when" line, inputs (the tasks it depends on) and outputs (the tasks it
-  unlocks). Dependencies can point to an earlier phase or to an earlier task in the same phase.
-- **Anyone may take any task whose inputs are done.** Nobody is tied to a seat or an area. Over the project, try to
-  take tasks from different tracks so everyone touches security, physics and AI.
-- **The handoff is how work survives.** Every finished task leaves `docs/handoff/P<n>/P<n>.<m>.md`. Whoever takes a
-  task that depends on it reads that file first.
-- **No dates.** A phase ends when its gate passes with evidence and all seven handoffs exist.
+- The work is split into **seven phases, P0–P6**. Each phase has **eight tasks** (P1.1 … P1.8), one per person, a
+  **gate demo** and a **report chapter**.
+- A task is one cohesive job with its work, an **output** you can point at, a **"done when"** line anyone can check,
+  and what it **continues from**.
+- **Task 8 of P0–P5 is the virtual-hardware task.** It runs our real firmware in Wokwi or esp32sim and connects it
+  to that phase's software. P6 replaces the emulated boards with real ones.
+- **No dates.** The suggested pace in `plan.md` fits about 4–5 months. A phase ends when its gate passes.
+
+## A phase, start to finish
+
+| When | What happens |
+|---|---|
+| **Start** | The eight tasks are assigned, one per person. Rotate: don't take the same kind of task (security, physics, AI, dashboard, hardware, experiments) twice in a row, so everyone touches every area. The board refuses a second task for the same person in one phase. |
+| **During** | Everyone works in parallel. A task's earlier-phase inputs are done (that's why it could start); read their handoffs first. **Same-phase links** never wait: build against the contract (C1–C17) or a small fixture, and say in the handoff what the join must check. |
+| **Join** | A short session near the end where the owners connect the real parts in place of the fixtures and fix what doesn't fit. |
+| **Gate** | Run the gate demo once, which is the previous phase's demo plus the new work. Record it in `docs/gates/P<n>.md` (command, commit, result, screenshot or log). Check that all eight handoffs exist and the report chapter is complete. Use the `gate-check` skill, then tick the gate items on the dashboard. |
 
 ## One task, start to finish
 
@@ -34,15 +43,15 @@ board stays the single source of truth.
 
 | Step | You | Board / repo |
 |---|---|---|
-| 1. Pick | Choose a ready task ("Take it" on the dashboard, or tell the agent "I'm starting P1.3") | `plan_board.py assign P1.3 <name>` |
-| 2. Read | Read the task and the handoffs of its inputs | `plan_board.py show P1.3` |
+| 1. Pick | Take your task for this phase ("Take it" on the dashboard, or tell the agent "I'm starting P1.3") | `plan_board.py assign P1.3 <name>` |
+| 2. Read | Read the task and the handoffs of the tasks it continues from | `plan_board.py show P1.3` |
 | 3. Plan | Agree the plan with your agent | `tasks/P1.3-PLAN.md` for anything bigger than one sitting |
 | 4. Start | Branch from `dev`, mark it in progress | `git switch -c feat/p1.3-plant-simulator` · `plan_board.py start P1.3 --owner <name>` |
-| 5. Build | Code with tests; run pytest, ruff check, ruff format --check | |
-| 6. Hand off | Write the handoff from [the template](handoff/TEMPLATE.md) | `docs/handoff/P1/P1.3.md` |
+| 5. Build | Code or document with tests; run pytest, ruff check, ruff format --check | |
+| 6. Hand off | Write the handoff from [the template](handoff/TEMPLATE.md) and your section of the phase's report chapter | `docs/handoff/P1/P1.3.md` · `docs/report/` |
 | 7. Done | Mark it done (refused until the handoff exists) | `plan_board.py done P1.3` |
-| 8. PR | Open a PR into `dev` with `Closes #<issue>` | board change, handoff and code in **one** PR |
-| 9. Merge | You merge on GitHub once CI is green | the task shows ✓ and the next tasks become ready |
+| 8. PR | Open a PR into `dev` with `Closes #<issue>` | code, handoff, report section and board change in **one** PR |
+| 9. Merge | You merge on GitHub once CI is green | the task shows ✓ on the dashboard |
 
 The dashboard prompt (**Copy prompt** on any task) gives your agent all of this in one message.
 
@@ -50,23 +59,27 @@ The dashboard prompt (**Copy prompt** on any task) gives your agent all of this 
 
 - **Stay inside the task.** If the work needs a change in another task's area or a contract it only uses, stop and
   raise it: an issue, or a note in your PR.
-- **Contracts (C1–C16)** are owned by the tasks listed in `plan-tasks.md`. Draft contracts can change with a note to
+- **Contracts (C1–C17)** are owned by the tasks listed in `plan-tasks.md`. Draft contracts can change with a note to
   the tasks that use them; **frozen** ones need a record in [`decisions/`](decisions/).
-- **Inputs not done?** You may read ahead and plan, but the board refuses `start` until every input is done.
-- **Two people want the same task?** The first one assigned on `dev` has it. Talk before taking a task someone else
-  owns.
+- **Earlier-phase inputs not done?** You may read ahead and plan, but the board refuses `start` until they are.
+- **Same-phase links** are not inputs: never wait for them, and never build on their unmerged code. Use the
+  contract or a fixture.
 - **Too big?** Split it into issues inside the same task; the task finishes when all of them are merged.
+- **Can't do your task this phase?** Tell the team early. Swap tasks with someone (the board allows one task per
+  person per phase, so it is a swap, not a second task). If nobody can take it, raise it before the gate.
 
-## Phase gates
+## Report chapters
 
-A gate item is ticked only with evidence: a test, a script output, a recorded run or a merged PR. Use the
-`gate-check` skill before declaring a phase done, then tick the items on the dashboard (or
-`plan_board.py gate P1 2`).
+Each phase writes one chapter in [`report/`](report/README.md). Every task adds a short section: what was built,
+why, and the evidence (test, run or table). The gate checks the chapter is complete. In P5 the earlier chapters get
+the final numbers. In P6 the chapters are assembled into the final report (P6.8).
 
 ## GitHub
 
-- **Issues:** one per task, created when its phase starts, titled `P1.3 Plant simulator`, labelled with the phase
-  (`P1`), its track (`sec`, `phy`, `ai`, `plat`, `dec`, `ui`, `exp`, `hw`) and `task`, in the phase milestone.
-- **Branches:** `<type>/p<n>.<m>-<short-desc>`; types `feat`, `fix`, `docs`, `test`, `exp`, `chore`. Work that is not a
-  task (repo tooling, docs fixes) uses a short description without a task id, e.g. `docs/fix-readme-links`.
+- **Issues:** one per task, created when its phase starts, titled with the task id and name
+  (`P1.3 Build the plant simulator (clean day)`), labelled with the phase (`P1`), its track (`sec`, `phy`, `ai`,
+  `plat`, `dec`, `ui`, `exp`, `hw`) and `task`, in the phase milestone.
+- **Branches:** `<type>/p<n>.<m>-<short-desc>`; types `feat`, `fix`, `docs`, `test`, `exp`, `chore`
+  (`plan_board.py show` suggests one). Work that is not a task (repo tooling, docs fixes) uses a short description
+  without a task id, e.g. `docs/fix-readme-links`.
 - **PRs:** into `dev`, green CI, squash and merge ([`../CONTRIBUTING.md`](../CONTRIBUTING.md)).

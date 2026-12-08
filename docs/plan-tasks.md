@@ -4,185 +4,213 @@
      Do not edit by hand: change the board (dashboard or CLI) and this file is
      rewritten. CI checks it is in sync. -->
 
-The narrative plan is [plan.md](plan.md). This file is the task list behind the
-[dev dashboard](dashboard/index.html). Every task's handoff goes to
-`docs/handoff/P<n>/P<n>.<m>.md` ([template](handoff/TEMPLATE.md)).
+The narrative plan is [plan.md](plan.md); how we work is [workflow.md](workflow.md).
+This file is the task list behind the [dev dashboard](dashboard/index.html). Every
+task's handoff goes to `docs/handoff/P<n>/P<n>.<m>.md` ([template](handoff/TEMPLATE.md)).
 
-Team: Ammar, Megz, Bondok, Omar, Asseel, Tuqa, Tasbih.
+*Continues from* lists earlier-phase tasks: the task starts when they are done, and
+their handoffs are read first. *Same phase* lists tasks that start at the same time:
+work against the shared contract or a fixture, and join the real parts at the end of
+the phase. Each person owns one task per phase.
+
+Team: Ammar, Megz, Bondok, Omar, Asseel, Tuqa, Tasbih, Mohamed.
 
 ## Phases
 
 | Phase | Name | Goal | Tasks done |
 |---|---|---|---|
-| P0 | Analysis & design | Agree on what we build and how the parts talk before writing code. | 0/7 |
-| P1 | Walking skeleton | One clean simulated day flows end to end through a signed message. | 0/7 |
-| P2 | Security & detection | Reject bad messages, simulate faults, and detect drift. | 0/7 |
-| P3 | AI & trust | Name the cause, know how sure we are, explain it, and respond to attacks. | 0/7 |
-| P4 | Decisions, federated & dashboard | Turn trusted diagnoses into decisions and show everything to the operator. | 0/7 |
-| P5 | Experiments & report | Prove each layer's value with reproducible numbers. The software prototype is complete here. | 0/7 |
-| P6 | Hardware | Replace the simulated parts with real ESP32-S3 boards, safely. | 0/7 |
+| P0 | Foundations | Agree what we build and how the parts talk, and set up the hardware-simulation baseline. | 0/8 |
+| P1 | Walking skeleton | One clean simulated day flows end to end through signed messages, from the Python devices and from the emulated ESP32s. | 0/8 |
+| P2 | Security & detection | Reject bad messages, harden the network, simulate faults and detect drift, on the Python and the emulated devices. | 0/8 |
+| P3 | AI & trust | Name the cause, know how sure we are, explain it, score trust and respond, and check it on data that went through the real firmware. | 0/8 |
+| P4 | Decisions, federated & dashboard | Turn trusted diagnoses into decisions, learn across sites, and show everything, including the live hardware. | 0/8 |
+| P5 | Experiments & software complete | Prove each layer's value with reproducible numbers, finish the software prototype, and fix the hardware we will buy. | 0/8 |
+| P6 | Real hardware & final delivery | Swap the emulated boards for real ones without changing the pipeline, and deliver. | 0/8 |
 
-## P0 · Analysis & design
+## P0 · Foundations
 
-**Goal:** Agree on what we build and how the parts talk before writing code.
+**Goal:** Agree what we build and how the parts talk, and set up the hardware-simulation baseline.
 
-| ID | Task | Track | Depends on | Unlocks | Done when | Owner | Status |
-|---|---|---|---|---|---|---|---|
-| P0.1 | **Requirements & use cases**<br>Functional and non-functional requirements, use-case diagram, the list of experiments and metrics. | Platform & contracts | — | P0.2 | SRS and use-case diagram in docs/design/, reviewed by the team. | — | 🟡 ready |
-| P0.2 | **Architecture**<br>Component and deployment diagrams, module boundaries, what runs where. | Platform & contracts | P0.1 | P0.3, P0.4, P0.7, P1.4 | Component + deployment diagrams in docs/design/ and docs/architecture.md updated. | — | ⛔ blocked |
-| P0.3 | **Message format v1 draft**<br>Topics, fields (incl. site_id), canonical string, HMAC-SHA256, sequence and timestamp rules; sequence diagram of one reading. | Security | P0.2 | P0.7, P1.1, P1.5 | docs/message-spec.md drafted with a test vector; sequence diagram committed. | — | ⛔ blocked |
-| P0.4 | **Threat model**<br>Assets, attackers, attack catalogue including API, prompt injection and federated poisoning; security requirements. | Security | P0.2 | P1.2 | docs/threat-model.md complete; every attack maps to an experiment. | — | ⛔ blocked |
-| P0.5 | **Data sources**<br>PVGIS hourly weather for Cairo, Aswan and Alexandria; GPVS-Faults; labels file format. | AI | — | P1.3 | Download scripts in data/ work on a fresh laptop; labels schema documented. | — | 🟡 ready |
-| P0.6 | **Physics spec**<br>Panel parameters (placeholders until datasheets), simulator vs twin models, Isc normalisation, fault models. | Physics & simulation | — | P1.3, P1.6 | docs/design/physics.md agreed by the team. | — | 🟡 ready |
-| P0.7 | **Interfaces & diagrams**<br>Sensor, Clock, KeyProvider and trust contracts; class and state diagrams; SQLite schema and API outline. | Platform & contracts | P0.2, P0.3 | P1.2, P1.5, P1.7 | Class + state diagrams committed; interface signatures agreed. | — | ⛔ blocked |
+| ID | Task | Track | Continues from | Same phase | Output | Done when | Owner | Status |
+|---|---|---|---|---|---|---|---|---|
+| P0.1 | **Write the requirements & evaluation plan**<br>Write the functional and non-functional requirements and the use cases (with a use-case diagram). List every experiment (systems A–E) and the metric each one reports. | Platform & contracts | — | — | SRS + use-case diagram in `docs/design/`; `docs/experiments.md` updated | Every feature in plan §2 has a requirement ID, and every requirement has a metric and an experiment. | — | 🟡 ready |
+| P0.2 | **Design the system architecture**<br>Draw the component and deployment diagrams. Decide what runs where (gateway laptop, Python devices, emulated and real ESP32s, browser) and set the module boundaries in `src/` and `hardware/`. | Platform & contracts | — | P0.1 | `docs/architecture.md` + component and deployment diagrams | Every component in plan §2.1 appears with where it runs and what it talks to. | — | 🟡 ready |
+| P0.3 | **Draft message format v1 & MQTT topics**<br>Define the message fields (including `site_id`), canonical string, HMAC and MQTT topics (C16). Add a `boot_id` so a reboot is not mistaken for a replay, and timestamp rules for device clocks that drift (both found in the tool tests, decision 0010). Draw the sequence diagram of one reading. | Security | — | P0.2 | `docs/message-spec.md` + `broker/acl-policy.md` topics + sequence diagram | The spec has a test vector (key, message, expected HMAC) that a teammate recomputes with a script. | — | 🟡 ready |
+| P0.4 | **Write the threat model**<br>List the assets and attackers. Write the attack catalogue (network, broker, forgery, device clock and reboot, API, prompt injection, federated poisoning) and the security requirement each attack leads to. | Security | — | P0.2, P0.3 | `docs/threat-model.md` | Every attack maps to a security requirement and an experiment. | — | 🟡 ready |
+| P0.5 | **Set up data downloads & the labels format**<br>Write scripts that download PVGIS hourly weather for Cairo, Aswan and Alexandria and the GPVS-Faults dataset. Define the labels file format (C5). | AI | — | — | Download scripts in `scripts/`, `data/README.md`, `labels/README.md` | A teammate runs the scripts on a fresh laptop and gets the same files (checksums match). | — | 🟡 ready |
+| P0.6 | **Write the physics spec**<br>Write down the panel parameters (placeholders until datasheets), the simulator and twin models, the Isc normalisation between panels, each fault model, and the battery, charge controller and load models. | Physics & simulation | — | — | `docs/design/physics.md` | Worked example of the 10 W ↔ 100 W Isc normalisation; every fault and every hardware part has its parameters. | — | 🟡 ready |
+| P0.7 | **Define the interfaces, database schema & API outline**<br>Write the Sensor, Clock, KeyProvider and trust-gate signatures (C2, C3, C9) as code stubs. Design the SQLite schema (C4) and the REST endpoint list with roles (C12). Draw the class and state diagrams. | Platform & contracts | — | P0.2, P0.3 | Stubs in `src/trusttwin/common/`, `docs/design/api.md`, class and state diagrams | The stubs import and the schema creates a database (tests). | — | 🟡 ready |
+| P0.8 | **Build the hardware-simulation baseline**<br>Build `hardware/` from scratch, to the repo's standards, using the tool-selection tests only as a reference: node firmware, Wokwi project (wiring diagram, INA226 custom chip + its build script), esp32sim setup (our fork with its 2 patches). Pin Arduino-ESP32 3.3.x, add a CI job that builds the firmware, and write parts list v0 with the known fixes (R010 shunt, charge controller, fuses). | Hardware | — | P0.3, P0.6 | `hardware/` + `hardware/README.md` + parts list v0 | A teammate opens the Wokwi project from a fresh clone and gets signed readings; the firmware's HMAC routine reproduces the P0.3 test vector; CI builds the firmware. | — | 🟡 ready |
 
 **Gate P0:**
 
-- [ ] SRS + use-case diagram reviewed by the team
-- [ ] Component, deployment, sequence, class and state diagrams committed
-- [ ] Message format v1 draft (with site_id) and threat model committed
-- [ ] Data sources and physics spec committed; every P0 handoff written
+- [ ] Design review: each P0 document reviewed by the owner of a task that uses it
+- [ ] Traceability table requirement → component → contract → experiment, with no gaps
+- [ ] The emulated node runs from a fresh clone and reproduces the P0.3 test vector
+- [ ] Report chapter complete, gate record in `docs/gates/P0.md`, and every P0 handoff written
+
+**Report chapter:** Introduction, requirements, design.
 
 ## P1 · Walking skeleton
 
-**Goal:** One clean simulated day flows end to end through a signed message.
+**Goal:** One clean simulated day flows end to end through signed messages, from the Python devices and from the emulated ESP32s.
 
-| ID | Task | Track | Depends on | Unlocks | Done when | Owner | Status |
-|---|---|---|---|---|---|---|---|
-| P1.1 | **Signing library**<br>Message v1 encode/decode and HMAC signing with known-answer tests. | Security | P0.3 | P1.4, P1.5 | Signing tests pass, including wrong key, flipped byte and reordered field. | — | ⛔ blocked |
-| P1.2 | **Keys, clock & sensor**<br>KeyProvider with split dev keys from env vars, Clock and Sensor implementations. | Security | P0.7, P0.4 | P1.4 | Main and reference get different keys; no key in logs or repr (tested). | — | ⛔ blocked |
-| P1.3 | **Plant simulator**<br>Clean day on PVGIS weather, 100 W main + 10 W reference, seeded, labels written apart. | Physics & simulation | P0.5, P0.6 | P1.4, P1.6, P2.4 | Same seed gives the same day byte for byte; labels file separate. | — | ⛔ blocked |
-| P1.4 | **Virtual devices**<br>Main and reference devices read sensors, sign and publish over a local broker. | Platform & contracts | P0.2, P1.1, P1.2, P1.3 | P2.1, P2.3 | Both devices publish signed messages; mocked-broker test passes. | — | ⛔ blocked |
-| P1.5 | **Verifier & ingest**<br>Verifier with basic reject cases; accepted readings stored in SQLite. | Security | P0.3, P0.7, P1.1 | P1.7, P2.2 | One test per reject case; clean messages stored. | — | ⛔ blocked |
-| P1.6 | **Digital twin**<br>pvlib twin of the main panel; residual on a clean day. | Physics & simulation | P0.6, P1.3 | P2.5, P2.6 | Residual on a clean simulated day within the expected noise band. | — | ⛔ blocked |
-| P1.7 | **API & UI skeleton**<br>FastAPI read endpoints and a React (Vite + TS) page in web/ showing the day. | Dashboard & assistant | P0.7, P1.5 | P2.7 | The day's readings appear in the browser from SQLite. | — | ⛔ blocked |
+| ID | Task | Track | Continues from | Same phase | Output | Done when | Owner | Status |
+|---|---|---|---|---|---|---|---|---|
+| P1.1 | **Build the message signing library**<br>Implement message v1 encoding, decoding and HMAC signing (C1), tested against the P0.3 test vector. | Security | P0.3 | — | Signing module in `src/trusttwin/common/` + tests | The P0.3 test vector passes; a wrong key, a flipped byte and a reordered field are each rejected (tests). | — | ⛔ blocked |
+| P1.2 | **Implement the key, clock & sensor interfaces**<br>Implement the KeyProvider that loads split dev keys from env vars (C2), and the Clock and Sensor implementations (C3). | Security | P0.4, P0.7 | — | KeyProvider, Clock and Sensor in `src/trusttwin/common/` + tests | Main and reference get different keys, and no key appears in logs or repr (tests). | — | ⛔ blocked |
+| P1.3 | **Build the plant simulator (clean day)**<br>Simulate a clean day on PVGIS weather for the 100 W main and 10 W reference panels, with battery and load, from a fixed seed. Write labels to a separate file. | Physics & simulation | P0.5, P0.6 | — | `src/trusttwin/simulator/` + tests | The same seed gives the same day byte for byte, and labels are in a separate file (tests). | — | ⛔ blocked |
+| P1.4 | **Build the Python virtual devices**<br>Build the main and reference devices in Python: each reads its sensor, signs the reading with its own key and publishes it. | Platform & contracts | P0.2 | P1.1, P1.2, P1.3 | `src/trusttwin/devices/` + tests | Both publish signed messages to a mocked broker (test). | — | ⛔ blocked |
+| P1.5 | **Build the verifier & reading storage**<br>Build the verifier with the basic reject cases, and store accepted readings in SQLite. | Security | P0.3, P0.7 | P1.1 | `src/trusttwin/gateway/` verifier + store + tests | One test per reject case; clean messages are stored. | — | ⛔ blocked |
+| P1.6 | **Build the digital twin**<br>Build the pvlib twin of the main panel and write the residual record (C6) for each reading. | Physics & simulation | P0.6 | P1.3 | `src/trusttwin/gateway/` twin + tests | For a fixed hour, the twin matches a hand-computed pvlib value (test); at join time, the clean-day residual is within the noise band. | — | ⛔ blocked |
+| P1.7 | **Build the API & web page skeleton**<br>Build FastAPI read endpoints and a React + Vite + TypeScript page that charts the day, and add the Node setup and its CI job. | Dashboard & assistant | P0.7 | P1.5 | `src/trusttwin/api/`, `web/` | API tests pass on a fixture database; the page renders the day; the web build passes in CI. | — | ⛔ blocked |
+| P1.8 | **Drive the emulated ESP32s from the simulator**<br>Complete message v1 in the firmware (all fields, `boot_id`, topics). Build a bridge that feeds the plant simulator's currents into the emulated INA226s and define how simulated time maps to device time, so a day runs compressed (contract C17). Run two emulated nodes that publish into the same verifier, and add a CI job that boots both briefly. | Hardware | P0.8 | P1.1, P1.3, P1.5 | `hardware/bridge/`, firmware on message v1, `docs/design/hardware-bridge.md` | The emulated nodes' messages pass the P1.5 verifier; their readings match the simulator within the INA226 resolution (test); the CI boot check passes. | — | ⛔ blocked |
 
 **Gate P1:**
 
-- [ ] A clean simulated day on real PVGIS weather reaches the dashboard through signed messages
-- [ ] Main and reference devices use separate key identities
-- [ ] README run instructions tested by a student who did not write them
-- [ ] Every P1 handoff written
+- [ ] One command runs the clean day with the Python devices and with the emulated ESP32s (compressed day), and both reach the browser chart
+- [ ] Main and reference use separate key identities on both paths
+- [ ] A student who wrote no P1 code follows the README and gets the same result
+- [ ] Report chapter complete, gate record in `docs/gates/P1.md`, and every P1 handoff written
+
+**Report chapter:** Implementation of the skeleton; the simulated hardware.
 
 ## P2 · Security & detection
 
-**Goal:** Reject bad messages, simulate faults, and detect drift.
+**Goal:** Reject bad messages, harden the network, simulate faults and detect drift, on the Python and the emulated devices.
 
-| ID | Task | Track | Depends on | Unlocks | Done when | Owner | Status |
-|---|---|---|---|---|---|---|---|
-| P2.1 | **Broker hardening**<br>Self-signed CA, per-device certificates, mutual TLS, per-topic ACL, ACL audit script. | Security | P1.4 | P2.3, P3.5 | Audit script passes; a client without a certificate is refused. | — | ⛔ blocked |
-| P2.2 | **Verifier + quarantine**<br>All reject causes, configurable timestamp window, quarantine log (optional: hash-chained). | Security | P1.5 | P2.7, P3.4 | Every reject cause logged with INTEGRITY_VIOLATION or COMM_FAULT; tests per cause. | — | ⛔ blocked |
-| P2.3 | **Attacker client**<br>Rate cap, kill switch, seeded and logged runs; no-credentials, tamper, replay, retained-message and wildcard attacks. | Security | P1.4, P2.1 | P3.6 | Each attack runs against the local broker only and is rejected by the system. | — | ⛔ blocked |
-| P2.4 | **Fault injection**<br>Dust, shading, series resistance, stuck/biased sensor; labels apart. | Physics & simulation | P1.3 | P2.6, P3.1, P3.2, P3.7 | Each fault changes the physical signal; labels file lists it. | — | ⛔ blocked |
-| P2.5 | **Reference & physics check**<br>Reference-panel channel normalised by rated Isc; V/I/P consistency check. | Physics & simulation | P1.6 | P3.1, P3.3, P3.4 | Reference agrees with the twin on clean days; forged V/I mismatch flagged. | — | ⛔ blocked |
-| P2.6 | **CUSUM**<br>CUSUM on the twin residual, parameters from config. | Physics & simulation | P1.6, P2.4 | P3.1, P3.7 | Alarms on simulated dust, silent on clean days (tests for both). | — | ⛔ blocked |
-| P2.7 | **Live dashboard + auth**<br>Live status, residual chart, quarantine log; API login and roles. | Dashboard & assistant | P1.7, P2.2 | — | Unauthenticated API calls refused; live view updates. | — | ⛔ blocked |
+| ID | Task | Track | Continues from | Same phase | Output | Done when | Owner | Status |
+|---|---|---|---|---|---|---|---|---|
+| P2.1 | **Harden the broker (mTLS + ACL)**<br>Create a self-signed CA and one certificate per device. Turn on mutual TLS and a per-topic ACL (C16) in Mosquitto, connect the Python devices with their certificates, and write the ACL audit script. | Security | P0.4, P1.4 | — | `broker/` config, certificate script, ACL audit script | The audit passes, a client without a certificate is refused, and each Python device can publish only on its own topic. | — | ⛔ blocked |
+| P2.2 | **Complete the verifier & quarantine log**<br>Add every reject cause, a configurable timestamp window and the `boot_id` + sequence rules to the verifier. Log every rejected message to the quarantine log with its cause. | Security | P1.1, P1.5 | — | Verifier + quarantine log in `src/trusttwin/gateway/` + tests | One test per cause, each logged as INTEGRITY_VIOLATION or COMM_FAULT; a reboot is not flagged as a replay; the timestamp window is tested at 5 s and 30 s. | — | ⛔ blocked |
+| P2.3 | **Build the attacker client & base attacks**<br>Build the attacker client with a rate cap, kill switch and seeded, logged runs. Implement the no-credentials, tamper, replay, retained-message and wildcard attacks. | Security | P1.1, P1.4 | P2.1 | `src/trusttwin/attacker/` + attack configs | Rate-cap and kill-switch tests pass; each attack runs against the local broker only and is rejected. | — | ⛔ blocked |
+| P2.4 | **Add fault injection to the simulator**<br>Add dust, shading, series-resistance and stuck/biased-sensor faults to the simulator, with their labels kept in the separate labels file. | Physics & simulation | P1.3 | — | Fault models in `src/trusttwin/simulator/` + tests | One test per fault shows the physical signal changes; the labels file lists it. | — | ⛔ blocked |
+| P2.5 | **Add the reference-panel & physics checks**<br>Compare the reference panel with the main panel through each panel's rated Isc, and add the V/I/P consistency check. | Physics & simulation | P1.6 | — | Reference check in `src/trusttwin/gateway/` + tests | The reference agrees with the twin on clean days, and a forged V/I mismatch is flagged (tests). | — | ⛔ blocked |
+| P2.6 | **Add CUSUM drift detection**<br>Run CUSUM on the twin residual, with its parameters read from config. | Physics & simulation | P1.6 | P2.4 | CUSUM in `src/trusttwin/gateway/` + tests | Alarms on simulated dust and stays silent on clean days (tests). | — | ⛔ blocked |
+| P2.7 | **Add the live dashboard & login**<br>Add live status, the residual chart and the quarantine log to the web page. Add login and roles to the API. | Dashboard & assistant | P1.7 | P2.2 | `src/trusttwin/api/` auth + `web/` live pages | Unauthenticated and wrong-role calls are refused (tests); the live view updates. | — | ⛔ blocked |
+| P2.8 | **Secure the emulated ESP32s & test device attacks**<br>Add mTLS with per-device certificates to the firmware and connect the emulated nodes to the P2.1 broker. Send the simulator's faults to the emulated sensors through the bridge. Add device-level scenarios in emulation: clock shift, reboot, unplugged sensor. | Hardware | P1.8 | P2.1, P2.2, P2.4, P2.5, P2.6 | Firmware with TLS; device-scenario configs | The emulated nodes connect only with their own certificate; a dust fault fed through the bridge triggers P2.6 CUSUM; each device scenario is caught by the verifier or the physics check with the right cause. | — | ⛔ blocked |
 
 **Gate P2:**
 
-- [ ] No-credentials, tampered, replay and broker attacks rejected and logged with the right cause
-- [ ] Clean traffic passes (false rejections reported)
-- [ ] mTLS + per-topic ACL in place and the ACL audit script passes
-- [ ] Four fault types simulated with separate labels; CUSUM alarms on dust, not on clean days
-- [ ] Every P2 handoff written
+- [ ] The P1 demo runs over mTLS with per-topic ACLs, and the ACL audit passes
+- [ ] Network, broker and device attacks are rejected and logged with the right cause; clean traffic passes (false rejections counted)
+- [ ] Four faults simulated with separate labels; CUSUM alarms on dust and stays silent on clean days
+- [ ] Report chapter complete, gate record in `docs/gates/P2.md`, and every P2 handoff written
+
+**Report chapter:** Security design and the detection layer.
 
 ## P3 · AI & trust
 
-**Goal:** Name the cause, know how sure we are, explain it, and respond to attacks.
+**Goal:** Name the cause, know how sure we are, explain it, score trust and respond, and check it on data that went through the real firmware.
 
-| ID | Task | Track | Depends on | Unlocks | Done when | Owner | Status |
-|---|---|---|---|---|---|---|---|
-| P3.1 | **Features & training data**<br>Window features from verifier, twin, reference and CUSUM; simulated + GPVS-Faults; split by day. | AI | P2.4, P2.5, P2.6 | P3.2, P4.3 | Feature table reproducible from a seeded config; no label in gateway code. | — | ⛔ blocked |
-| P3.2 | **Cause classifier**<br>Random Forest / XGBoost with UNKNOWN; Isolation Forest baseline (optional: GRU/LSTM). | AI | P2.4, P3.1 | P3.3, P4.3, P4.7 | F1 per cause on held-out days reported; model saved for the gateway. | — | ⛔ blocked |
-| P3.3 | **Uncertainty + XAI**<br>Conformal prediction sets (90 % coverage) and SHAP explanations + evidence-card data. | AI | P2.5, P3.2 | P4.5, P4.6 | Measured coverage near 90 %; every diagnosis carries a set and top SHAP features. | — | ⛔ blocked |
-| P3.4 | **Trust score**<br>Per-node score from crypto, residual and reference; normal / suspect / isolated; trust gate. | Security | P2.2, P2.5 | P3.5, P4.1, P4.2, P4.4 | Score drops on forged data, stays high on dust (tests). | — | ⛔ blocked |
-| P3.5 | **Autonomous response**<br>Down-weight, isolate (block topic), continue on twin estimates, auto-recover; human approval for key rotation. | Security | P2.1, P3.4 | P4.5 | Isolation and recovery tested; key rotation only after approval. | — | ⛔ blocked |
-| P3.6 | **Advanced attacks**<br>Valid-key forgery (single/full key), detector-aware drift, clock shift, delay/burst, command injection, capped DoS. | Security | P2.3 | P4.7 | Seeded configs for each; all respect the rate cap and kill switch. | — | ⛔ blocked |
-| P3.7 | **Soiling forecast**<br>Soiling-rate estimate and days until cleaning pays off. | AI | P2.4, P2.6 | P4.1, P4.2 | Forecast error on simulated dust reported. | — | ⛔ blocked |
+| ID | Task | Track | Continues from | Same phase | Output | Done when | Owner | Status |
+|---|---|---|---|---|---|---|---|---|
+| P3.1 | **Build the features & training dataset**<br>Compute window features (C7) from the verifier, twin, reference and CUSUM outputs. Build the training data from simulated days and GPVS-Faults, split by day. | AI | P0.5, P2.2, P2.4, P2.5, P2.6 | — | Feature pipeline + seeded config | The feature table reproduces from its config; no label appears in gateway code (test). | — | ⛔ blocked |
+| P3.2 | **Train the fault-cause classifier**<br>Train a Random Forest / XGBoost classifier with an UNKNOWN class, and an Isolation Forest baseline to compare against. | AI | P2.4 | P3.1 | Saved model + training script in `experiments/` | F1 per cause on held-out days is reported next to the Isolation Forest baseline (even if AI adds nothing), and the model loads in the gateway. | — | ⛔ blocked |
+| P3.3 | **Add uncertainty (conformal) & explanations (SHAP)**<br>Wrap the classifier with conformal prediction (MAPIE, 90 % coverage) and compute SHAP values. Produce the evidence-card data for each diagnosis (C8). | AI | P2.5 | P3.2 | Diagnosis module in `src/trusttwin/gateway/` + tests | Measured coverage is near 90 %; every diagnosis carries a set and its top SHAP features. | — | ⛔ blocked |
+| P3.4 | **Build the trust score & trust gate**<br>Combine crypto, residual and reference evidence into one trust score per node, with normal / suspect / isolated states. Build the trust gate every decision must pass (C9). | Security | P2.2, P2.5 | — | Trust score + gate in `src/trusttwin/gateway/` + tests | The score drops on forged data and stays high on dust (tests). | — | ⛔ blocked |
+| P3.5 | **Build the autonomous attack response**<br>Act on the trust state: down-weight, isolate (block the topic), continue on twin estimates, and recover automatically. Key rotation waits for human approval (C10). | Security | P2.1 | P3.4 | Response module in `src/trusttwin/gateway/` + tests | Isolation and recovery are tested; rotation waits for approval. | — | ⛔ blocked |
+| P3.6 | **Build the advanced attacks**<br>Implement valid-key forgery (single and full key), detector-aware drift, clock-shift replay, delay/burst, command injection and capped DoS, each as a seeded config. | Security | P2.3 | — | Attack code + configs | Each runs from a seeded config against the local stack only, respects the rate cap and kill switch, and logs whether it was detected. | — | ⛔ blocked |
+| P3.7 | **Build the soiling forecast**<br>Estimate the soiling rate from the residual and CUSUM, and forecast how many days until cleaning pays off (C11). | AI | P2.4, P2.6 | — | Soiling forecast in `src/trusttwin/gateway/` + tests | The forecast error on simulated dust is reported. | — | ⛔ blocked |
+| P3.8 | **Build the hardware-in-the-loop test set**<br>Run the fault and attack scenarios through the emulated firmware (esp32sim, seeded, scripted, on compressed days) to build a test set that has passed through the real sensor resolution, timing and reboots. Labels stay in a separate file. | Hardware | P2.8 | P3.1, P3.2, P3.4 | HIL dataset + runner config | The HIL set reproduces from its config; P3.2 and P3.4 are scored on it, and the difference from pure-Python data is reported and explained. | — | ⛔ blocked |
 
 **Gate P3:**
 
-- [ ] Cause + confidence + conformal set + SHAP on held-out days (split by day)
-- [ ] Trust response isolates contradictable forgeries; key rotation waits for human approval
-- [ ] Soiling-rate forecast works on simulated dust
-- [ ] Physics-consistent forgery miss rate recorded, single-key and full-key
-- [ ] Every P3 handoff written
+- [ ] On held-out days (split by day) each diagnosis shows its cause, conformal set and SHAP evidence
+- [ ] The trust response isolates a forgery and recovers; key rotation waits for human approval
+- [ ] The soiling forecast runs on simulated dust and its error is reported
+- [ ] Diagnosis and trust are also scored on the HIL set, with any difference explained
+- [ ] Report chapter complete, gate record in `docs/gates/P3.md`, and every P3 handoff written
+
+**Report chapter:** The AI and trust layer.
 
 ## P4 · Decisions, federated & dashboard
 
-**Goal:** Turn trusted diagnoses into decisions and show everything to the operator.
+**Goal:** Turn trusted diagnoses into decisions, learn across sites, and show everything, including the live hardware.
 
-| ID | Task | Track | Depends on | Unlocks | Done when | Owner | Status |
-|---|---|---|---|---|---|---|---|
-| P4.1 | **Cleaning optimization**<br>Cheapest cleaning day from lost EGP, cost, water and Open-Meteo dust-storm forecast; blocked on attack. | Decisions | P3.4, P3.7 | P4.5, P5.4 | Beats fixed-interval cleaning on simulated dust; never cleans on attack. | — | ⛔ blocked |
-| P4.2 | **Energy management**<br>Battery and load model + scheduler; decisions on untrusted data rejected. | Decisions | P3.4, P3.7 | P4.5, P5.4 | Schedules on trusted forecasts; forged-data decisions rejected (tests). | — | ⛔ blocked |
-| P4.3 | **Federated learning**<br>Three simulated sites; Flower FedAvg on a small MLP. | AI | P3.1, P3.2 | P4.4 | Global model trains across 3 sites without sharing raw data. | — | ⛔ blocked |
-| P4.4 | **Federated security**<br>Poisoned-site attack; median and trust-weighted aggregation. | Security | P3.4, P4.3 | P5.5 | Trust-weighted aggregation limits the poisoned site's effect. | — | ⛔ blocked |
-| P4.5 | **Full dashboard**<br>Diagnosis with XAI and uncertainty, cleaning, energy, sites and security pages with approvals. | Dashboard & assistant | P3.3, P3.5, P4.1, P4.2 | P5.6 | Every page works on live simulated data; approvals need login. | — | ⛔ blocked |
-| P4.6 | **Assistant**<br>Offline default questions + Gemini free questions; read-only; numbers-only snapshot; prompt-injection defence. | Dashboard & assistant | P3.3 | P5.6 | Default questions work offline; answers cite the snapshot; injection test fails to change answers. | — | ⛔ blocked |
-| P4.7 | **Experiment runner**<br>Runs systems A to E on every seeded config; joins labels only at evaluation. | Experiments & report | P3.2, P3.6 | P5.1, P5.2, P5.3 | One command runs any config and writes results with seed and commit. | — | ⛔ blocked |
+| ID | Task | Track | Continues from | Same phase | Output | Done when | Owner | Status |
+|---|---|---|---|---|---|---|---|---|
+| P4.1 | **Build the cleaning optimizer**<br>Pick the cheapest cleaning day from lost EGP, cleaning cost, water and the Open-Meteo dust-storm forecast. Never clean when the drop is an attack. | Decisions | P3.4, P3.7 | — | Cleaning optimizer in `src/trusttwin/gateway/` + tests | Compared with fixed-interval cleaning on simulated dust (EGP and litres), and never cleans when the drop is an attack (tests). Open-Meteo is mocked in tests. | — | ⛔ blocked |
+| P4.2 | **Build the energy manager**<br>Model the battery and load, forecast PV output from the twin and the Open-Meteo forecast, and schedule energy use on trusted forecasts only. Reject any decision built on untrusted data. | Decisions | P1.3, P1.6, P3.4 | — | Energy manager in `src/trusttwin/gateway/` + tests | Schedules on trusted data, and forged-data decisions are rejected (tests). | — | ⛔ blocked |
+| P4.3 | **Train a federated model across 3 sites**<br>Set up three simulated sites (one per city) and train a small MLP with Flower FedAvg without sharing raw data (C15). | AI | P3.1, P3.2 | — | `src/trusttwin/federated/` + tests | The global model trains across 3 sites without sharing raw data, and its F1 is reported next to each site's local-only model. | — | ⛔ blocked |
+| P4.4 | **Defend federated learning against poisoning**<br>Add a poisoned site, then defend with median and trust-weighted aggregation. | Security | P3.4 | P4.3 | Robust aggregation in `src/trusttwin/federated/` + tests | Trust-weighted aggregation gives the poisoned site a lower weight, and its effect on the global model is measured against plain FedAvg (test). | — | ⛔ blocked |
+| P4.5 | **Build the full dashboard**<br>Build the diagnosis page (with XAI and uncertainty) and the cleaning, energy, sites and security pages, with approvals behind login. | Dashboard & assistant | P2.7, P3.3, P3.5 | P4.1, P4.2 | `web/` pages + API endpoints | Every page works on live simulated data, and approvals need a login. | — | ⛔ blocked |
+| P4.6 | **Build the read-only assistant**<br>Answer default questions offline and free questions with Gemini from a numbers-only snapshot (C13). The assistant is read-only and defends against prompt injection. | Dashboard & assistant | P2.7, P3.3, P3.4 | — | Assistant in `src/trusttwin/api/` + chat panel in `web/` | Default questions work offline; answers cite the snapshot; an injection test fails to change the answers. | — | ⛔ blocked |
+| P4.7 | **Build the experiment runner**<br>Build one command that runs systems A–E on any seeded config (C14), including hardware-in-the-loop configs, and joins labels only at evaluation. | Experiments & report | P0.1, P3.2, P3.6, P3.8 | — | Runner in `experiments/` + tests | One command runs any config and writes results with its seed and commit. | — | ⛔ blocked |
+| P4.8 | **Build the live hardware view & choose power-side parts**<br>Build a dashboard page that shows the live circuit (both nodes, signed values, trust per message); the tool-selection view is only a sketch to start from. Choose the battery, charge controller and load, and check their sizing (capacity, charge current, daily energy balance) in the plant simulator and the energy manager. | Hardware | P2.8, P3.8 | P4.2, P4.5 | Hardware page in `web/`; parts list v1 | The page shows the emulated nodes live; the power-side parts in parts list v1 are justified by simulated numbers. | — | ⛔ blocked |
 
 **Gate P4:**
 
-- [ ] Cleaning and energy decisions correct on dust, rejected on attack
-- [ ] Three-site federated model trains; a poisoned site is down-weighted
-- [ ] Full dashboard and read-only assistant working
-- [ ] Experiment runner runs every seeded config
-- [ ] Every P4 handoff written
+- [ ] A simulated week of dust and attacks: cleaning and energy decisions are made only on trusted data
+- [ ] Three sites train, and a poisoned site is down-weighted
+- [ ] The full dashboard, the live hardware view and the read-only assistant run
+- [ ] The experiment runner runs every config, including the HIL configs
+- [ ] Report chapter complete, gate record in `docs/gates/P4.md`, and every P4 handoff written
 
-## P5 · Experiments & report
+**Report chapter:** Decisions, federated learning, dashboard and assistant.
 
-**Goal:** Prove each layer's value with reproducible numbers. The software prototype is complete here.
+## P5 · Experiments & software complete
 
-| ID | Task | Track | Depends on | Unlocks | Done when | Owner | Status |
-|---|---|---|---|---|---|---|---|
-| P5.1 | **Fault experiments**<br>Dust, shading, series resistance, sensor faults on A to E; F1, UNKNOWN rate, conformal coverage. | Experiments & report | P4.7 | P5.7, P6.1, P6.4 | Tables in experiments/results/ reproduce from configs. | — | ⛔ blocked |
-| P5.2 | **Security experiments**<br>Base, broker, clock-shift, DoS and command-injection attacks; detection and false-positive rates. | Experiments & report | P4.7 | P5.7, P6.3, P6.5 | Tables reproduce; attack runs logged with supervisor. | — | ⛔ blocked |
-| P5.3 | **Forgery & response**<br>Forgery miss rates (single/full key), time to isolation, response correctness. | Experiments & report | P4.7 | P5.7, P6.5, P6.6 | Miss rates and time to isolation reported as tables. | — | ⛔ blocked |
-| P5.4 | **Decision experiments**<br>Cleaning EGP and litres vs fixed schedule; energy decisions under attack. | Experiments & report | P4.1, P4.2 | P5.7 | Savings and rejected bad decisions reported. | — | ⛔ blocked |
-| P5.5 | **Federated experiments**<br>Local vs FedAvg vs median vs trust-weighted, with and without poisoning. | Experiments & report | P4.4 | P5.7 | F1 table for every method and condition. | — | ⛔ blocked |
-| P5.6 | **Assistant evaluation**<br>Answer accuracy against snapshots, prompt-injection results, demo polish. | Experiments & report | P4.5, P4.6 | P5.7, P6.7 | Accuracy and injection results reported. | — | ⛔ blocked |
-| P5.7 | **Report & demo**<br>Final report, updated UML, limits section, demo from a clean checkout. | Experiments & report | P5.1, P5.2, P5.3, P5.4, P5.5, P5.6 | P6.2, P6.7 | Report drafted; fresh clone runs the demo. | — | ⛔ blocked |
+**Goal:** Prove each layer's value with reproducible numbers, finish the software prototype, and fix the hardware we will buy.
+
+| ID | Task | Track | Continues from | Same phase | Output | Done when | Owner | Status |
+|---|---|---|---|---|---|---|---|---|
+| P5.1 | **Run the fault experiments**<br>Run dust, shading, series-resistance and sensor-fault scenarios on systems A–E, in Python and through the emulated firmware. Report F1, the UNKNOWN rate and conformal coverage. | Experiments & report | P4.7 | — | Results tables in `experiments/results/` | The tables reproduce from their configs and include the HIL rows. | — | ⛔ blocked |
+| P5.2 | **Run the security experiments**<br>Run the network, broker, device, clock-shift, DoS and command-injection attacks, in Python and through the emulated firmware. Report detection and false-positive rates. | Experiments & report | P4.7 | — | Results tables in `experiments/results/` | The tables reproduce from their configs, include the HIL rows, and every attack run is logged. | — | ⛔ blocked |
+| P5.3 | **Run the forgery & response experiments**<br>Measure forgery miss rates (single and full key), time to isolation and whether each response was correct. | Experiments & report | P3.5, P4.7 | — | Results tables in `experiments/results/` | Miss rates and time to isolation are reported, and the tables reproduce from their configs. | — | ⛔ blocked |
+| P5.4 | **Run the decision experiments**<br>Compare cleaning cost (EGP and litres) against a fixed schedule, and count the bad energy decisions rejected under attack. | Experiments & report | P4.1, P4.2, P4.7 | — | Results tables in `experiments/results/` | Savings and rejected bad decisions are reported, and the tables reproduce from their configs. | — | ⛔ blocked |
+| P5.5 | **Run the federated experiments**<br>Compare local, FedAvg, median and trust-weighted training, with and without a poisoned site. | Experiments & report | P4.3, P4.4 | — | Results table in `experiments/results/` | F1 is reported for every method and condition, and the table reproduces from its config. | — | ⛔ blocked |
+| P5.6 | **Evaluate the assistant**<br>Score the assistant's answers against the snapshots and run the prompt-injection tests. | Experiments & report | P4.6 | — | Results table in `experiments/results/` | Accuracy and injection results are reported, and they reproduce from the recorded snapshots and responses. | — | ⛔ blocked |
+| P5.7 | **Package the demo & verify a clean clone**<br>Write the one-command demo, the README run steps and the limits section, then have someone run it all from a fresh clone. | Experiments & report | P4.5, P4.6, P4.7 | P5.1, P5.2, P5.3, P5.4, P5.5, P5.6 | Demo script, README run steps, limits section | Someone who wrote no code runs the full demo from a fresh clone. | — | ⛔ blocked |
+| P5.8 | **Finalize the hardware design for purchase**<br>Write the final parts list, draw the KiCad schematic and wiring, and prepare the safety review pack. | Hardware | P0.6, P4.8 | — | Final parts list, KiCad schematic, `docs/safety.md` review pack | Each part is justified by a simulated number; the schematic matches the Wokwi diagram; the supervisor or instructor approves the purchase list. | — | ⛔ blocked |
 
 **Gate P5:**
 
-- [ ] Every result table reproduces from a clean checkout
-- [ ] Report with a limits section and updated UML
-- [ ] Full demo runs from a fresh clone
-- [ ] Every P5 handoff written
+- [ ] Every results table reproduces from a clean clone, including the HIL rows
+- [ ] The full demo runs from a fresh clone, run by someone who wrote no code
+- [ ] The final parts list and schematic are approved for purchase
+- [ ] Report chapter complete, gate record in `docs/gates/P5.md`, and every P5 handoff written
 
-## P6 · Hardware
+**Report chapter:** Experiments and results (including the HIL rows); limits. All earlier chapters updated with final numbers.
 
-**Goal:** Replace the simulated parts with real ESP32-S3 boards, safely.
+## P6 · Real hardware & final delivery
 
-| ID | Task | Track | Depends on | Unlocks | Done when | Owner | Status |
-|---|---|---|---|---|---|---|---|
-| P6.1 | **Safety review & wiring**<br>Instructor-reviewed wiring, real panel datasheets, INA226 range check. | Hardware | P5.1 | P6.2 | Review recorded in docs/safety.md before first power-up. | — | ⛔ blocked |
-| P6.2 | **Sensor & clock firmware**<br>ESP32-S3 INA226 / DS18B20 and NTP clock drivers behind the same interfaces. | Hardware | P5.7, P6.1 | P6.4 | Real readings flow with no pipeline change. | — | ⛔ blocked |
-| P6.3 | **Secure firmware**<br>Signing, mTLS and a separate eFuse key per board. | Hardware | P5.2 | P6.5 | Signed real messages verify; each board holds only its own key. | — | ⛔ blocked |
-| P6.4 | **Twin calibration**<br>Calibrate the twin on clean real days with both panels. | Hardware | P5.1, P6.2 | P6.6 | Residual within a measured noise band on clean days. | — | ⛔ blocked |
-| P6.5 | **Hardware attacks**<br>Rerun a subset of attacks on the isolated network. | Hardware | P5.2, P5.3, P6.3 | — | Results compared with simulation. | — | ⛔ blocked |
-| P6.6 | **Real-data retune**<br>Retune trust thresholds and recalibrate the classifier on real data. | Hardware | P5.3, P6.4 | — | Before/after numbers reported. | — | ⛔ blocked |
-| P6.7 | **Final demo**<br>Dashboard and assistant on real readings; hardware chapter of the report. | Hardware | P5.6, P5.7 | — | Live demo on hardware; report updated. | — | ⛔ blocked |
+**Goal:** Swap the emulated boards for real ones without changing the pipeline, and deliver.
+
+Parts are ordered at the start of P6. Before they arrive: P6.1 orders and runs the review, P6.4 tests provisioning in emulation, P6.7 prepares the comparison scripts, and P6.8 assembles the report. P6.2, P6.3, P6.5 and P6.6 need the parts.
+
+| ID | Task | Track | Continues from | Same phase | Output | Done when | Owner | Status |
+|---|---|---|---|---|---|---|---|---|
+| P6.1 | **Order the parts & pass the safety review**<br>Order the approved parts list. Have an instructor review the wiring before the first power-up. | Hardware | P5.8 | — | Order record, `docs/safety.md` signed off | The review is recorded in `docs/safety.md` before anything is powered. | — | ⛔ blocked |
+| P6.2 | **Build & bring up the real main node**<br>Wire the 100 W chain, flash the same firmware used in simulation, and compare the real readings with the simulation. | Hardware | P5.8 | P6.1 | Bring-up log in `hardware/` | Signed real readings from the main node pass the verifier, and its current and voltage agree with a multimeter within the INA226 tolerance. | — | ⛔ blocked |
+| P6.3 | **Build & bring up the real reference node**<br>Wire the 10 W reference chain, flash the same firmware, and compare the real readings with the simulation. | Hardware | P5.8 | P6.1 | Bring-up log in `hardware/` | Signed real readings from the reference node pass the verifier, and its current and voltage agree with a multimeter within the INA226 tolerance. | — | ⛔ blocked |
+| P6.4 | **Provision per-board keys & certificates**<br>Write the provisioning script and test it in emulation first. Then provision a separate key and certificate on each real board (eFuse/NVS, spare board first). Main and reference never share. | Security | P1.2, P2.8 | P6.1 | Provisioning script + doc in `hardware/` | Each board holds only its own key, and signed messages verify. | — | ⛔ blocked |
+| P6.5 | **Calibrate the twin & retune on real data**<br>Calibrate the twin on clean real days; retune trust thresholds and recalibrate the classifier. | Physics & simulation | P5.1, P5.3 | P6.2, P6.3 | Calibration config + before/after numbers | The residual on clean real days is within a measured band, and before/after numbers are reported. | — | ⛔ blocked |
+| P6.6 | **Rerun attacks on the real hardware**<br>Rerun a chosen subset of the attacks against the real boards on the isolated network. | Security | P5.2 | P6.2, P6.3, P6.4 | Results table in `experiments/results/` | Results are compared with simulation, and every run is logged. | — | ⛔ blocked |
+| P6.7 | **Compare the simulation with reality**<br>Measure how well the virtual hardware predicted reality: readings, timing and faults (for example, covering the panel). | Experiments & report | P3.8, P5.8 | P6.2, P6.3 | Comparison table + discussion | The differences are measured and explained in the report. | — | ⛔ blocked |
+| P6.8 | **Assemble the final report & live demo**<br>Assemble the chapters, write the hardware chapter, and prepare the final live demo on real readings. | Experiments & report | P5.1, P5.2, P5.3, P5.4, P5.5, P5.6, P5.7 | P6.5, P6.6, P6.7 | Final report + demo | The live demo runs on hardware, and the report is submitted. | — | ⛔ blocked |
 
 **Gate P6:**
 
-- [ ] Wiring reviewed and first power-up supervised by an instructor (before anything else)
-- [ ] Two boards, separate keys in eFuse
-- [ ] Signed real readings from both boards reach the same Verifier
-- [ ] Twin residual on clean real days within a measured noise band
+- [ ] Wiring reviewed and first power-up supervised by an instructor, before anything else
+- [ ] Two real boards with separate keys send signed readings to the same verifier
+- [ ] The twin is calibrated: the residual on clean real days is within a measured band
+- [ ] Sim vs real is reported; the dashboard and assistant run on real readings
+- [ ] Report chapter complete, gate record in `docs/gates/P6.md`, and every P6 handoff written
+
+**Report chapter:** Hardware and the final assembly.
 
 ## Required features (supervisor)
 
 | Feature | Tasks |
 |---|---|
-| Predictive fault detection | P3.7 Soiling forecast, P4.1 Cleaning optimization |
-| Explainable AI | P3.3 Uncertainty + XAI, P4.5 Full dashboard |
-| Uncertainty-aware diagnosis | P3.3 Uncertainty + XAI, P5.1 Fault experiments |
-| Federated learning | P4.3 Federated learning, P4.4 Federated security, P5.5 Federated experiments |
-| Autonomous cyber response | P3.4 Trust score, P3.5 Autonomous response, P5.3 Forgery & response |
-| Intelligent cleaning optimization | P3.7 Soiling forecast, P4.1 Cleaning optimization, P5.4 Decision experiments |
-| Smart energy management | P4.2 Energy management, P5.4 Decision experiments |
+| Predictive fault detection | P3.7 Build the soiling forecast, P4.1 Build the cleaning optimizer |
+| Explainable AI | P3.3 Add uncertainty (conformal) & explanations (SHAP), P4.5 Build the full dashboard |
+| Uncertainty-aware diagnosis | P3.3 Add uncertainty (conformal) & explanations (SHAP), P5.1 Run the fault experiments |
+| Federated learning | P4.3 Train a federated model across 3 sites, P4.4 Defend federated learning against poisoning, P5.5 Run the federated experiments |
+| Autonomous cyber response | P3.4 Build the trust score & trust gate, P3.5 Build the autonomous attack response, P5.3 Run the forgery & response experiments |
+| Intelligent cleaning optimization | P3.7 Build the soiling forecast, P4.1 Build the cleaning optimizer, P5.4 Run the decision experiments |
+| Smart energy management | P4.2 Build the energy manager, P5.4 Run the decision experiments |
 
 ## Cross-track contracts
 
@@ -190,19 +218,20 @@ Frozen contracts change only through a record in [decisions/](decisions/).
 
 | ID | Contract | What it fixes | Owner tasks | Used by | File | Status |
 |---|---|---|---|---|---|---|
-| C1 | Message format v1 | Signed reading on the wire: fields, canonical string, HMAC, seq, timestamp, site_id. | P0.3 → P1.1 | P0.7, P1.4, P1.5, P2.2, P2.3, P6.3 | `docs/message-spec.md` | draft |
-| C2 | KeyProvider (split keys) | One key per device identity; main and reference never share. eFuse in P6. | P1.2 | P1.4, P1.5, P3.5, P3.6, P6.3 | `src/trusttwin/common/` | draft |
-| C3 | Sensor & Clock | Hardware-agnostic reads and time; swapped for ESP32 drivers in P6. | P0.7 → P1.2 | P1.3, P1.4, P1.6, P6.2 | `src/trusttwin/common/` | draft |
+| C1 | Message format v1 | Signed reading on the wire: fields (incl. site_id and boot_id), canonical string, HMAC, seq, timestamp rules. Python devices and ESP32 firmware both follow it. | P0.3 → P1.1 | P0.8, P1.4, P1.5, P1.8, P2.2, P2.3, P2.8 | `docs/message-spec.md` | draft |
+| C2 | KeyProvider (split keys) | One key per device identity; main and reference never share. Per-board provisioning in P6.4. | P0.7 → P1.2 | P1.4, P1.5, P2.1, P3.5, P3.6, P6.4 | `src/trusttwin/common/` | draft |
+| C3 | Sensor & Clock | Hardware-agnostic reads and time for the simulator, Python devices and gateway; no wall-clock calls. | P0.7 → P1.2 | P1.3, P1.4, P1.6 | `src/trusttwin/common/` | draft |
 | C4 | Reading store schema | SQLite tables for readings, quarantine, diagnoses and decisions. | P0.7 → P1.5 | P1.7, P2.2, P2.7 | `docs/design/` | draft |
-| C5 | Labels format | Ground truth for faults and attacks. Read only at evaluation, never by the gateway. | P0.5 → P1.3 | P2.4, P3.1, P4.7 | `labels/README.md` | draft |
-| C6 | Residual & evidence record | Twin expected vs actual, reference agreement, V/I/P check, per time window. | P1.6 → P2.5 | P2.6, P3.1, P3.4, P3.7, P6.4 | `docs/design/` | draft |
-| C7 | Feature window | Feature vector per window fed to the classifier and federated model. | P3.1 | P3.2, P3.3, P4.3 | `docs/design/` | draft |
-| C8 | Diagnosis result | Cause, confidence, conformal set, top SHAP features, UNKNOWN allowed. | P3.2 → P3.3 | P4.5, P4.6, P6.6 | `docs/design/` | draft |
-| C9 | Trust state & gate | Score 0–100, normal/suspect/isolated, and the gate every decision must pass. | P3.4 | P3.5, P4.1, P4.2, P4.4, P4.5, P4.6, P6.6 | `docs/design/` | draft |
+| C5 | Labels format | Ground truth for faults and attacks. Read only at evaluation, never by the gateway. | P0.5 → P1.3 | P2.4, P3.1, P3.8, P4.7 | `labels/README.md` | draft |
+| C6 | Residual & evidence record | Twin expected vs actual, reference agreement, V/I/P check, per time window. | P1.6 → P2.5 | P2.6, P3.1, P3.3, P3.4, P3.7, P6.5 | `docs/design/` | draft |
+| C7 | Feature window | Feature vector per window fed to the classifier and the federated model. | P3.1 | P3.2, P3.3, P4.3 | `docs/design/` | draft |
+| C8 | Diagnosis result | Cause, confidence, conformal set, top SHAP features; UNKNOWN allowed. | P3.2 → P3.3 | P4.5, P4.6, P6.5 | `docs/design/` | draft |
+| C9 | Trust state & gate | Score 0–100, normal/suspect/isolated, and the gate every decision must pass. | P0.7 → P3.4 | P3.5, P4.1, P4.2, P4.4, P4.5, P4.6, P4.8, P6.5 | `docs/design/` | draft |
 | C10 | Response & approval API | Isolate, recover, and human-approved key rotation. | P3.5 | P4.5 | `docs/design/` | draft |
-| C11 | Soiling forecast | Soiling rate and days until cleaning pays off. | P3.7 | P4.1, P4.2 | `docs/design/` | draft |
-| C12 | REST API + auth | FastAPI endpoints and roles used by the React dashboard and the assistant. | P0.7 → P1.7 → P2.7 | P4.5, P4.6, P6.7 | `src/trusttwin/api/` | draft |
-| C13 | Assistant snapshot | Numbers-only state sent to Gemini; no free text from devices, no keys. | P4.6 | P5.6, P6.7 | `docs/design/` | draft |
-| C14 | Experiment config | Seed, system A–E, faults, attacks (with rate cap), duration. | P0.1 → P4.7 | P2.3, P2.4, P3.6, P5.1, P5.2, P5.3, P5.4, P6.5 | `experiments/configs/_example.yaml` | draft |
+| C11 | Soiling forecast | Soiling rate and days until cleaning pays off. | P3.7 | P4.1 | `docs/design/` | draft |
+| C12 | REST API + auth | FastAPI endpoints and roles used by the React dashboard and the assistant. | P0.7 → P1.7 → P2.7 | P4.5, P4.6, P4.8, P6.8 | `src/trusttwin/api/` | draft |
+| C13 | Assistant snapshot | Numbers-only state sent to Gemini; no free text from devices, no keys. | P4.6 | P5.6, P6.8 | `docs/design/` | draft |
+| C14 | Experiment config | Seed, system A–E, faults, attacks (with rate cap), duration, Python or HIL run. | P0.1 → P4.7 | P1.3, P2.3, P2.4, P3.1, P3.6, P3.8, P5.1, P5.2, P5.3, P5.4, P5.5, P6.6 | `experiments/configs/_example.yaml` | draft |
 | C15 | Federated update | Model weights + site_id + round; trust weight applied at aggregation. | P4.3 | P4.4, P5.5 | `docs/design/` | draft |
-| C16 | Topics & ACL policy | Who may publish/subscribe where; no wildcard across both panels. | P0.3 → P2.1 | P2.3, P3.5, P6.3 | `broker/acl-policy.md` | draft |
+| C16 | Topics & ACL policy | Who may publish/subscribe where; no wildcard across both panels. | P0.3 → P2.1 | P1.4, P1.8, P2.3, P2.8, P3.5 | `broker/acl-policy.md` | draft |
+| C17 | Hardware bridge feed | How simulator values and simulated time reach the emulated sensors (INA226 feed, time scale), so the same scenario runs in Python and through the firmware. | P1.8 | P2.8, P3.8, P4.8, P6.7 | `docs/design/` | draft |

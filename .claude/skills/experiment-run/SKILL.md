@@ -13,8 +13,8 @@ Every number in the report comes from a script in `experiments/` and a seeded co
 
 - One YAML per scenario in `experiments/configs/`, copied from `_example.yaml`. Name it
   `expNN-<short-name>.yaml` (for example `exp01-dust-slow.yaml`).
-- It must have `seed`, `experiment`, `system` (A–E), duration and timestep. Faults and attacks are listed in the
-  config, not hard-coded in the script.
+- It must have `seed`, `experiment`, `system` (A–E), duration and timestep, and the run path (Python devices or
+  the emulated firmware, HIL). Faults and attacks are listed in the config, not hard-coded in the script.
 - Attack entries carry a rate cap. Attack runs follow `SECURITY.md`: localhost or the isolated broker only, kill
   switch, supervising student. Do not run attacker code unless the user explicitly asks.
 

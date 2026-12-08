@@ -7,7 +7,7 @@ window.PLAN = {
     "project": "Trust-Aware Digital Twin for Solar Microgrids",
     "repo": "https://github.com/AmmarAmgad/trust-aware-solar-twin",
     "branch": "dev",
-    "updated": "2026-12-04",
+    "updated": "2026-12-08",
     "team": [
       "Ammar",
       "Megz",
@@ -15,7 +15,8 @@ window.PLAN = {
       "Omar",
       "Asseel",
       "Tuqa",
-      "Tasbih"
+      "Tasbih",
+      "Mohamed"
     ],
     "handoffTemplate": "docs/handoff/TEMPLATE.md"
   },
@@ -117,23 +118,24 @@ window.PLAN = {
   "phases": [
     {
       "id": "P0",
-      "name": "Analysis & design",
-      "goal": "Agree on what we build and how the parts talk before writing code.",
+      "name": "Foundations",
+      "goal": "Agree what we build and how the parts talk, and set up the hardware-simulation baseline.",
+      "chapter": "Introduction, requirements, design.",
       "gate": [
         {
-          "text": "SRS + use-case diagram reviewed by the team",
+          "text": "Design review: each P0 document reviewed by the owner of a task that uses it",
           "done": false
         },
         {
-          "text": "Component, deployment, sequence, class and state diagrams committed",
+          "text": "Traceability table requirement → component → contract → experiment, with no gaps",
           "done": false
         },
         {
-          "text": "Message format v1 draft (with site_id) and threat model committed",
+          "text": "The emulated node runs from a fresh clone and reproduces the P0.3 test vector",
           "done": false
         },
         {
-          "text": "Data sources and physics spec committed; every P0 handoff written",
+          "text": "Report chapter complete, gate record in `docs/gates/P0.md`, and every P0 handoff written",
           "done": false
         }
       ]
@@ -141,22 +143,23 @@ window.PLAN = {
     {
       "id": "P1",
       "name": "Walking skeleton",
-      "goal": "One clean simulated day flows end to end through a signed message.",
+      "goal": "One clean simulated day flows end to end through signed messages, from the Python devices and from the emulated ESP32s.",
+      "chapter": "Implementation of the skeleton; the simulated hardware.",
       "gate": [
         {
-          "text": "A clean simulated day on real PVGIS weather reaches the dashboard through signed messages",
+          "text": "One command runs the clean day with the Python devices and with the emulated ESP32s (compressed day), and both reach the browser chart",
           "done": false
         },
         {
-          "text": "Main and reference devices use separate key identities",
+          "text": "Main and reference use separate key identities on both paths",
           "done": false
         },
         {
-          "text": "README run instructions tested by a student who did not write them",
+          "text": "A student who wrote no P1 code follows the README and gets the same result",
           "done": false
         },
         {
-          "text": "Every P1 handoff written",
+          "text": "Report chapter complete, gate record in `docs/gates/P1.md`, and every P1 handoff written",
           "done": false
         }
       ]
@@ -164,26 +167,23 @@ window.PLAN = {
     {
       "id": "P2",
       "name": "Security & detection",
-      "goal": "Reject bad messages, simulate faults, and detect drift.",
+      "goal": "Reject bad messages, harden the network, simulate faults and detect drift, on the Python and the emulated devices.",
+      "chapter": "Security design and the detection layer.",
       "gate": [
         {
-          "text": "No-credentials, tampered, replay and broker attacks rejected and logged with the right cause",
+          "text": "The P1 demo runs over mTLS with per-topic ACLs, and the ACL audit passes",
           "done": false
         },
         {
-          "text": "Clean traffic passes (false rejections reported)",
+          "text": "Network, broker and device attacks are rejected and logged with the right cause; clean traffic passes (false rejections counted)",
           "done": false
         },
         {
-          "text": "mTLS + per-topic ACL in place and the ACL audit script passes",
+          "text": "Four faults simulated with separate labels; CUSUM alarms on dust and stays silent on clean days",
           "done": false
         },
         {
-          "text": "Four fault types simulated with separate labels; CUSUM alarms on dust, not on clean days",
-          "done": false
-        },
-        {
-          "text": "Every P2 handoff written",
+          "text": "Report chapter complete, gate record in `docs/gates/P2.md`, and every P2 handoff written",
           "done": false
         }
       ]
@@ -191,26 +191,27 @@ window.PLAN = {
     {
       "id": "P3",
       "name": "AI & trust",
-      "goal": "Name the cause, know how sure we are, explain it, and respond to attacks.",
+      "goal": "Name the cause, know how sure we are, explain it, score trust and respond, and check it on data that went through the real firmware.",
+      "chapter": "The AI and trust layer.",
       "gate": [
         {
-          "text": "Cause + confidence + conformal set + SHAP on held-out days (split by day)",
+          "text": "On held-out days (split by day) each diagnosis shows its cause, conformal set and SHAP evidence",
           "done": false
         },
         {
-          "text": "Trust response isolates contradictable forgeries; key rotation waits for human approval",
+          "text": "The trust response isolates a forgery and recovers; key rotation waits for human approval",
           "done": false
         },
         {
-          "text": "Soiling-rate forecast works on simulated dust",
+          "text": "The soiling forecast runs on simulated dust and its error is reported",
           "done": false
         },
         {
-          "text": "Physics-consistent forgery miss rate recorded, single-key and full-key",
+          "text": "Diagnosis and trust are also scored on the HIL set, with any difference explained",
           "done": false
         },
         {
-          "text": "Every P3 handoff written",
+          "text": "Report chapter complete, gate record in `docs/gates/P3.md`, and every P3 handoff written",
           "done": false
         }
       ]
@@ -218,72 +219,80 @@ window.PLAN = {
     {
       "id": "P4",
       "name": "Decisions, federated & dashboard",
-      "goal": "Turn trusted diagnoses into decisions and show everything to the operator.",
+      "goal": "Turn trusted diagnoses into decisions, learn across sites, and show everything, including the live hardware.",
+      "chapter": "Decisions, federated learning, dashboard and assistant.",
       "gate": [
         {
-          "text": "Cleaning and energy decisions correct on dust, rejected on attack",
+          "text": "A simulated week of dust and attacks: cleaning and energy decisions are made only on trusted data",
           "done": false
         },
         {
-          "text": "Three-site federated model trains; a poisoned site is down-weighted",
+          "text": "Three sites train, and a poisoned site is down-weighted",
           "done": false
         },
         {
-          "text": "Full dashboard and read-only assistant working",
+          "text": "The full dashboard, the live hardware view and the read-only assistant run",
           "done": false
         },
         {
-          "text": "Experiment runner runs every seeded config",
+          "text": "The experiment runner runs every config, including the HIL configs",
           "done": false
         },
         {
-          "text": "Every P4 handoff written",
+          "text": "Report chapter complete, gate record in `docs/gates/P4.md`, and every P4 handoff written",
           "done": false
         }
       ]
     },
     {
       "id": "P5",
-      "name": "Experiments & report",
-      "goal": "Prove each layer's value with reproducible numbers. The software prototype is complete here.",
+      "name": "Experiments & software complete",
+      "goal": "Prove each layer's value with reproducible numbers, finish the software prototype, and fix the hardware we will buy.",
+      "chapter": "Experiments and results (including the HIL rows); limits. All earlier chapters updated with final numbers.",
       "gate": [
         {
-          "text": "Every result table reproduces from a clean checkout",
+          "text": "Every results table reproduces from a clean clone, including the HIL rows",
           "done": false
         },
         {
-          "text": "Report with a limits section and updated UML",
+          "text": "The full demo runs from a fresh clone, run by someone who wrote no code",
           "done": false
         },
         {
-          "text": "Full demo runs from a fresh clone",
+          "text": "The final parts list and schematic are approved for purchase",
           "done": false
         },
         {
-          "text": "Every P5 handoff written",
+          "text": "Report chapter complete, gate record in `docs/gates/P5.md`, and every P5 handoff written",
           "done": false
         }
       ]
     },
     {
       "id": "P6",
-      "name": "Hardware",
-      "goal": "Replace the simulated parts with real ESP32-S3 boards, safely.",
+      "name": "Real hardware & final delivery",
+      "goal": "Swap the emulated boards for real ones without changing the pipeline, and deliver.",
+      "note": "Parts are ordered at the start of P6. Before they arrive: P6.1 orders and runs the review, P6.4 tests provisioning in emulation, P6.7 prepares the comparison scripts, and P6.8 assembles the report. P6.2, P6.3, P6.5 and P6.6 need the parts.",
+      "chapter": "Hardware and the final assembly.",
       "gate": [
         {
-          "text": "Wiring reviewed and first power-up supervised by an instructor (before anything else)",
+          "text": "Wiring reviewed and first power-up supervised by an instructor, before anything else",
           "done": false
         },
         {
-          "text": "Two boards, separate keys in eFuse",
+          "text": "Two real boards with separate keys send signed readings to the same verifier",
           "done": false
         },
         {
-          "text": "Signed real readings from both boards reach the same Verifier",
+          "text": "The twin is calibrated: the residual on clean real days is within a measured band",
           "done": false
         },
         {
-          "text": "Twin residual on clean real days within a measured noise band",
+          "text": "Sim vs real is reported; the dashboard and assistant run on real readings",
+          "done": false
+        },
+        {
+          "text": "Report chapter complete, gate record in `docs/gates/P6.md`, and every P6 handoff written",
           "done": false
         }
       ]
@@ -292,11 +301,13 @@ window.PLAN = {
   "tasks": [
     {
       "id": "P0.1",
-      "title": "Requirements & use cases",
+      "title": "Write the requirements & evaluation plan",
       "track": "PLAT",
       "deps": [],
-      "summary": "Functional and non-functional requirements, use-case diagram, the list of experiments and metrics.",
-      "done": "SRS and use-case diagram in docs/design/, reviewed by the team.",
+      "links": [],
+      "summary": "Write the functional and non-functional requirements and the use cases (with a use-case diagram). List every experiment (systems A–E) and the metric each one reports.",
+      "output": "SRS + use-case diagram in `docs/design/`; `docs/experiments.md` updated",
+      "done": "Every feature in plan §2 has a requirement ID, and every requirement has a metric and an experiment.",
       "owns": [
         "C14"
       ],
@@ -305,26 +316,30 @@ window.PLAN = {
     },
     {
       "id": "P0.2",
-      "title": "Architecture",
+      "title": "Design the system architecture",
       "track": "PLAT",
-      "deps": [
+      "deps": [],
+      "links": [
         "P0.1"
       ],
-      "summary": "Component and deployment diagrams, module boundaries, what runs where.",
-      "done": "Component + deployment diagrams in docs/design/ and docs/architecture.md updated.",
+      "summary": "Draw the component and deployment diagrams. Decide what runs where (gateway laptop, Python devices, emulated and real ESP32s, browser) and set the module boundaries in `src/` and `hardware/`.",
+      "output": "`docs/architecture.md` + component and deployment diagrams",
+      "done": "Every component in plan §2.1 appears with where it runs and what it talks to.",
       "owns": [],
       "uses": [],
       "issue": 7
     },
     {
       "id": "P0.3",
-      "title": "Message format v1 draft",
+      "title": "Draft message format v1 & MQTT topics",
       "track": "SEC",
-      "deps": [
+      "deps": [],
+      "links": [
         "P0.2"
       ],
-      "summary": "Topics, fields (incl. site_id), canonical string, HMAC-SHA256, sequence and timestamp rules; sequence diagram of one reading.",
-      "done": "docs/message-spec.md drafted with a test vector; sequence diagram committed.",
+      "summary": "Define the message fields (including `site_id`), canonical string, HMAC and MQTT topics (C16). Add a `boot_id` so a reboot is not mistaken for a replay, and timestamp rules for device clocks that drift (both found in the tool tests, decision 0010). Draw the sequence diagram of one reading.",
+      "output": "`docs/message-spec.md` + `broker/acl-policy.md` topics + sequence diagram",
+      "done": "The spec has a test vector (key, message, expected HMAC) that a teammate recomputes with a script.",
       "owns": [
         "C1",
         "C16"
@@ -334,70 +349,101 @@ window.PLAN = {
     },
     {
       "id": "P0.4",
-      "title": "Threat model",
+      "title": "Write the threat model",
       "track": "SEC",
-      "deps": [
-        "P0.2"
+      "deps": [],
+      "links": [
+        "P0.2",
+        "P0.3"
       ],
-      "summary": "Assets, attackers, attack catalogue including API, prompt injection and federated poisoning; security requirements.",
-      "done": "docs/threat-model.md complete; every attack maps to an experiment.",
+      "summary": "List the assets and attackers. Write the attack catalogue (network, broker, forgery, device clock and reboot, API, prompt injection, federated poisoning) and the security requirement each attack leads to.",
+      "output": "`docs/threat-model.md`",
+      "done": "Every attack maps to a security requirement and an experiment.",
       "owns": [],
       "uses": [],
       "issue": 9
     },
     {
       "id": "P0.5",
-      "title": "Data sources",
+      "title": "Set up data downloads & the labels format",
       "track": "AI",
       "deps": [],
-      "summary": "PVGIS hourly weather for Cairo, Aswan and Alexandria; GPVS-Faults; labels file format.",
-      "done": "Download scripts in data/ work on a fresh laptop; labels schema documented.",
+      "links": [],
+      "summary": "Write scripts that download PVGIS hourly weather for Cairo, Aswan and Alexandria and the GPVS-Faults dataset. Define the labels file format (C5).",
+      "output": "Download scripts in `scripts/`, `data/README.md`, `labels/README.md`",
+      "done": "A teammate runs the scripts on a fresh laptop and gets the same files (checksums match).",
       "owns": [
         "C5"
       ],
       "uses": [],
+      "type": "feat",
       "issue": 10
     },
     {
       "id": "P0.6",
-      "title": "Physics spec",
+      "title": "Write the physics spec",
       "track": "PHY",
       "deps": [],
-      "summary": "Panel parameters (placeholders until datasheets), simulator vs twin models, Isc normalisation, fault models.",
-      "done": "docs/design/physics.md agreed by the team.",
+      "links": [],
+      "summary": "Write down the panel parameters (placeholders until datasheets), the simulator and twin models, the Isc normalisation between panels, each fault model, and the battery, charge controller and load models.",
+      "output": "`docs/design/physics.md`",
+      "done": "Worked example of the 10 W ↔ 100 W Isc normalisation; every fault and every hardware part has its parameters.",
       "owns": [],
       "uses": [],
       "issue": 11
     },
     {
       "id": "P0.7",
-      "title": "Interfaces & diagrams",
+      "title": "Define the interfaces, database schema & API outline",
       "track": "PLAT",
-      "deps": [
+      "deps": [],
+      "links": [
         "P0.2",
         "P0.3"
       ],
-      "summary": "Sensor, Clock, KeyProvider and trust contracts; class and state diagrams; SQLite schema and API outline.",
-      "done": "Class + state diagrams committed; interface signatures agreed.",
+      "summary": "Write the Sensor, Clock, KeyProvider and trust-gate signatures (C2, C3, C9) as code stubs. Design the SQLite schema (C4) and the REST endpoint list with roles (C12). Draw the class and state diagrams.",
+      "output": "Stubs in `src/trusttwin/common/`, `docs/design/api.md`, class and state diagrams",
+      "done": "The stubs import and the schema creates a database (tests).",
       "owns": [
+        "C2",
         "C3",
         "C4",
+        "C9",
         "C12"
       ],
-      "uses": [
-        "C1"
-      ],
+      "uses": [],
+      "type": "feat",
       "issue": 12
     },
     {
+      "id": "P0.8",
+      "title": "Build the hardware-simulation baseline",
+      "track": "HW",
+      "deps": [],
+      "links": [
+        "P0.3",
+        "P0.6"
+      ],
+      "summary": "Build `hardware/` from scratch, to the repo's standards, using the tool-selection tests only as a reference: node firmware, Wokwi project (wiring diagram, INA226 custom chip + its build script), esp32sim setup (our fork with its 2 patches). Pin Arduino-ESP32 3.3.x, add a CI job that builds the firmware, and write parts list v0 with the known fixes (R010 shunt, charge controller, fuses).",
+      "output": "`hardware/` + `hardware/README.md` + parts list v0",
+      "done": "A teammate opens the Wokwi project from a fresh clone and gets signed readings; the firmware's HMAC routine reproduces the P0.3 test vector; CI builds the firmware.",
+      "owns": [],
+      "uses": [
+        "C1"
+      ],
+      "type": "feat"
+    },
+    {
       "id": "P1.1",
-      "title": "Signing library",
+      "title": "Build the message signing library",
       "track": "SEC",
       "deps": [
         "P0.3"
       ],
-      "summary": "Message v1 encode/decode and HMAC signing with known-answer tests.",
-      "done": "Signing tests pass, including wrong key, flipped byte and reordered field.",
+      "links": [],
+      "summary": "Implement message v1 encoding, decoding and HMAC signing (C1), tested against the P0.3 test vector.",
+      "output": "Signing module in `src/trusttwin/common/` + tests",
+      "done": "The P0.3 test vector passes; a wrong key, a flipped byte and a reordered field are each rejected (tests).",
       "owns": [
         "C1"
       ],
@@ -405,14 +451,16 @@ window.PLAN = {
     },
     {
       "id": "P1.2",
-      "title": "Keys, clock & sensor",
+      "title": "Implement the key, clock & sensor interfaces",
       "track": "SEC",
       "deps": [
-        "P0.7",
-        "P0.4"
+        "P0.4",
+        "P0.7"
       ],
-      "summary": "KeyProvider with split dev keys from env vars, Clock and Sensor implementations.",
-      "done": "Main and reference get different keys; no key in logs or repr (tested).",
+      "links": [],
+      "summary": "Implement the KeyProvider that loads split dev keys from env vars (C2), and the Clock and Sensor implementations (C3).",
+      "output": "KeyProvider, Clock and Sensor in `src/trusttwin/common/` + tests",
+      "done": "Main and reference get different keys, and no key appears in logs or repr (tests).",
       "owns": [
         "C2",
         "C3"
@@ -421,51 +469,61 @@ window.PLAN = {
     },
     {
       "id": "P1.3",
-      "title": "Plant simulator",
+      "title": "Build the plant simulator (clean day)",
       "track": "PHY",
       "deps": [
         "P0.5",
         "P0.6"
       ],
-      "summary": "Clean day on PVGIS weather, 100 W main + 10 W reference, seeded, labels written apart.",
-      "done": "Same seed gives the same day byte for byte; labels file separate.",
+      "links": [],
+      "summary": "Simulate a clean day on PVGIS weather for the 100 W main and 10 W reference panels, with battery and load, from a fixed seed. Write labels to a separate file.",
+      "output": "`src/trusttwin/simulator/` + tests",
+      "done": "The same seed gives the same day byte for byte, and labels are in a separate file (tests).",
       "owns": [
         "C5"
       ],
       "uses": [
-        "C3"
+        "C3",
+        "C14"
       ]
     },
     {
       "id": "P1.4",
-      "title": "Virtual devices",
+      "title": "Build the Python virtual devices",
       "track": "PLAT",
       "deps": [
-        "P0.2",
+        "P0.2"
+      ],
+      "links": [
         "P1.1",
         "P1.2",
         "P1.3"
       ],
-      "summary": "Main and reference devices read sensors, sign and publish over a local broker.",
-      "done": "Both devices publish signed messages; mocked-broker test passes.",
+      "summary": "Build the main and reference devices in Python: each reads its sensor, signs the reading with its own key and publishes it.",
+      "output": "`src/trusttwin/devices/` + tests",
+      "done": "Both publish signed messages to a mocked broker (test).",
       "owns": [],
       "uses": [
         "C1",
         "C2",
-        "C3"
+        "C3",
+        "C16"
       ]
     },
     {
       "id": "P1.5",
-      "title": "Verifier & ingest",
+      "title": "Build the verifier & reading storage",
       "track": "SEC",
       "deps": [
         "P0.3",
-        "P0.7",
+        "P0.7"
+      ],
+      "links": [
         "P1.1"
       ],
-      "summary": "Verifier with basic reject cases; accepted readings stored in SQLite.",
-      "done": "One test per reject case; clean messages stored.",
+      "summary": "Build the verifier with the basic reject cases, and store accepted readings in SQLite.",
+      "output": "`src/trusttwin/gateway/` verifier + store + tests",
+      "done": "One test per reject case; clean messages are stored.",
       "owns": [
         "C4"
       ],
@@ -476,14 +534,17 @@ window.PLAN = {
     },
     {
       "id": "P1.6",
-      "title": "Digital twin",
+      "title": "Build the digital twin",
       "track": "PHY",
       "deps": [
-        "P0.6",
+        "P0.6"
+      ],
+      "links": [
         "P1.3"
       ],
-      "summary": "pvlib twin of the main panel; residual on a clean day.",
-      "done": "Residual on a clean simulated day within the expected noise band.",
+      "summary": "Build the pvlib twin of the main panel and write the residual record (C6) for each reading.",
+      "output": "`src/trusttwin/gateway/` twin + tests",
+      "done": "For a fixed hour, the twin matches a hand-computed pvlib value (test); at join time, the clean-day residual is within the noise band.",
       "owns": [
         "C6"
       ],
@@ -493,14 +554,17 @@ window.PLAN = {
     },
     {
       "id": "P1.7",
-      "title": "API & UI skeleton",
+      "title": "Build the API & web page skeleton",
       "track": "UI",
       "deps": [
-        "P0.7",
+        "P0.7"
+      ],
+      "links": [
         "P1.5"
       ],
-      "summary": "FastAPI read endpoints and a React (Vite + TS) page in web/ showing the day.",
-      "done": "The day's readings appear in the browser from SQLite.",
+      "summary": "Build FastAPI read endpoints and a React + Vite + TypeScript page that charts the day, and add the Node setup and its CI job.",
+      "output": "`src/trusttwin/api/`, `web/`",
+      "done": "API tests pass on a fixture database; the page renders the day; the web build passes in CI.",
       "owns": [
         "C12"
       ],
@@ -509,28 +573,59 @@ window.PLAN = {
       ]
     },
     {
+      "id": "P1.8",
+      "title": "Drive the emulated ESP32s from the simulator",
+      "track": "HW",
+      "deps": [
+        "P0.8"
+      ],
+      "links": [
+        "P1.1",
+        "P1.3",
+        "P1.5"
+      ],
+      "summary": "Complete message v1 in the firmware (all fields, `boot_id`, topics). Build a bridge that feeds the plant simulator's currents into the emulated INA226s and define how simulated time maps to device time, so a day runs compressed (contract C17). Run two emulated nodes that publish into the same verifier, and add a CI job that boots both briefly.",
+      "output": "`hardware/bridge/`, firmware on message v1, `docs/design/hardware-bridge.md`",
+      "done": "The emulated nodes' messages pass the P1.5 verifier; their readings match the simulator within the INA226 resolution (test); the CI boot check passes.",
+      "owns": [
+        "C17"
+      ],
+      "uses": [
+        "C1",
+        "C16"
+      ]
+    },
+    {
       "id": "P2.1",
-      "title": "Broker hardening",
+      "title": "Harden the broker (mTLS + ACL)",
       "track": "SEC",
       "deps": [
+        "P0.4",
         "P1.4"
       ],
-      "summary": "Self-signed CA, per-device certificates, mutual TLS, per-topic ACL, ACL audit script.",
-      "done": "Audit script passes; a client without a certificate is refused.",
+      "links": [],
+      "summary": "Create a self-signed CA and one certificate per device. Turn on mutual TLS and a per-topic ACL (C16) in Mosquitto, connect the Python devices with their certificates, and write the ACL audit script.",
+      "output": "`broker/` config, certificate script, ACL audit script",
+      "done": "The audit passes, a client without a certificate is refused, and each Python device can publish only on its own topic.",
       "owns": [
         "C16"
       ],
-      "uses": []
+      "uses": [
+        "C2"
+      ]
     },
     {
       "id": "P2.2",
-      "title": "Verifier + quarantine",
+      "title": "Complete the verifier & quarantine log",
       "track": "SEC",
       "deps": [
+        "P1.1",
         "P1.5"
       ],
-      "summary": "All reject causes, configurable timestamp window, quarantine log (optional: hash-chained).",
-      "done": "Every reject cause logged with INTEGRITY_VIOLATION or COMM_FAULT; tests per cause.",
+      "links": [],
+      "summary": "Add every reject cause, a configurable timestamp window and the `boot_id` + sequence rules to the verifier. Log every rejected message to the quarantine log with its cause.",
+      "output": "Verifier + quarantine log in `src/trusttwin/gateway/` + tests",
+      "done": "One test per cause, each logged as INTEGRITY_VIOLATION or COMM_FAULT; a reboot is not flagged as a replay; the timestamp window is tested at 5 s and 30 s.",
       "owns": [],
       "uses": [
         "C1",
@@ -539,14 +634,18 @@ window.PLAN = {
     },
     {
       "id": "P2.3",
-      "title": "Attacker client",
+      "title": "Build the attacker client & base attacks",
       "track": "SEC",
       "deps": [
-        "P1.4",
+        "P1.1",
+        "P1.4"
+      ],
+      "links": [
         "P2.1"
       ],
-      "summary": "Rate cap, kill switch, seeded and logged runs; no-credentials, tamper, replay, retained-message and wildcard attacks.",
-      "done": "Each attack runs against the local broker only and is rejected by the system.",
+      "summary": "Build the attacker client with a rate cap, kill switch and seeded, logged runs. Implement the no-credentials, tamper, replay, retained-message and wildcard attacks.",
+      "output": "`src/trusttwin/attacker/` + attack configs",
+      "done": "Rate-cap and kill-switch tests pass; each attack runs against the local broker only and is rejected.",
       "owns": [],
       "uses": [
         "C1",
@@ -556,13 +655,15 @@ window.PLAN = {
     },
     {
       "id": "P2.4",
-      "title": "Fault injection",
+      "title": "Add fault injection to the simulator",
       "track": "PHY",
       "deps": [
         "P1.3"
       ],
-      "summary": "Dust, shading, series resistance, stuck/biased sensor; labels apart.",
-      "done": "Each fault changes the physical signal; labels file lists it.",
+      "links": [],
+      "summary": "Add dust, shading, series-resistance and stuck/biased-sensor faults to the simulator, with their labels kept in the separate labels file.",
+      "output": "Fault models in `src/trusttwin/simulator/` + tests",
+      "done": "One test per fault shows the physical signal changes; the labels file lists it.",
       "owns": [],
       "uses": [
         "C5",
@@ -571,13 +672,15 @@ window.PLAN = {
     },
     {
       "id": "P2.5",
-      "title": "Reference & physics check",
+      "title": "Add the reference-panel & physics checks",
       "track": "PHY",
       "deps": [
         "P1.6"
       ],
-      "summary": "Reference-panel channel normalised by rated Isc; V/I/P consistency check.",
-      "done": "Reference agrees with the twin on clean days; forged V/I mismatch flagged.",
+      "links": [],
+      "summary": "Compare the reference panel with the main panel through each panel's rated Isc, and add the V/I/P consistency check.",
+      "output": "Reference check in `src/trusttwin/gateway/` + tests",
+      "done": "The reference agrees with the twin on clean days, and a forged V/I mismatch is flagged (tests).",
       "owns": [
         "C6"
       ],
@@ -585,14 +688,17 @@ window.PLAN = {
     },
     {
       "id": "P2.6",
-      "title": "CUSUM",
+      "title": "Add CUSUM drift detection",
       "track": "PHY",
       "deps": [
-        "P1.6",
+        "P1.6"
+      ],
+      "links": [
         "P2.4"
       ],
-      "summary": "CUSUM on the twin residual, parameters from config.",
-      "done": "Alarms on simulated dust, silent on clean days (tests for both).",
+      "summary": "Run CUSUM on the twin residual, with its parameters read from config.",
+      "output": "CUSUM in `src/trusttwin/gateway/` + tests",
+      "done": "Alarms on simulated dust and stays silent on clean days (tests).",
       "owns": [],
       "uses": [
         "C6"
@@ -600,14 +706,17 @@ window.PLAN = {
     },
     {
       "id": "P2.7",
-      "title": "Live dashboard + auth",
+      "title": "Add the live dashboard & login",
       "track": "UI",
       "deps": [
-        "P1.7",
+        "P1.7"
+      ],
+      "links": [
         "P2.2"
       ],
-      "summary": "Live status, residual chart, quarantine log; API login and roles.",
-      "done": "Unauthenticated API calls refused; live view updates.",
+      "summary": "Add live status, the residual chart and the quarantine log to the web page. Add login and roles to the API.",
+      "output": "`src/trusttwin/api/` auth + `web/` live pages",
+      "done": "Unauthenticated and wrong-role calls are refused (tests); the live view updates.",
       "owns": [
         "C12"
       ],
@@ -616,34 +725,66 @@ window.PLAN = {
       ]
     },
     {
-      "id": "P3.1",
-      "title": "Features & training data",
-      "track": "AI",
+      "id": "P2.8",
+      "title": "Secure the emulated ESP32s & test device attacks",
+      "track": "HW",
       "deps": [
+        "P1.8"
+      ],
+      "links": [
+        "P2.1",
+        "P2.2",
         "P2.4",
         "P2.5",
         "P2.6"
       ],
-      "summary": "Window features from verifier, twin, reference and CUSUM; simulated + GPVS-Faults; split by day.",
-      "done": "Feature table reproducible from a seeded config; no label in gateway code.",
+      "summary": "Add mTLS with per-device certificates to the firmware and connect the emulated nodes to the P2.1 broker. Send the simulator's faults to the emulated sensors through the bridge. Add device-level scenarios in emulation: clock shift, reboot, unplugged sensor.",
+      "output": "Firmware with TLS; device-scenario configs",
+      "done": "The emulated nodes connect only with their own certificate; a dust fault fed through the bridge triggers P2.6 CUSUM; each device scenario is caught by the verifier or the physics check with the right cause.",
+      "owns": [],
+      "uses": [
+        "C1",
+        "C16",
+        "C17"
+      ]
+    },
+    {
+      "id": "P3.1",
+      "title": "Build the features & training dataset",
+      "track": "AI",
+      "deps": [
+        "P0.5",
+        "P2.2",
+        "P2.4",
+        "P2.5",
+        "P2.6"
+      ],
+      "links": [],
+      "summary": "Compute window features (C7) from the verifier, twin, reference and CUSUM outputs. Build the training data from simulated days and GPVS-Faults, split by day.",
+      "output": "Feature pipeline + seeded config",
+      "done": "The feature table reproduces from its config; no label appears in gateway code (test).",
       "owns": [
         "C7"
       ],
       "uses": [
         "C5",
-        "C6"
+        "C6",
+        "C14"
       ]
     },
     {
       "id": "P3.2",
-      "title": "Cause classifier",
+      "title": "Train the fault-cause classifier",
       "track": "AI",
       "deps": [
-        "P2.4",
+        "P2.4"
+      ],
+      "links": [
         "P3.1"
       ],
-      "summary": "Random Forest / XGBoost with UNKNOWN; Isolation Forest baseline (optional: GRU/LSTM).",
-      "done": "F1 per cause on held-out days reported; model saved for the gateway.",
+      "summary": "Train a Random Forest / XGBoost classifier with an UNKNOWN class, and an Isolation Forest baseline to compare against.",
+      "output": "Saved model + training script in `experiments/`",
+      "done": "F1 per cause on held-out days is reported next to the Isolation Forest baseline (even if AI adds nothing), and the model loads in the gateway.",
       "owns": [
         "C8"
       ],
@@ -653,31 +794,37 @@ window.PLAN = {
     },
     {
       "id": "P3.3",
-      "title": "Uncertainty + XAI",
+      "title": "Add uncertainty (conformal) & explanations (SHAP)",
       "track": "AI",
       "deps": [
-        "P2.5",
+        "P2.5"
+      ],
+      "links": [
         "P3.2"
       ],
-      "summary": "Conformal prediction sets (90 % coverage) and SHAP explanations + evidence-card data.",
-      "done": "Measured coverage near 90 %; every diagnosis carries a set and top SHAP features.",
+      "summary": "Wrap the classifier with conformal prediction (MAPIE, 90 % coverage) and compute SHAP values. Produce the evidence-card data for each diagnosis (C8).",
+      "output": "Diagnosis module in `src/trusttwin/gateway/` + tests",
+      "done": "Measured coverage is near 90 %; every diagnosis carries a set and its top SHAP features.",
       "owns": [
         "C8"
       ],
       "uses": [
+        "C6",
         "C7"
       ]
     },
     {
       "id": "P3.4",
-      "title": "Trust score",
+      "title": "Build the trust score & trust gate",
       "track": "SEC",
       "deps": [
         "P2.2",
         "P2.5"
       ],
-      "summary": "Per-node score from crypto, residual and reference; normal / suspect / isolated; trust gate.",
-      "done": "Score drops on forged data, stays high on dust (tests).",
+      "links": [],
+      "summary": "Combine crypto, residual and reference evidence into one trust score per node, with normal / suspect / isolated states. Build the trust gate every decision must pass (C9).",
+      "output": "Trust score + gate in `src/trusttwin/gateway/` + tests",
+      "done": "The score drops on forged data and stays high on dust (tests).",
       "owns": [
         "C9"
       ],
@@ -687,32 +834,37 @@ window.PLAN = {
     },
     {
       "id": "P3.5",
-      "title": "Autonomous response",
+      "title": "Build the autonomous attack response",
       "track": "SEC",
       "deps": [
-        "P2.1",
+        "P2.1"
+      ],
+      "links": [
         "P3.4"
       ],
-      "summary": "Down-weight, isolate (block topic), continue on twin estimates, auto-recover; human approval for key rotation.",
-      "done": "Isolation and recovery tested; key rotation only after approval.",
+      "summary": "Act on the trust state: down-weight, isolate (block the topic), continue on twin estimates, and recover automatically. Key rotation waits for human approval (C10).",
+      "output": "Response module in `src/trusttwin/gateway/` + tests",
+      "done": "Isolation and recovery are tested; rotation waits for approval.",
       "owns": [
         "C10"
       ],
       "uses": [
+        "C2",
         "C9",
-        "C16",
-        "C2"
+        "C16"
       ]
     },
     {
       "id": "P3.6",
-      "title": "Advanced attacks",
+      "title": "Build the advanced attacks",
       "track": "SEC",
       "deps": [
         "P2.3"
       ],
-      "summary": "Valid-key forgery (single/full key), detector-aware drift, clock shift, delay/burst, command injection, capped DoS.",
-      "done": "Seeded configs for each; all respect the rate cap and kill switch.",
+      "links": [],
+      "summary": "Implement valid-key forgery (single and full key), detector-aware drift, clock-shift replay, delay/burst, command injection and capped DoS, each as a seeded config.",
+      "output": "Attack code + configs",
+      "done": "Each runs from a seeded config against the local stack only, respects the rate cap and kill switch, and logs whether it was detected.",
       "owns": [],
       "uses": [
         "C2",
@@ -721,14 +873,16 @@ window.PLAN = {
     },
     {
       "id": "P3.7",
-      "title": "Soiling forecast",
+      "title": "Build the soiling forecast",
       "track": "AI",
       "deps": [
         "P2.4",
         "P2.6"
       ],
-      "summary": "Soiling-rate estimate and days until cleaning pays off.",
-      "done": "Forecast error on simulated dust reported.",
+      "links": [],
+      "summary": "Estimate the soiling rate from the residual and CUSUM, and forecast how many days until cleaning pays off (C11).",
+      "output": "Soiling forecast in `src/trusttwin/gateway/` + tests",
+      "done": "The forecast error on simulated dust is reported.",
       "owns": [
         "C11"
       ],
@@ -737,15 +891,39 @@ window.PLAN = {
       ]
     },
     {
+      "id": "P3.8",
+      "title": "Build the hardware-in-the-loop test set",
+      "track": "HW",
+      "deps": [
+        "P2.8"
+      ],
+      "links": [
+        "P3.1",
+        "P3.2",
+        "P3.4"
+      ],
+      "summary": "Run the fault and attack scenarios through the emulated firmware (esp32sim, seeded, scripted, on compressed days) to build a test set that has passed through the real sensor resolution, timing and reboots. Labels stay in a separate file.",
+      "output": "HIL dataset + runner config",
+      "done": "The HIL set reproduces from its config; P3.2 and P3.4 are scored on it, and the difference from pure-Python data is reported and explained.",
+      "owns": [],
+      "uses": [
+        "C5",
+        "C14",
+        "C17"
+      ]
+    },
+    {
       "id": "P4.1",
-      "title": "Cleaning optimization",
+      "title": "Build the cleaning optimizer",
       "track": "DEC",
       "deps": [
         "P3.4",
         "P3.7"
       ],
-      "summary": "Cheapest cleaning day from lost EGP, cost, water and Open-Meteo dust-storm forecast; blocked on attack.",
-      "done": "Beats fixed-interval cleaning on simulated dust; never cleans on attack.",
+      "links": [],
+      "summary": "Pick the cheapest cleaning day from lost EGP, cleaning cost, water and the Open-Meteo dust-storm forecast. Never clean when the drop is an attack.",
+      "output": "Cleaning optimizer in `src/trusttwin/gateway/` + tests",
+      "done": "Compared with fixed-interval cleaning on simulated dust (EGP and litres), and never cleans when the drop is an attack (tests). Open-Meteo is mocked in tests.",
       "owns": [],
       "uses": [
         "C9",
@@ -754,30 +932,34 @@ window.PLAN = {
     },
     {
       "id": "P4.2",
-      "title": "Energy management",
+      "title": "Build the energy manager",
       "track": "DEC",
       "deps": [
-        "P3.4",
-        "P3.7"
+        "P1.3",
+        "P1.6",
+        "P3.4"
       ],
-      "summary": "Battery and load model + scheduler; decisions on untrusted data rejected.",
-      "done": "Schedules on trusted forecasts; forged-data decisions rejected (tests).",
+      "links": [],
+      "summary": "Model the battery and load, forecast PV output from the twin and the Open-Meteo forecast, and schedule energy use on trusted forecasts only. Reject any decision built on untrusted data.",
+      "output": "Energy manager in `src/trusttwin/gateway/` + tests",
+      "done": "Schedules on trusted data, and forged-data decisions are rejected (tests).",
       "owns": [],
       "uses": [
-        "C9",
-        "C11"
+        "C9"
       ]
     },
     {
       "id": "P4.3",
-      "title": "Federated learning",
+      "title": "Train a federated model across 3 sites",
       "track": "AI",
       "deps": [
         "P3.1",
         "P3.2"
       ],
-      "summary": "Three simulated sites; Flower FedAvg on a small MLP.",
-      "done": "Global model trains across 3 sites without sharing raw data.",
+      "links": [],
+      "summary": "Set up three simulated sites (one per city) and train a small MLP with Flower FedAvg without sharing raw data (C15).",
+      "output": "`src/trusttwin/federated/` + tests",
+      "done": "The global model trains across 3 sites without sharing raw data, and its F1 is reported next to each site's local-only model.",
       "owns": [
         "C15"
       ],
@@ -787,14 +969,17 @@ window.PLAN = {
     },
     {
       "id": "P4.4",
-      "title": "Federated security",
+      "title": "Defend federated learning against poisoning",
       "track": "SEC",
       "deps": [
-        "P3.4",
+        "P3.4"
+      ],
+      "links": [
         "P4.3"
       ],
-      "summary": "Poisoned-site attack; median and trust-weighted aggregation.",
-      "done": "Trust-weighted aggregation limits the poisoned site's effect.",
+      "summary": "Add a poisoned site, then defend with median and trust-weighted aggregation.",
+      "output": "Robust aggregation in `src/trusttwin/federated/` + tests",
+      "done": "Trust-weighted aggregation gives the poisoned site a lower weight, and its effect on the global model is measured against plain FedAvg (test).",
       "owns": [],
       "uses": [
         "C9",
@@ -803,16 +988,20 @@ window.PLAN = {
     },
     {
       "id": "P4.5",
-      "title": "Full dashboard",
+      "title": "Build the full dashboard",
       "track": "UI",
       "deps": [
+        "P2.7",
         "P3.3",
-        "P3.5",
+        "P3.5"
+      ],
+      "links": [
         "P4.1",
         "P4.2"
       ],
-      "summary": "Diagnosis with XAI and uncertainty, cleaning, energy, sites and security pages with approvals.",
-      "done": "Every page works on live simulated data; approvals need login.",
+      "summary": "Build the diagnosis page (with XAI and uncertainty) and the cleaning, energy, sites and security pages, with approvals behind login.",
+      "output": "`web/` pages + API endpoints",
+      "done": "Every page works on live simulated data, and approvals need a login.",
       "owns": [],
       "uses": [
         "C8",
@@ -823,13 +1012,17 @@ window.PLAN = {
     },
     {
       "id": "P4.6",
-      "title": "Assistant",
+      "title": "Build the read-only assistant",
       "track": "UI",
       "deps": [
-        "P3.3"
+        "P2.7",
+        "P3.3",
+        "P3.4"
       ],
-      "summary": "Offline default questions + Gemini free questions; read-only; numbers-only snapshot; prompt-injection defence.",
-      "done": "Default questions work offline; answers cite the snapshot; injection test fails to change answers.",
+      "links": [],
+      "summary": "Answer default questions offline and free questions with Gemini from a numbers-only snapshot (C13). The assistant is read-only and defends against prompt injection.",
+      "output": "Assistant in `src/trusttwin/api/` + chat panel in `web/`",
+      "done": "Default questions work offline; answers cite the snapshot; an injection test fails to change the answers.",
       "owns": [
         "C13"
       ],
@@ -841,30 +1034,59 @@ window.PLAN = {
     },
     {
       "id": "P4.7",
-      "title": "Experiment runner",
+      "title": "Build the experiment runner",
       "track": "EXP",
       "deps": [
+        "P0.1",
         "P3.2",
-        "P3.6"
+        "P3.6",
+        "P3.8"
       ],
-      "summary": "Runs systems A to E on every seeded config; joins labels only at evaluation.",
-      "done": "One command runs any config and writes results with seed and commit.",
+      "links": [],
+      "summary": "Build one command that runs systems A–E on any seeded config (C14), including hardware-in-the-loop configs, and joins labels only at evaluation.",
+      "output": "Runner in `experiments/` + tests",
+      "done": "One command runs any config and writes results with its seed and commit.",
       "owns": [
         "C14"
       ],
       "uses": [
         "C5"
+      ],
+      "type": "feat"
+    },
+    {
+      "id": "P4.8",
+      "title": "Build the live hardware view & choose power-side parts",
+      "track": "HW",
+      "deps": [
+        "P2.8",
+        "P3.8"
+      ],
+      "links": [
+        "P4.2",
+        "P4.5"
+      ],
+      "summary": "Build a dashboard page that shows the live circuit (both nodes, signed values, trust per message); the tool-selection view is only a sketch to start from. Choose the battery, charge controller and load, and check their sizing (capacity, charge current, daily energy balance) in the plant simulator and the energy manager.",
+      "output": "Hardware page in `web/`; parts list v1",
+      "done": "The page shows the emulated nodes live; the power-side parts in parts list v1 are justified by simulated numbers.",
+      "owns": [],
+      "uses": [
+        "C9",
+        "C12",
+        "C17"
       ]
     },
     {
       "id": "P5.1",
-      "title": "Fault experiments",
+      "title": "Run the fault experiments",
       "track": "EXP",
       "deps": [
         "P4.7"
       ],
-      "summary": "Dust, shading, series resistance, sensor faults on A to E; F1, UNKNOWN rate, conformal coverage.",
-      "done": "Tables in experiments/results/ reproduce from configs.",
+      "links": [],
+      "summary": "Run dust, shading, series-resistance and sensor-fault scenarios on systems A–E, in Python and through the emulated firmware. Report F1, the UNKNOWN rate and conformal coverage.",
+      "output": "Results tables in `experiments/results/`",
+      "done": "The tables reproduce from their configs and include the HIL rows.",
       "owns": [],
       "uses": [
         "C14"
@@ -872,13 +1094,15 @@ window.PLAN = {
     },
     {
       "id": "P5.2",
-      "title": "Security experiments",
+      "title": "Run the security experiments",
       "track": "EXP",
       "deps": [
         "P4.7"
       ],
-      "summary": "Base, broker, clock-shift, DoS and command-injection attacks; detection and false-positive rates.",
-      "done": "Tables reproduce; attack runs logged with supervisor.",
+      "links": [],
+      "summary": "Run the network, broker, device, clock-shift, DoS and command-injection attacks, in Python and through the emulated firmware. Report detection and false-positive rates.",
+      "output": "Results tables in `experiments/results/`",
+      "done": "The tables reproduce from their configs, include the HIL rows, and every attack run is logged.",
       "owns": [],
       "uses": [
         "C14"
@@ -886,13 +1110,16 @@ window.PLAN = {
     },
     {
       "id": "P5.3",
-      "title": "Forgery & response",
+      "title": "Run the forgery & response experiments",
       "track": "EXP",
       "deps": [
+        "P3.5",
         "P4.7"
       ],
-      "summary": "Forgery miss rates (single/full key), time to isolation, response correctness.",
-      "done": "Miss rates and time to isolation reported as tables.",
+      "links": [],
+      "summary": "Measure forgery miss rates (single and full key), time to isolation and whether each response was correct.",
+      "output": "Results tables in `experiments/results/`",
+      "done": "Miss rates and time to isolation are reported, and the tables reproduce from their configs.",
       "owns": [],
       "uses": [
         "C14"
@@ -900,14 +1127,17 @@ window.PLAN = {
     },
     {
       "id": "P5.4",
-      "title": "Decision experiments",
+      "title": "Run the decision experiments",
       "track": "EXP",
       "deps": [
         "P4.1",
-        "P4.2"
+        "P4.2",
+        "P4.7"
       ],
-      "summary": "Cleaning EGP and litres vs fixed schedule; energy decisions under attack.",
-      "done": "Savings and rejected bad decisions reported.",
+      "links": [],
+      "summary": "Compare cleaning cost (EGP and litres) against a fixed schedule, and count the bad energy decisions rejected under attack.",
+      "output": "Results tables in `experiments/results/`",
+      "done": "Savings and rejected bad decisions are reported, and the tables reproduce from their configs.",
       "owns": [],
       "uses": [
         "C14"
@@ -915,28 +1145,33 @@ window.PLAN = {
     },
     {
       "id": "P5.5",
-      "title": "Federated experiments",
+      "title": "Run the federated experiments",
       "track": "EXP",
       "deps": [
+        "P4.3",
         "P4.4"
       ],
-      "summary": "Local vs FedAvg vs median vs trust-weighted, with and without poisoning.",
-      "done": "F1 table for every method and condition.",
+      "links": [],
+      "summary": "Compare local, FedAvg, median and trust-weighted training, with and without a poisoned site.",
+      "output": "Results table in `experiments/results/`",
+      "done": "F1 is reported for every method and condition, and the table reproduces from its config.",
       "owns": [],
       "uses": [
+        "C14",
         "C15"
       ]
     },
     {
       "id": "P5.6",
-      "title": "Assistant evaluation",
+      "title": "Evaluate the assistant",
       "track": "EXP",
       "deps": [
-        "P4.5",
         "P4.6"
       ],
-      "summary": "Answer accuracy against snapshots, prompt-injection results, demo polish.",
-      "done": "Accuracy and injection results reported.",
+      "links": [],
+      "summary": "Score the assistant's answers against the snapshots and run the prompt-injection tests.",
+      "output": "Results table in `experiments/results/`",
+      "done": "Accuracy and injection results are reported, and they reproduce from the recorded snapshots and responses.",
       "owns": [],
       "uses": [
         "C13"
@@ -944,9 +1179,14 @@ window.PLAN = {
     },
     {
       "id": "P5.7",
-      "title": "Report & demo",
+      "title": "Package the demo & verify a clean clone",
       "track": "EXP",
       "deps": [
+        "P4.5",
+        "P4.6",
+        "P4.7"
+      ],
+      "links": [
         "P5.1",
         "P5.2",
         "P5.3",
@@ -954,116 +1194,184 @@ window.PLAN = {
         "P5.5",
         "P5.6"
       ],
-      "summary": "Final report, updated UML, limits section, demo from a clean checkout.",
-      "done": "Report drafted; fresh clone runs the demo.",
+      "summary": "Write the one-command demo, the README run steps and the limits section, then have someone run it all from a fresh clone.",
+      "output": "Demo script, README run steps, limits section",
+      "done": "Someone who wrote no code runs the full demo from a fresh clone.",
       "owns": [],
-      "uses": []
+      "uses": [],
+      "type": "feat"
+    },
+    {
+      "id": "P5.8",
+      "title": "Finalize the hardware design for purchase",
+      "track": "HW",
+      "deps": [
+        "P0.6",
+        "P4.8"
+      ],
+      "links": [],
+      "summary": "Write the final parts list, draw the KiCad schematic and wiring, and prepare the safety review pack.",
+      "output": "Final parts list, KiCad schematic, `docs/safety.md` review pack",
+      "done": "Each part is justified by a simulated number; the schematic matches the Wokwi diagram; the supervisor or instructor approves the purchase list.",
+      "owns": [],
+      "uses": [],
+      "type": "docs"
     },
     {
       "id": "P6.1",
-      "title": "Safety review & wiring",
+      "title": "Order the parts & pass the safety review",
       "track": "HW",
       "deps": [
-        "P5.1"
+        "P5.8"
       ],
-      "summary": "Instructor-reviewed wiring, real panel datasheets, INA226 range check.",
-      "done": "Review recorded in docs/safety.md before first power-up.",
+      "links": [],
+      "summary": "Order the approved parts list. Have an instructor review the wiring before the first power-up.",
+      "output": "Order record, `docs/safety.md` signed off",
+      "done": "The review is recorded in `docs/safety.md` before anything is powered.",
+      "owns": [],
+      "uses": [],
+      "type": "docs"
+    },
+    {
+      "id": "P6.2",
+      "title": "Build & bring up the real main node",
+      "track": "HW",
+      "deps": [
+        "P5.8"
+      ],
+      "links": [
+        "P6.1"
+      ],
+      "summary": "Wire the 100 W chain, flash the same firmware used in simulation, and compare the real readings with the simulation.",
+      "output": "Bring-up log in `hardware/`",
+      "done": "Signed real readings from the main node pass the verifier, and its current and voltage agree with a multimeter within the INA226 tolerance.",
       "owns": [],
       "uses": []
     },
     {
-      "id": "P6.2",
-      "title": "Sensor & clock firmware",
+      "id": "P6.3",
+      "title": "Build & bring up the real reference node",
       "track": "HW",
       "deps": [
-        "P5.7",
+        "P5.8"
+      ],
+      "links": [
         "P6.1"
       ],
-      "summary": "ESP32-S3 INA226 / DS18B20 and NTP clock drivers behind the same interfaces.",
-      "done": "Real readings flow with no pipeline change.",
+      "summary": "Wire the 10 W reference chain, flash the same firmware, and compare the real readings with the simulation.",
+      "output": "Bring-up log in `hardware/`",
+      "done": "Signed real readings from the reference node pass the verifier, and its current and voltage agree with a multimeter within the INA226 tolerance.",
       "owns": [],
-      "uses": [
-        "C3"
-      ]
-    },
-    {
-      "id": "P6.3",
-      "title": "Secure firmware",
-      "track": "HW",
-      "deps": [
-        "P5.2"
-      ],
-      "summary": "Signing, mTLS and a separate eFuse key per board.",
-      "done": "Signed real messages verify; each board holds only its own key.",
-      "owns": [],
-      "uses": [
-        "C1",
-        "C2",
-        "C16"
-      ]
+      "uses": []
     },
     {
       "id": "P6.4",
-      "title": "Twin calibration",
-      "track": "HW",
+      "title": "Provision per-board keys & certificates",
+      "track": "SEC",
       "deps": [
-        "P5.1",
-        "P6.2"
+        "P1.2",
+        "P2.8"
       ],
-      "summary": "Calibrate the twin on clean real days with both panels.",
-      "done": "Residual within a measured noise band on clean days.",
+      "links": [
+        "P6.1"
+      ],
+      "summary": "Write the provisioning script and test it in emulation first. Then provision a separate key and certificate on each real board (eFuse/NVS, spare board first). Main and reference never share.",
+      "output": "Provisioning script + doc in `hardware/`",
+      "done": "Each board holds only its own key, and signed messages verify.",
       "owns": [],
       "uses": [
-        "C6"
+        "C2"
       ]
     },
     {
       "id": "P6.5",
-      "title": "Hardware attacks",
-      "track": "HW",
+      "title": "Calibrate the twin & retune on real data",
+      "track": "PHY",
       "deps": [
-        "P5.2",
-        "P5.3",
+        "P5.1",
+        "P5.3"
+      ],
+      "links": [
+        "P6.2",
         "P6.3"
       ],
-      "summary": "Rerun a subset of attacks on the isolated network.",
-      "done": "Results compared with simulation.",
+      "summary": "Calibrate the twin on clean real days; retune trust thresholds and recalibrate the classifier.",
+      "output": "Calibration config + before/after numbers",
+      "done": "The residual on clean real days is within a measured band, and before/after numbers are reported.",
+      "owns": [],
+      "uses": [
+        "C6",
+        "C8",
+        "C9"
+      ]
+    },
+    {
+      "id": "P6.6",
+      "title": "Rerun attacks on the real hardware",
+      "track": "SEC",
+      "deps": [
+        "P5.2"
+      ],
+      "links": [
+        "P6.2",
+        "P6.3",
+        "P6.4"
+      ],
+      "summary": "Rerun a chosen subset of the attacks against the real boards on the isolated network.",
+      "output": "Results table in `experiments/results/`",
+      "done": "Results are compared with simulation, and every run is logged.",
       "owns": [],
       "uses": [
         "C14"
       ]
     },
     {
-      "id": "P6.6",
-      "title": "Real-data retune",
-      "track": "HW",
+      "id": "P6.7",
+      "title": "Compare the simulation with reality",
+      "track": "EXP",
       "deps": [
-        "P5.3",
-        "P6.4"
+        "P3.8",
+        "P5.8"
       ],
-      "summary": "Retune trust thresholds and recalibrate the classifier on real data.",
-      "done": "Before/after numbers reported.",
+      "links": [
+        "P6.2",
+        "P6.3"
+      ],
+      "summary": "Measure how well the virtual hardware predicted reality: readings, timing and faults (for example, covering the panel).",
+      "output": "Comparison table + discussion",
+      "done": "The differences are measured and explained in the report.",
       "owns": [],
       "uses": [
-        "C8",
-        "C9"
+        "C17"
       ]
     },
     {
-      "id": "P6.7",
-      "title": "Final demo",
-      "track": "HW",
+      "id": "P6.8",
+      "title": "Assemble the final report & live demo",
+      "track": "EXP",
       "deps": [
+        "P5.1",
+        "P5.2",
+        "P5.3",
+        "P5.4",
+        "P5.5",
         "P5.6",
         "P5.7"
       ],
-      "summary": "Dashboard and assistant on real readings; hardware chapter of the report.",
-      "done": "Live demo on hardware; report updated.",
+      "links": [
+        "P6.5",
+        "P6.6",
+        "P6.7"
+      ],
+      "summary": "Assemble the chapters, write the hardware chapter, and prepare the final live demo on real readings.",
+      "output": "Final report + demo",
+      "done": "The live demo runs on hardware, and the report is submitted.",
       "owns": [],
       "uses": [
         "C12",
         "C13"
-      ]
+      ],
+      "type": "docs"
     }
   ],
   "contracts": [
@@ -1073,15 +1381,15 @@ window.PLAN = {
       "owner": "P0.3 → P1.1",
       "file": "docs/message-spec.md",
       "status": "draft",
-      "what": "Signed reading on the wire: fields, canonical string, HMAC, seq, timestamp, site_id."
+      "what": "Signed reading on the wire: fields (incl. site_id and boot_id), canonical string, HMAC, seq, timestamp rules. Python devices and ESP32 firmware both follow it."
     },
     {
       "id": "C2",
       "name": "KeyProvider (split keys)",
-      "owner": "P1.2",
+      "owner": "P0.7 → P1.2",
       "file": "src/trusttwin/common/",
       "status": "draft",
-      "what": "One key per device identity; main and reference never share. eFuse in P6."
+      "what": "One key per device identity; main and reference never share. Per-board provisioning in P6.4."
     },
     {
       "id": "C3",
@@ -1089,7 +1397,7 @@ window.PLAN = {
       "owner": "P0.7 → P1.2",
       "file": "src/trusttwin/common/",
       "status": "draft",
-      "what": "Hardware-agnostic reads and time; swapped for ESP32 drivers in P6."
+      "what": "Hardware-agnostic reads and time for the simulator, Python devices and gateway; no wall-clock calls."
     },
     {
       "id": "C4",
@@ -1121,7 +1429,7 @@ window.PLAN = {
       "owner": "P3.1",
       "file": "docs/design/",
       "status": "draft",
-      "what": "Feature vector per window fed to the classifier and federated model."
+      "what": "Feature vector per window fed to the classifier and the federated model."
     },
     {
       "id": "C8",
@@ -1129,12 +1437,12 @@ window.PLAN = {
       "owner": "P3.2 → P3.3",
       "file": "docs/design/",
       "status": "draft",
-      "what": "Cause, confidence, conformal set, top SHAP features, UNKNOWN allowed."
+      "what": "Cause, confidence, conformal set, top SHAP features; UNKNOWN allowed."
     },
     {
       "id": "C9",
       "name": "Trust state & gate",
-      "owner": "P3.4",
+      "owner": "P0.7 → P3.4",
       "file": "docs/design/",
       "status": "draft",
       "what": "Score 0–100, normal/suspect/isolated, and the gate every decision must pass."
@@ -1177,7 +1485,7 @@ window.PLAN = {
       "owner": "P0.1 → P4.7",
       "file": "experiments/configs/_example.yaml",
       "status": "draft",
-      "what": "Seed, system A–E, faults, attacks (with rate cap), duration."
+      "what": "Seed, system A–E, faults, attacks (with rate cap), duration, Python or HIL run."
     },
     {
       "id": "C15",
@@ -1194,6 +1502,14 @@ window.PLAN = {
       "file": "broker/acl-policy.md",
       "status": "draft",
       "what": "Who may publish/subscribe where; no wildcard across both panels."
+    },
+    {
+      "id": "C17",
+      "name": "Hardware bridge feed",
+      "owner": "P1.8",
+      "file": "docs/design/",
+      "status": "draft",
+      "what": "How simulator values and simulated time reach the emulated sensors (INA226 feed, time scale), so the same scenario runs in Python and through the firmware."
     }
   ]
 };

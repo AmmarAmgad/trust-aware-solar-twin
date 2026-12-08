@@ -1,7 +1,8 @@
 # Experiments
 
 All in simulation (P5), with a subset rerun on hardware in P6. Every result comes from a script and a seeded config
-in `experiments/` (contract C14). The runner is built in P4.7.
+in `experiments/` (contract C14). The runner is built in P4.7. The fault and security experiments run twice: on the
+Python devices and through the emulated ESP32 firmware (hardware-in-the-loop, HIL; test set from P3.8).
 
 ## Scenarios
 
@@ -25,6 +26,10 @@ in `experiments/` (contract C14). The runner is built in P4.7.
 | 16 | Energy management on trusted vs forged forecasts | decision | P5.4 | |
 | 17 | Federated: local vs FedAvg vs median vs trust-weighted, with and without a poisoned site | federated | P5.5 | |
 | 18 | Assistant: answer accuracy against snapshots, prompt-injection attempts | assistant | P5.6 | |
+| 19 | HIL: scenarios 1–12 repeated through the emulated firmware, compared with the Python runs | HIL | P5.1, P5.2 | |
+| 20 | Device attacks on the emulated boards: clock shift, reboot, unplugged sensor | attack | P5.2 | |
+| 21 | Attack subset rerun on the real boards, compared with simulation | hardware | P6.6 | |
+| 22 | Simulation vs reality: readings, timing and faults (for example, covering the panel) | hardware | P6.7 | |
 
 ## Systems compared on the same data
 
@@ -41,7 +46,7 @@ in `experiments/` (contract C14). The runner is built in P4.7.
 F1 per cause · UNKNOWN rate · conformal coverage · attack detection rate · false-positive rate · false-rejection
 rate on clean traffic · forgery miss rate (single-key, full-key) · time to isolation · EGP recovered vs
 fixed-interval cleaning · litres of water saved · rejected bad decisions · federated F1 per method · assistant
-accuracy and injection success rate.
+accuracy and injection success rate · HIL vs Python difference per metric · sim-vs-real error.
 
 ## Results
 
@@ -49,4 +54,4 @@ accuracy and injection success rate.
 |---|---|---|---|---|---|
 | 1–12 | | | | | |
 
-Experiments 13–18 get their own tables. _Filled in P5 from `experiments/results/`; never by hand._
+Experiments 13–22 get their own tables. _Filled in P5 from `experiments/results/`; never by hand._

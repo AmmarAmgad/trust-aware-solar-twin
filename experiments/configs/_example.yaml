@@ -7,3 +7,4 @@ timestep_s: 60
 faults: []           # e.g. [{type: dust, panel: main, rate_per_day: 0.005}]
 attacks: []          # e.g. [{type: replay, delay_s: 10, rate_cap_per_s: 1}]
 timestamp_window_s: 5
+run_path: python     # python | hil (through the emulated ESP32 firmware, P3.8)

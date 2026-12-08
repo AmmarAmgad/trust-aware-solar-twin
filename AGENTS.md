@@ -7,7 +7,7 @@ disagrees.
 
 ## Project
 
-Trust-Aware Digital Twin for Solar Microgrids: a graduation project by 7 students. It tells dust, shading, electrical
+Trust-Aware Digital Twin for Solar Microgrids: a graduation project by 8 students. It tells dust, shading, electrical
 and sensor faults apart from cyberattacks by checking each reading against cryptography (HMAC-signed MQTT
 messages), physics (a pvlib digital twin) and an independent 10 W reference panel. Only trusted diagnoses become
 decisions (cleaning, energy), priced in EGP. On top of that core the supervisor requires seven features: predictive
@@ -15,8 +15,10 @@ fault detection, explainable AI, uncertainty-aware diagnosis, federated learning
 intelligent cleaning optimization and smart energy management. All of it is committed work.
 
 The project is **software first**: everything is simulated through phase P5, and real ESP32-S3 hardware replaces
-the simulated parts in P6. Work is split into phases P0–P6, seven tasks each, without dates; the task list is
-[docs/plan-tasks.md](docs/plan-tasks.md) and the live view is the dev dashboard.
+the simulated parts in P6. Alongside the software, a virtual-hardware track runs our real ESP32 firmware in Wokwi and
+esp32sim (task 8 of P0–P5), so the parts are tested before they are bought. Work is split into phases P0–P6, eight
+tasks each (one per person), without dates; the task list is [docs/plan-tasks.md](docs/plan-tasks.md) and the live
+view is the dev dashboard.
 
 ## Commands
 
@@ -50,9 +52,10 @@ uv run python scripts/plan_board.py done P1.3               # only after docs/ha
 uv run python scripts/plan_board.py serve                   # dashboard with editing, http://localhost:8765
 ```
 
-The tool refuses names not on the team, starting a task whose inputs are not done, and marking a task done
-without its handoff (template: `docs/handoff/TEMPLATE.md`). Every save also rewrites `docs/plan-tasks.md`. Commit
-both files in the same PR as the work.
+The tool refuses names not on the team, a second task for one person in the same phase, starting a task whose
+earlier-phase inputs (`deps`) are not done, and marking a task done without its handoff (template:
+`docs/handoff/TEMPLATE.md`). Same-phase tasks (`links`) start together and are never waited for: work against the
+contract or a fixture. Every save also rewrites `docs/plan-tasks.md`. Commit both files in the same PR as the work.
 
 ## Layout
 
@@ -65,11 +68,12 @@ both files in the same PR as the work.
 | `src/trusttwin/attacker/` | Attacker client |
 | `src/trusttwin/api/`, `src/trusttwin/federated/` | FastAPI backend + assistant; federated learning (created by P1.7 and P4.3) |
 | `web/` | React + Vite + TypeScript dashboard (created by P1.7) |
+| `hardware/` | ESP32 firmware, Wokwi project and custom chip, esp32sim setup, simulator bridge, parts lists, schematics (created by P0.8) |
 | `broker/` | Mosquitto config and the written ACL policy (`acl-policy.md`) |
 | `experiments/` | Seeded configs (`configs/`), result tables (`results/`) and the scripts that produce them |
 | `labels/` | Ground truth for injected faults and attacks |
 | `data/` | Downloaded datasets (gitignored) |
-| `docs/` | Plan, task list, dashboard, workflow, architecture, specs, threat model, handoffs, decisions |
+| `docs/` | Plan, task list, dashboard, workflow, architecture, specs, threat model, handoffs, gate records, report chapters, decisions |
 | `.github/instructions/` | Extra rules for specific folders (gateway, simulator, attacker, api/web, assistant, tests, …) |
 | `.claude/skills/` | Shared agent skills (source); mirrored to `.agents/skills/` for other tools |
 | `memory/` | Shared working memory: Dashboard, session notes, working decisions, lessons |
@@ -83,17 +87,20 @@ both files in the same PR as the work.
    `experiments/`. The simulator writes faults to its output and labels to a separate file.
 2. **No secrets in Git, logs or output.** Never create, commit or print a real key, certificate, password, API key or
    `.env`. Development keys are loaded from environment variables through a KeyProvider; the Gemini key stays on
-   the server. Never log key material.
+   the server. Never log key material. Firmware for the simulators may contain only placeholder keys starting with
+   `SIM-ONLY-NOT-A-REAL-KEY`; real boards get their keys by provisioning (P6.4), never from source.
 3. **Split keys.** The main panel and the reference panel never share a key, KeyProvider instance, certificate or
    topic scope. Do not "simplify" them into one shared key.
-4. **Interfaces, not hardware.** Sensors, clocks and key access go through the interfaces in `trusttwin.common`, so
-   P6 swaps implementations without changing the pipeline. Do not call `time.time()` or read hardware directly
-   inside devices or the gateway; use the Clock and Sensor interfaces.
+4. **Interfaces, not hardware.** Sensors, clocks and key access go through the interfaces in `trusttwin.common`,
+   and the ESP32 firmware speaks the same message format, so the emulated and then the real boards replace the
+   Python devices without changing the gateway. Do not call `time.time()` or read hardware directly inside devices
+   or the gateway; use the Clock and Sensor interfaces.
 5. **Reproducibility.** Every experiment uses a fixed seed and a config saved in `experiments/configs/`. Every number
    in the report comes from a script in `experiments/`. Never hand-edit files in `experiments/results/`.
-6. **Attack code safety.** Attacker code must enforce a hard rate cap and a kill switch, take a seeded config, log
-   every run, and only target `localhost` or an explicitly configured isolated broker. Never add defaults that
-   point at public brokers or other hosts. See [SECURITY.md](SECURITY.md).
+6. **Attack code safety.** Attacker code, including device attacks run on the emulated boards, must enforce a hard
+   rate cap and a kill switch, take a seeded config, log every run, and only target `localhost` or an explicitly
+   configured isolated broker. Never add defaults that point at public brokers or other hosts. See
+   [SECURITY.md](SECURITY.md).
 7. **Message format.** Once message format v1 is frozen ([docs/message-spec.md](docs/message-spec.md), contract C1),
    it is the only wire format. Changing it needs a decision record in `docs/decisions/`.
 8. **Physics.** Compare the 10 W reference and 100 W main panels through each panel's rated Isc and coefficients,
@@ -107,14 +114,16 @@ both files in the same PR as the work.
 Work is organised as tasks (`P<n>.<m>`), one cohesive job each; anyone can take any task whose inputs are done
 ([docs/workflow.md](docs/workflow.md)). When helping a student with a task:
 
-- **Start** with `plan_board.py show <id>` (the `task-start` skill): read the task, its "done when", the handoffs of
-  every input, and the contracts it owns and uses. If an input is not done, say so before doing anything else.
+- **Start** with `plan_board.py show <id>` (the `task-start` skill): read the task, its output and "done when", the
+  handoffs of every earlier-phase input, and the contracts it owns and uses. If an input is not done, say so before
+  doing anything else. Same-phase links are built against the contract or a fixture, never waited for.
 - **Stay inside the task.** If a change would redesign a contract the task only uses (for example editing the
   message spec while working on CUSUM), stop and say so rather than doing it. Draft contracts change with a note to
   the tasks that use them; frozen ones need a decision record.
 - Match existing contracts in `trusttwin.common` instead of inventing parallel ones.
-- **Finish** with the handoff (the `task-handoff` skill), `plan_board.py done <id>`, and one PR carrying the code,
-  the handoff and the board change.
+- **Finish** with the handoff and the task's section of the phase's report chapter in `docs/report/` (the
+  `task-handoff` skill), `plan_board.py done <id>`, and one PR carrying the code, the handoff, the report section
+  and the board change.
 
 ## Code style
 
@@ -157,9 +166,9 @@ Work is organised as tasks (`P<n>.<m>`), one cohesive job each; anyone can take 
 - Never fake progress: no placeholder logic presented as done, no weakened or skipped tests, no `# noqa` or
   disabled ruff rules just to get green, no swallowed exceptions.
 - Don't change unrelated code. If you notice something else wrong, mention it instead of fixing it in the same PR.
-- A task is done when: its "done when" line is met, tests cover the change, pytest + ruff check +
-  ruff format --check pass, no secrets were introduced, docs are updated where an interface or the plan changed,
-  the handoff is written, and the final diff was reviewed.
+- A task is done when: its "done when" line is met and its output exists, tests cover the change, pytest + ruff
+  check + ruff format --check pass, no secrets were introduced, docs are updated where an interface or the plan
+  changed, the handoff and report section are written, and the final diff was reviewed.
 
 ## Finishing a task: the report
 
@@ -206,3 +215,6 @@ editing a skill, run the sync script and commit both folders.
 - The team works mostly on Windows. Paths in code use `pathlib`; scripts must not assume bash. Line endings are
   normalised to LF by `.gitattributes`.
 - Mosquitto runs locally on the gateway laptop (`broker/mosquitto.conf`, localhost only until TLS in P2.1).
+- Hardware simulation (decision 0010): Wokwi for VS Code needs each person's free open-source license (renewed every
+  30 days); esp32sim needs none. Firmware builds with Arduino-ESP32 3.3.x; the commands are in `hardware/README.md`
+  once P0.8 lands.
