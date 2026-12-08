@@ -1,7 +1,7 @@
 # Plan of record: Trust-Aware Digital Twin for Solar Microgrids
 
-The **scope** (sections 1–2) was agreed on 4 Dec 2026 and approved by the supervisor (summary:
-[`references/supervisor-approved-summary-2026-12-04.pdf`](references/supervisor-approved-summary-2026-12-04.pdf)).
+The **scope** (sections 1–2) was agreed on 4 Dec 2026 and approved by the supervisor. The summary, updated on 8 Dec with the
+new work plan, is [`references/supervisor-summary-updated-2026-12-08.pdf`](references/supervisor-summary-updated-2026-12-08.pdf).
 The **structure** (sections 3–4) was revised on 8 Dec 2026 for eight people and a virtual-hardware track
 ([decision 0009](decisions/0009-plan-v2-eight-tasks-and-virtual-hardware.md)); the scope did not change.
 
