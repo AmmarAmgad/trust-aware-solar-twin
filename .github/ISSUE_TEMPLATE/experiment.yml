@@ -1,5 +1,5 @@
 name: Experiment
-description: One of the experiments in docs/experiments.md (1–18) or an ablation run
+description: One of the experiments in docs/experiments.md (1–22) or an ablation run
 labels: ["experiment"]
 body:
   - type: input
@@ -18,6 +18,12 @@ body:
         - label: C — twin only
         - label: D — twin + AI
         - label: E — full system with reference panel
+  - type: dropdown
+    id: path
+    attributes:
+      label: Run path
+      options: ["Python devices", "Emulated firmware (HIL)", "Both", "Real boards (P6)"]
+    validations: {required: true}
   - type: input
     id: config
     attributes:

@@ -66,3 +66,6 @@ desktop.ini
 # Personal AI-agent notes
 CLAUDE.local.md
 AGENTS.local.md
+
+# --- Local tool output ---
+.playwright-mcp/

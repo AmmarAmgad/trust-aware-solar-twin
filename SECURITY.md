@@ -6,8 +6,9 @@ This project builds attack tools and handles signing keys. These rules are not o
 
 - **Never commit** a key, certificate, private CA, password, token, API key or `.env` file. `.gitignore` blocks the usual
   file types and CI fails if one gets through, but the rule is yours to keep.
-- In the software stage every device uses a **development-only key**, loaded through its own `KeyProvider`
-  instance. The main panel and the reference panel **never share a key** (split-key design, see
+- In simulation every device uses a **development-only key**, loaded through its own `KeyProvider`
+  instance. Firmware for the simulators may contain only placeholder keys starting with `SIM-ONLY-NOT-A-REAL-KEY`;
+  real boards get their own keys by provisioning (P6.4), never from source. The main panel and the reference panel **never share a key** (split-key design, see
   [`docs/decisions/0003-split-key-reference-panel.md`](docs/decisions/0003-split-key-reference-panel.md)).
 - Keys and secrets never appear in logs, test output, screenshots or the dashboard.
 - **Gemini API key** (assistant, task P4.6): read from `.env` on the server only. It is never sent to the browser,
@@ -18,7 +19,8 @@ This project builds attack tools and handles signing keys. These rules are not o
 
 ## Running attacks
 
-Every attack, including the clock-shift, MQTT broker and stealthy-drift attacks, runs only when **all** of these hold:
+Every attack, including the clock-shift, MQTT broker, stealthy-drift and device attacks on the emulated boards, runs
+only when **all** of these hold:
 
 1. **Isolated network**: the local broker on your laptop (or, in P6, an isolated lab network). Never the university
    network, never a public broker, never anyone else's device, never the hosted dashboard or the Gemini API.
@@ -43,4 +45,5 @@ into each board.
 ## Reporting a problem
 
 Found a leaked secret, an unsafe attack setup or a vulnerability in our own code? Tell Ammar directly (not in a
-public channel), then open a private note or issue once it is contained.
+public channel). The repository is public: do not open a public issue about an unfixed vulnerability; use GitHub's
+private vulnerability reporting (Security tab → "Report a vulnerability") if it is enabled, or tell Ammar.

@@ -224,6 +224,9 @@ index();
 const phaseOf = (id) => id.split(".")[0];
 const phaseById = (id) => PLAN.phases.find((p) => p.id === id);
 const unlocks = (id) => PLAN.tasks.filter((t) => t.deps.includes(id)).map((t) => t.id);
+// Same-phase links (decision 0009): not waited for; work against the contract, join at the end of the phase.
+const links = (t) => t.links || [];
+const linked = (id) => [...new Set([...links(byId[id]), ...PLAN.tasks.filter((t) => links(t).includes(id)).map((t) => t.id)])].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
 const isDone = (id) => byId[id] && byId[id].status === "done";
 const state = (t) => { const s = t.status || "todo"; if (s === "done" || s === "doing") return s; return t.deps.every(isDone) ? "ready" : "blocked"; };
 const handoffPath = (id) => byId[id]?.handoff || `docs/handoff/${phaseOf(id)}/${id}.md`;
@@ -237,8 +240,8 @@ const depChip = (id) => `<button type="button" class="dep ${isDone(id) ? "done" 
 const handBtn = (t, small = true) => t.handoff
   ? `<a class="btn ${small ? "sm" : ""}" href="${esc(url(t.handoff))}" target="_blank" rel="noopener">Open handoff ↗</a>`
   : `<span class="btn ${small ? "sm" : ""}" aria-disabled="true">No handoff yet</span>`;
-// Branch type from AGENTS.md: P0 produces design documents, the EXP track produces experiments, the rest is code.
-const branchType = (t) => phaseOf(t.id) === "P0" ? "docs" : t.track === "EXP" ? "exp" : "feat";
+// Branch type from AGENTS.md: a task's own `type` if set, else docs for P0, exp for the EXP track, feat for code.
+const branchType = (t) => t.type || (phaseOf(t.id) === "P0" ? "docs" : t.track === "EXP" ? "exp" : "feat");
 const issueTag = (t) => t.issue ? `<span class="iss" title="GitHub issue">#${esc(t.issue)}</span>` : "";
 const slug = (s) => s.toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 const ownerSelect = (t, cls = "sm") => `<select class="${cls}" data-owner="${t.id}" aria-label="Owner of ${t.id}" ${LIVE ? "" : RO}>
@@ -255,7 +258,7 @@ function promptFor(t) {
   const who = t.owner || me || "<your name>";
   const contract = (c) => { const k = PLAN.contracts.find((x) => x.id === c); return `${c} ${k.name} (${k.file}, ${k.status})`; };
   const deps = t.deps.map((d) => { const x = byId[d]; return `   - ${d} ${x.title}: ${handoffPath(d)}${x.status === "done" ? "" : "  [NOT DONE YET: stop and tell me before relying on it]"}`; });
-  const sameP = t.deps.filter((d) => phaseOf(d) === p.id);
+  const sameP = linked(t.id);
   const u = unlocks(t.id).map((id) => `${id} ${byId[id].title}`);
   return [
 `You are helping ${who} with task ${t.id} "${t.title}" in this repo (Trust-Aware Digital Twin for Solar Microgrids).`,
@@ -263,6 +266,7 @@ function promptFor(t) {
 `PHASE     ${p.id} ${p.name}: ${p.goal}`,
 `TRACK     ${PLAN.tracks[t.track].name}`,
 `TASK      ${t.summary}`,
+`OUTPUT    ${t.output || "-"}`,
 `DONE WHEN ${t.done}`,
 ``,
 `1. Read first, before writing anything:`,
@@ -270,9 +274,10 @@ function promptFor(t) {
 `   - The task on the board: ${CLI} show ${t.id}`,
 `   - The rules in .github/instructions/ for every folder you will touch`,
 ``,
-`2. Where the flow comes from. Read the handoffs of the tasks this one depends on:`,
+`2. Where the flow comes from. Read the handoffs of the earlier-phase tasks this one continues from:`,
 ...(deps.length ? deps : [`   - none: this task starts from the plan (docs/plan.md)`]),
-...(sameP.length ? [`   (${sameP.join(", ")} ${sameP.length > 1 ? "are" : "is"} in the same phase: wait until ${sameP.length > 1 ? "they are" : "it is"} done.)`] : []),
+...(sameP.length ? [`   Same phase, starting at the same time: ${sameP.map((x) => `${x} ${byId[x].title}`).join("; ")}.`,
+  `   Do not wait for them: work against the shared contract or a small fixture, and join the real parts at the end of the phase.`] : []),
 ``,
 `3. Contracts (dashboard section "Cross-track contracts"):`,
 `   - This task owns: ${(t.owns || []).map(contract).join("; ") || "none"}`,
@@ -288,6 +293,7 @@ function promptFor(t) {
 `   - Stay inside this task. If the work needs another task's area, stop and say so.`,
 `   - Add tests; run uv run pytest, uv run ruff check . and uv run ruff format --check .`,
 `   - Write the handoff at ${handoffPath(t.id)} from ${PLAN.meta.handoffTemplate || "docs/handoff/TEMPLATE.md"}`,
+`   - Add this task's section to the ${p.id} report chapter in docs/report/ (${p.chapter || "see docs/report/README.md"})`,
 `   - Mark it done: ${CLI} done ${t.id}  (commit docs/dashboard/plan-data.js and docs/plan-tasks.md in the same PR)`,
 `   - Push, open a PR into dev${t.issue ? ` with "Closes #${t.issue}"` : ""}, give me the link and stop. Do not merge.`,
 ``,
@@ -309,7 +315,7 @@ const NAV = [
 ];
 // Section numbers come from NAV, so the sidebar and the headings always agree.
 const NUM = Object.fromEntries(NAV.flatMap(([, items]) => items).map(([id], i) => [id, String(i + 1).padStart(2, "0")]));
-const LINKS = [["Plan", "docs/plan.md"], ["Plan PDF", "docs/references/plan-2026-12-04.pdf"], ["Decisions", "docs/decisions/README.md"]];
+const LINKS = [["Plan", "docs/plan.md"], ["Workflow", "docs/workflow.md"], ["Approved summary", "docs/references/supervisor-approved-summary-2026-12-04.pdf"], ["Decisions", "docs/decisions/README.md"]];
 function renderSide() {
   const counts = { mine: me ? PLAN.tasks.filter((t) => t.owner === me && t.status !== "done").length : "", ready: PLAN.tasks.filter((t) => state(t) === "ready").length, table: PLAN.tasks.length, contracts: PLAN.contracts.length };
   $("#side").innerHTML = `
@@ -377,7 +383,7 @@ function render() {
   </section>
 
   <section class="panel" id="ready">
-    <div class="sec-head"><h2><span>${NUM.ready}</span>Ready to pick up</h2><span class="tag">Every input is done · take one, read its input handoffs, start</span></div>
+    <div class="sec-head"><h2><span>${NUM.ready}</span>Ready to pick up</h2><span class="tag">Every earlier-phase input is done · one per person per phase · read its input handoffs, start</span></div>
     <div class="grid-cards">${all.filter((t) => state(t) === "ready").map((t) => taskCard(t, { owner: true })).join("") || `<div class="empty">Nothing ready. Finish an in-progress task to unlock the next ones.</div>`}</div>
   </section>
 
@@ -399,7 +405,7 @@ function render() {
   </section>
 
   <section class="panel" id="table">
-    <div class="sec-head"><h2><span>${NUM.table}</span>Master dependency table</h2><span class="tag">Depends on → task → unlocks</span></div>
+    <div class="sec-head"><h2><span>${NUM.table}</span>Master dependency table</h2><span class="tag">Continues from → task → unlocks · same-phase tasks start together</span></div>
     <div class="filters">
       <input id="fq" type="search" placeholder="Search tasks, ids, owners…" aria-label="Search tasks" value="${esc(filters.q)}">
       <select id="fphase" aria-label="Filter by phase"><option value="">All phases</option>${PLAN.phases.map((p) => `<option value="${p.id}" ${filters.phase === p.id ? "selected" : ""}>${p.id} · ${esc(p.name)}</option>`).join("")}</select>
@@ -408,7 +414,7 @@ function render() {
       <select id="fowner" aria-label="Filter by owner"><option value="">Everyone</option><option value="-" ${filters.owner === "-" ? "selected" : ""}>Unassigned</option>${PLAN.meta.team.map((m) => `<option ${filters.owner === m ? "selected" : ""}>${esc(m)}</option>`).join("")}</select>
     </div>
     <div class="tbl-wrap"><table>
-      <thead><tr><th scope="col"><span class="sr">Done</span></th><th scope="col">ID</th><th scope="col">Task</th><th scope="col">Track</th><th scope="col">Depends on</th><th scope="col">Unlocks</th><th scope="col">Owner</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead>
+      <thead><tr><th scope="col"><span class="sr">Done</span></th><th scope="col">ID</th><th scope="col">Task</th><th scope="col">Track</th><th scope="col">Continues from · <span style="font-weight:400">with (same phase)</span></th><th scope="col">Unlocks</th><th scope="col">Owner</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead>
       <tbody id="tbody"></tbody>
     </table></div>
   </section>
@@ -451,7 +457,7 @@ function render() {
       <div class="step"><div class="k">4 · SHARE IT</div><p style="margin:6px 0 0;color:var(--muted)">Changes are local until committed. Every change rewrites <code>plan-data.js</code> and <code>docs/plan-tasks.md</code>; put both in the same PR as the work; everyone sees it once the PR is merged into <code>dev</code>.</p></div>
     </div>
     <ul style="margin:16px 0 0;padding-left:18px;color:var(--muted)">
-      <li>Rules the tool enforces: owners must be on the team; a task starts only when every input is done; a task is done only when its handoff file <code>docs/handoff/P&lt;n&gt;/P&lt;n&gt;.&lt;m&gt;.md</code> exists.</li>
+      <li>Rules the tool enforces: owners must be on the team; one task per person per phase; a task starts only when every earlier-phase input is done (same-phase tasks start together); a task is done only when its handoff file <code>docs/handoff/P&lt;n&gt;/P&lt;n&gt;.&lt;m&gt;.md</code> exists.</li>
       <li>Starting a task? Open it, press <b>Copy prompt</b>, and paste it into Claude Code. The prompt points to the inputs, handoffs, contracts and workflow.</li>
       <li>Dependencies change only through a record in <code>docs/decisions/</code>. Check the plan with <code>${CLI} check</code>.</li>
     </ul>
@@ -475,7 +481,7 @@ function taskCard(t, { owner = false, acts = true } = {}) {
   return `<div class="card" style="--tc:${tc(t)}" data-open="${t.id}" tabindex="0" role="button" aria-label="${t.id} ${esc(t.title)}">
     <div class="r1"><span class="id">${t.id} ${issueTag(t)}</span>${stChip(t)}</div>
     <div class="t">${esc(t.title)}</div>
-    <div class="after">${t.deps.length ? "after " + t.deps.join(", ") : "no inputs: start any time"}</div>
+    <div class="after">${t.deps.length ? "after " + t.deps.join(", ") : "no earlier inputs"}${links(t).length ? ` · with ${links(t).join(", ")}` : ""}</div>
     ${acts ? `<div class="acts">${owner ? ownerSelect(t) : ""}<button type="button" class="btn sm" data-prompt="${t.id}">⧉ Copy prompt</button></div>` : ""}
   </div>`;
 }
@@ -484,7 +490,9 @@ function renderMine() {
   const head = `<div class="sec-head"><h2><span>${NUM.mine}</span>My tasks</h2><span class="tag">${me ? `${esc(me)} · what you own and what you can take next` : "Pick your name in the sidebar"}</span></div>`;
   if (!me) return head + `<div class="empty">Choose who you are in the sidebar (“I am”). Your tasks, and the ones you can take next, show up here.</div>`;
   const mine = PLAN.tasks.filter((t) => t.owner === me).sort((a, b) => ORDER[state(a)] - ORDER[state(b)]);
-  const next = PLAN.tasks.filter((t) => !t.owner && state(t) === "ready");
+  // One task per person per phase: hide phases where this person already has a task.
+  const busy = new Set(mine.map((t) => phaseOf(t.id)));
+  const next = PLAN.tasks.filter((t) => !t.owner && state(t) === "ready" && !busy.has(phaseOf(t.id)));
   return head + `
     <div class="mine-head">${avatar(me)}<span class="chip st-doing">${mine.filter((t) => state(t) === "doing").length} in progress</span><span class="chip st-done">${mine.filter((t) => t.status === "done").length} done</span></div>
     <div class="grid-cards">${mine.map((t) => taskCard(t)).join("") || `<div class="empty">You have no tasks yet. Take one from the list below.</div>`}</div>
@@ -510,14 +518,14 @@ function renderTable() {
     (!filters.track || t.track === filters.track) &&
     (!filters.status || state(t) === filters.status) &&
     (!filters.owner || (filters.owner === "-" ? !t.owner : t.owner === filters.owner)) &&
-    (!q || [t.id, t.title, t.summary, t.owner].join(" ").toLowerCase().includes(q)));
+    (!q || [t.id, t.title, t.summary, t.output, t.owner].join(" ").toLowerCase().includes(q)));
   $("#tbody").innerHTML = rows.map((t) => { const u = unlocks(t.id); return `
     <tr class="${t.status === "done" ? "is-done" : ""}" data-open="${t.id}" tabindex="0">
       <td><span class="chk ${t.status === "done" ? "on" : ""}" aria-label="${t.status === "done" ? "Done" : "Not done"}">${t.status === "done" ? "✓" : ""}</span></td>
       <td class="mono" style="font-weight:700;color:${tc(t)};white-space:nowrap">${t.id}<div>${issueTag(t)}</div></td>
       <td class="tcell"><div style="font-weight:600">${esc(t.title)}</div><div style="color:var(--muted);font-size:12.5px;margin-top:2px">${esc(t.summary)}</div></td>
       <td>${trk(t.track)}</td>
-      <td><div class="deps">${t.deps.map(depChip).join("") || '<span class="mono" style="color:var(--dim)">—</span>'}</div></td>
+      <td><div class="deps">${t.deps.map(depChip).join("") || '<span class="mono" style="color:var(--dim)">—</span>'}${links(t).length ? `<span class="mono" style="color:var(--dim);font-size:11px">with</span>${links(t).map(depChip).join("")}` : ""}</div></td>
       <td><div class="deps">${u.map(depChip).join("") || '<span class="mono" style="color:var(--dim)">—</span>'}</div></td>
       <td>${ownerSelect(t)}</td>
       <td>${stChip(t)}</td>
@@ -527,7 +535,7 @@ function renderTable() {
 
 function renderFlow() {
   const p = phaseById(flowPhase);
-  $("#flowGoal").textContent = `${p.id} · ${p.name} — ${p.goal}`;
+  $("#flowGoal").textContent = `${p.id} · ${p.name} — ${p.goal}${p.chapter ? `  ·  Report chapter: ${p.chapter}` : ""}${p.note ? `  ·  ${p.note}` : ""}`;
   const mine = PLAN.tasks.filter((t) => phaseOf(t.id) === p.id);
   const mineIds = new Set(mine.map((t) => t.id));
   const inputs = [...new Set(mine.flatMap((t) => t.deps).filter((d) => !mineIds.has(d)))].sort();
@@ -536,7 +544,7 @@ function renderFlow() {
     <button type="button" class="card" style="--tc:${tc(t)}" data-open="${t.id}" data-node="${t.id}">
       <div class="r1"><span class="id">${t.id} ${issueTag(t)}</span>${stChip(t)}</div>
       <div class="t">${esc(t.title)}</div>
-      ${main ? `<div class="after">${t.owner ? esc(t.owner) : "unassigned"}${t.deps.some((d) => mineIds.has(d)) ? ` · after ${t.deps.filter((d) => mineIds.has(d)).join(", ")} (same phase)` : ""}</div>` : ""}
+      ${main ? `<div class="after">${t.owner ? esc(t.owner) : "unassigned"}${links(t).length ? ` · with ${links(t).join(", ")}` : ""}</div>` : ""}
     </button>`;
   $("#flowGrid").innerHTML = `
     <svg id="edges" aria-hidden="true"></svg>
@@ -555,7 +563,8 @@ function drawEdges() {
   const edges = [], inner = [];
   cols[1].querySelectorAll("[data-node]").forEach((m) => {
     const t = byId[m.dataset.node];
-    t.deps.forEach((d) => { const s = node(0, d); if (s) edges.push([s, m, d, t.id]); const i = node(1, d); if (i) inner.push([i, m, d, t.id]); });
+    t.deps.forEach((d) => { const s = node(0, d); if (s) edges.push([s, m, d, t.id]); });
+    links(t).forEach((d) => { const i = node(1, d); if (i) inner.push([i, m, d, t.id]); });
     unlocks(t.id).forEach((u) => { const e = node(2, u); if (e) edges.push([m, e, t.id, u]); });
   });
   const across = edges.map(([a, b, from, to]) => {
@@ -565,7 +574,7 @@ function drawEdges() {
     const dx = (x2 - x1) / 2;
     return `<path class="edge" data-from="${from}" data-to="${to}" stroke="${tc(byId[to])}" d="M${x1} ${y1} C${x1 + dx} ${y1},${x2 - dx} ${y2},${x2} ${y2}"/>`;
   });
-  // Order inside the phase: arcs on the left of the middle column, from the earlier task down to the later one.
+  // Same-phase links: arcs on the left of the middle column. Not an order: these tasks start together and join at the end.
   const within = inner.map(([a, b, from, to]) => {
     const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
     const x1 = ra.left - fb.left, y1 = ra.top + ra.height * 0.62 - fb.top;
@@ -602,6 +611,7 @@ function openTask(id, focus = true) {
     <h2>${esc(t.title)}</h2>
     <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">${stChip(t)} ${trk(t.track)}</div>
     <p style="margin:0;color:var(--muted)">${esc(t.summary)}</p>
+    <div class="box"><div class="tag" style="margin-bottom:4px">Output</div>${esc(t.output || "—")}</div>
     <div class="box"><div class="tag" style="margin-bottom:4px">Done when</div>${esc(t.done)}</div>
     <div class="box"><div class="kv">
       <span class="k">Owner</span><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${ownerSelect(t, "")}${me && t.owner !== me && LIVE ? `<button type="button" class="btn sm primary" data-take="${t.id}">Take it (${esc(me)})</button>` : ""}</div>
@@ -611,6 +621,7 @@ function openTask(id, focus = true) {
         <option value="done" ${s === "done" ? "selected" : ""}>Done</option></select></div>
       <span class="k">Issue</span>${LIVE ? `<input type="number" min="1" data-issue="${t.id}" value="${esc(t.issue || "")}" placeholder="#" style="width:110px" aria-label="Issue number for ${t.id}">` : `<span>${t.issue ? `#${esc(t.issue)}` : "—"}</span>`}
       ${t.issue ? `<span class="k"></span><a href="${esc(PLAN.meta.repo)}/issues/${esc(t.issue)}" target="_blank" rel="noopener">Open issue #${esc(t.issue)} ↗</a>` : ""}
+      <span class="k">Same phase</span><div class="deps">${linked(id).map(depChip).join("") || "—"}</div>
       <span class="k">Unlocks</span><div class="deps">${u.map(depChip).join("") || "—"}</div>
       ${contracts(t.owns, "Owns")}
       ${contracts(t.uses, "Uses")}
@@ -620,8 +631,9 @@ ${CLI} assign ${t.id} ${me || "<name>"}
 ${CLI} start ${t.id}
 ${CLI} done ${t.id}</div>`}</div>
     <div class="box">
-      <div class="tag" style="margin-bottom:6px">Read these handoffs first</div>
-      ${t.deps.length ? t.deps.map((d) => `<div class="hand"><span><span class="mono" style="font-weight:700;color:${tc(byId[d])}">${d}</span> ${esc(byId[d].title)}</span>${handBtn(byId[d])}</div>`).join("") : `<div style="color:var(--muted)">No inputs: this task starts from the plan.</div>`}
+      <div class="tag" style="margin-bottom:6px">Read these handoffs first (earlier phases)</div>
+      ${t.deps.length ? t.deps.map((d) => `<div class="hand"><span><span class="mono" style="font-weight:700;color:${tc(byId[d])}">${d}</span> ${esc(byId[d].title)}</span>${handBtn(byId[d])}</div>`).join("") : `<div style="color:var(--muted)">No earlier inputs: this task starts from the plan.</div>`}
+      ${linked(id).length ? `<div style="color:var(--muted);font-size:12.5px;margin-top:8px">Same phase: ${linked(id).join(", ")} start at the same time. Work against the shared contract or a fixture; join the real parts at the end of the phase.</div>` : ""}
     </div>
     <div class="box"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px"><span class="tag">This task's handoff</span>${handBtn(t)}</div>
       <div class="mono" style="font-size:12px;color:var(--muted)">${esc(handoffPath(t.id))}${t.handoff ? "" : " · write it from docs/handoff/TEMPLATE.md before marking done"}</div></div>

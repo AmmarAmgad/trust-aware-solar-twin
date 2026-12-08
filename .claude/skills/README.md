@@ -21,8 +21,8 @@ Never edit `.agents/skills/` by hand. Where third-party skills came from: [`THIR
 | `dashboard` | "Open the dashboard": update from `dev`, run the editable board, share board changes as a PR |
 | `task-start` | Starting a task ("I'm starting P0.5"): board, input handoffs, contracts, plan, branch |
 | `experiment-run` | Adding or running an experiment, producing a table or figure, checking a reported number |
-| `task-handoff` | Finishing a task: handoff note, `plan_board.py done`, one PR with code + handoff + board |
-| `gate-check` | "Are we ready for the gate?", "what's left this phase?" |
+| `task-handoff` | Finishing a task: handoff note, report section, `plan_board.py done`, one PR with all of it |
+| `gate-check` | "Are we ready for the gate?", "what's left this phase?"; prepares `docs/gates/P<n>.md` |
 | `pr-ready` | Right before opening or updating a PR |
 | `pr-review` | When someone asks for a review of a PR or branch (read-only; reviews are optional) |
 

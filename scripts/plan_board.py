@@ -17,6 +17,16 @@ The data file is JSON wrapped as `window.PLAN = {...};` so the dashboard also op
 from disk (file://) in read-only mode. Changes are local until committed: put the board change
 in the same PR as the work.
 
+Two kinds of links between tasks (decision 0009):
+
+- `deps`: tasks in an earlier phase whose output this task builds on. A task can start only
+  when all of them are done, and their handoffs are what its owner reads first.
+- `links`: tasks in the same phase. All tasks of a phase start together, so these are not
+  waited for: the task works against the agreed contract or a fixture, and the owners join the
+  real parts at the end of the phase.
+
+Each person owns at most one task per phase, so the eight tasks of a phase go to eight people.
+
 Every save also regenerates docs/plan-tasks.md, the readable Markdown view of the same data, so the
 written plan and the dashboard never disagree. CI runs `check` to catch a stale copy.
 """
@@ -45,6 +55,7 @@ HEADER = """\
 // so humans and agents follow the same rules. Dependencies change only via docs/decisions/.
 """
 STATUSES = ("todo", "doing", "done")
+BRANCH_TYPES = ("feat", "fix", "docs", "test", "exp", "chore")
 MAX_BODY = 16 * 1024
 
 
@@ -109,9 +120,14 @@ def render_markdown(plan: dict[str, Any]) -> str:
         "     Do not edit by hand: change the board (dashboard or CLI) and this file is",
         "     rewritten. CI checks it is in sync. -->",
         "",
-        "The narrative plan is [plan.md](plan.md). This file is the task list behind the",
-        "[dev dashboard](dashboard/index.html). Every task's handoff goes to",
-        "`docs/handoff/P<n>/P<n>.<m>.md` ([template](handoff/TEMPLATE.md)).",
+        "The narrative plan is [plan.md](plan.md); how we work is [workflow.md](workflow.md).",
+        "This file is the task list behind the [dev dashboard](dashboard/index.html). Every",
+        "task's handoff goes to `docs/handoff/P<n>/P<n>.<m>.md` ([template](handoff/TEMPLATE.md)).",
+        "",
+        "*Continues from* lists earlier-phase tasks: the task starts when they are done, and",
+        "their handoffs are read first. *Same phase* lists tasks that start at the same time:",
+        "work against the shared contract or a fixture, and join the real parts at the end of",
+        "the phase. Each person owns one task per phase.",
         "",
         f"Team: {', '.join(plan['meta']['team'])}.",
         "",
@@ -126,19 +142,24 @@ def render_markdown(plan: dict[str, Any]) -> str:
         out.append(f"| {p['id']} | {_cell(p['name'])} | {_cell(p['goal'])} | {done}/{len(ts)} |")
     for p in plan["phases"]:
         out += ["", f"## {p['id']} · {p['name']}", "", f"**Goal:** {p['goal']}", ""]
+        if p.get("note"):
+            out += [p["note"], ""]
         out += [
-            "| ID | Task | Track | Depends on | Unlocks | Done when | Owner | Status |",
-            "|---|---|---|---|---|---|---|---|",
+            "| ID | Task | Track | Continues from | Same phase | Output | Done when "
+            "| Owner | Status |",
+            "|---|---|---|---|---|---|---|---|---|",
         ]
         for t in (t for t in plan["tasks"] if phase_of(t["id"]) == p["id"]):
             out.append(
                 f"| {t['id']} | **{_cell(t['title'])}**<br>{_cell(t['summary'])} "
                 f"| {tracks[t['track']]['name']} | {', '.join(t['deps']) or '—'} "
-                f"| {', '.join(unlocks(plan, t['id'])) or '—'} | {_cell(t['done'])} "
-                f"| {t.get('owner', '—')} | {status[state(plan, t['id'])]} |"
+                f"| {', '.join(t.get('links', [])) or '—'} | {_cell(t.get('output', '—'))} "
+                f"| {_cell(t['done'])} | {t.get('owner', '—')} | {status[state(plan, t['id'])]} |"
             )
         out += ["", f"**Gate {p['id']}:**", ""]
         out += [f"- [{'x' if g.get('done') else ' '}] {g['text']}" for g in p["gate"]]
+        if p.get("chapter"):
+            out += ["", f"**Report chapter:** {p['chapter']}"]
     out += ["", "## Required features (supervisor)", "", "| Feature | Tasks |", "|---|---|"]
     for f in plan["features"]:
         names = ", ".join(f"{x} {by_id[x]['title']}" for x in f["tasks"])
@@ -194,6 +215,36 @@ def unlocks(plan: dict[str, Any], task_id: str) -> list[str]:
     return [t["id"] for t in plan["tasks"] if task_id in t["deps"]]
 
 
+def linked(plan: dict[str, Any], task_id: str) -> list[str]:
+    """Same-phase tasks connected to this one, in either direction."""
+    task = tasks_by_id(plan)[task_id]
+    back = [t["id"] for t in plan["tasks"] if task_id in t.get("links", [])]
+    return sorted(set(task.get("links", [])) | set(back), key=_order)
+
+
+def _order(task_id: str) -> tuple[int, int]:
+    phase, num = task_id[1:].split(".")
+    return int(phase), int(num)
+
+
+def branch_type(task: dict[str, Any]) -> str:
+    """Branch prefix from AGENTS.md: a task's `type` if set, else docs (P0), exp (EXP), feat."""
+    if task.get("type"):
+        return task["type"]
+    if phase_of(task["id"]) == "P0":
+        return "docs"
+    return "exp" if task["track"] == "EXP" else "feat"
+
+
+def _owner_clash(plan: dict[str, Any], task_id: str, owner: str) -> str | None:
+    """The other task this owner already holds in the same phase, if any."""
+    phase = phase_of(task_id)
+    for t in plan["tasks"]:
+        if t["id"] != task_id and t.get("owner") == owner and phase_of(t["id"]) == phase:
+            return t["id"]
+    return None
+
+
 def handoff_path(task_id: str) -> str:
     return f"docs/handoff/{phase_of(task_id)}/{task_id}.md"
 
@@ -222,11 +273,23 @@ def validate(plan: dict[str, Any]) -> list[str]:
         for c in t.get("owns", []) + t.get("uses", []):
             if c not in contracts:
                 errors.append(f"{tid}: unknown contract {c}")
+        if t.get("type") and t["type"] not in BRANCH_TYPES:
+            errors.append(f"{tid}: bad branch type {t['type']!r}")
+        here = phase_order.index(phase_of(tid))
         for d in t["deps"]:
             if d not in by_id:
                 errors.append(f"{tid}: unknown dependency {d}")
-            elif phase_order.index(phase_of(d)) > phase_order.index(phase_of(tid)):
+            elif phase_order.index(phase_of(d)) > here:
                 errors.append(f"{tid}: depends on later task {d}")
+            elif phase_of(d) == phase_of(tid):
+                errors.append(f"{tid}: {d} is in the same phase; list it under links, not deps")
+        for x in t.get("links", []):
+            if x not in by_id:
+                errors.append(f"{tid}: unknown link {x}")
+            elif x == tid or phase_of(x) != phase_of(tid):
+                errors.append(f"{tid}: link {x} must be another task in the same phase")
+        if t.get("owner") and _owner_clash(plan, tid, t["owner"]):
+            errors.append(f"{tid}: {t['owner']} already owns another task in {phase_of(tid)}")
     for f in plan["features"]:
         errors += [f"feature {f['id']}: unknown task {x}" for x in f["tasks"] if x not in by_id]
     errors += _cycles(by_id)
@@ -264,6 +327,12 @@ def assign(plan: dict[str, Any], task_id: str, owner: str | None) -> dict[str, A
         return task
     if owner not in plan["meta"]["team"]:
         raise PlanError(f"{owner!r} is not on the team: {', '.join(plan['meta']['team'])}")
+    clash = _owner_clash(plan, task["id"], owner)
+    if clash:
+        raise PlanError(
+            f"{owner} already owns {clash} in {phase_of(task['id'])}; one task per person per "
+            "phase (unassign it first)"
+        )
     task["owner"] = owner
     return task
 
@@ -467,7 +536,7 @@ def _show(plan: dict[str, Any], t: dict[str, Any]) -> str:
         f"{t['id']} {t['title']}  [{state(plan, t['id'])}]  owner: {t.get('owner', '-')}",
         f"  {t['summary']}",
         f"  done when: {t['done']}",
-        "  read these handoffs first:",
+        "  read these handoffs first (earlier phases):",
     ]
     for d in t["deps"]:
         dt_ = by_id[d]
@@ -475,12 +544,20 @@ def _show(plan: dict[str, Any], t: dict[str, Any]) -> str:
         lines.append(f"    {d} {dt_['title']}: {where}")
     if not t["deps"]:
         lines.append("    none: starts from the plan")
+    same = linked(plan, t["id"])
+    lines.append(
+        f"  same phase (work against the contract, join at the end): {', '.join(same) or '-'}"
+    )
     lines.append(f"  unlocks: {', '.join(unlocks(plan, t['id'])) or '-'}")
     lines.append(
         f"  owns: {', '.join(t.get('owns', [])) or '-'}   uses: "
         f"{', '.join(t.get('uses', [])) or '-'}"
     )
+    lines.append(f"  output: {t.get('output', '-')}")
     lines.append(f"  handoff to write: {t.get('handoff') or handoff_path(t['id'])}")
+    slug = "".join(c if c.isalnum() else "-" for c in t["title"].lower().replace("&", "and"))
+    slug = "-".join(x for x in slug.split("-") if x)
+    lines.append(f"  branch: {branch_type(t)}/{t['id'].lower()}-{slug}")
     return "\n".join(lines)
 
 
