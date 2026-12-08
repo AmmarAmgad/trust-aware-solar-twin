@@ -415,7 +415,8 @@ window.PLAN = {
       ],
       "uses": [],
       "type": "feat",
-      "issue": 12
+      "issue": 12,
+      "owner": "Asseel"
     },
     {
       "id": "P0.8",
