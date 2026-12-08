@@ -22,9 +22,18 @@ DAY = dt.date(2026, 1, 2)
 
 @pytest.fixture
 def board(tmp_path: Path) -> tuple[Path, dict]:
+    """A copy of the committed board with all task progress cleared.
+
+    The real board changes as people take and finish tasks; the rule tests must not depend
+    on who currently owns what, or they break the first time someone takes a task.
+    """
     data = tmp_path / "plan-data.js"
     shutil.copy(pb.DATA_FILE, data)
-    return data, pb.load_plan(data)
+    plan = pb.load_plan(data)
+    for task in plan["tasks"]:
+        for key in ("owner", "status", "handoff"):
+            task.pop(key, None)
+    return data, plan
 
 
 def _finish(plan: dict, root: Path, task_id: str, owner: str = "Ammar") -> None:
