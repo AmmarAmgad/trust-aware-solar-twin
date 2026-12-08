@@ -44,13 +44,13 @@ board stays the single source of truth.
 | Step | You | Board / repo |
 |---|---|---|
 | 1. Pick | Take your task for this phase ("Take it" on the dashboard, or tell the agent "I'm starting P1.3") | `plan_board.py assign P1.3 <name>` |
-| 2. Read | Read the task and the handoffs of the tasks it continues from | `plan_board.py show P1.3` |
+| 2. Read | Read the task, the handoffs of the tasks it continues from, and the handoffs of finished tasks that affect it | `plan_board.py show P1.3` |
 | 3. Plan | Agree the plan with your agent | `tasks/P1.3-PLAN.md` for anything bigger than one sitting |
 | 4. Start | Branch from `dev`, mark it in progress | `git switch -c feat/p1.3-plant-simulator` · `plan_board.py start P1.3 --owner <name>` |
 | 5. Build | Code or document with tests; run pytest, ruff check, ruff format --check | |
 | 6. Hand off | Write the handoff from [the template](handoff/TEMPLATE.md) and your section of the phase's report chapter | `docs/handoff/P1/P1.3.md` · `docs/report/` |
 | 7. Done | Mark it done (refused until the handoff exists) | `plan_board.py done P1.3` |
-| 8. PR | Open a PR into `dev` with `Closes #<issue>` | code, handoff, report section and board change in **one** PR |
+| 8. PR | Merge `origin/dev` into your branch, read any newly finished handoff that affects your task, then open a PR into `dev` with `Closes #<issue>` | `plan_board.py affected P1.3` · code, handoff, report section and board change in **one** PR |
 | 9. Merge | You merge on GitHub once CI is green | the task shows ✓ on the dashboard |
 
 The dashboard prompt (**Copy prompt** on any task) gives your agent all of this in one message.
@@ -64,6 +64,11 @@ The dashboard prompt (**Copy prompt** on any task) gives your agent all of this 
 - **Earlier-phase inputs not done?** You may read ahead and plan, but the board refuses `start` until they are.
 - **Same-phase links** are not inputs: never wait for them, and never build on their unmerged code. Use the
   contract or a fixture.
+- **Finished work that affects you.** When a task is marked done, the ids that start the lines of its handoff's
+  "For the next tasks" section are stored on the board. Any task named there, any task using or owning a contract
+  it owns or names, and its same-phase links then show "affected by" it: in `plan_board.py show`, on the
+  dashboard, in **Copy prompt** and before the PR. Nobody has to pass the message on, but the handoff has to name
+  them (see [the template](handoff/TEMPLATE.md)).
 - **Too big?** Split it into issues inside the same task; the task finishes when all of them are merged.
 - **Can't do your task this phase?** Tell the team early. Swap tasks with someone (the board allows one task per
   person per phase, so it is a swap, not a second task). If nobody can take it, raise it before the gate.

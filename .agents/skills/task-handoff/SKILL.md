@@ -25,8 +25,10 @@ uv run pytest && uv run ruff check . && uv run ruff format --check .
 - **How to use it:** the smallest example the next tasks need (a call, a CLI command, a config field).
 - **Verified:** the commands run this session and their result. Anything not run: `NOT_VERIFIED`.
 - **Known limits and open questions:** placeholders, assumptions, what a later task must replace.
-- **For the next tasks:** one line per task in "unlocks", and one per same-phase link: what the end-of-phase join
-  must check (the contract, the fixture you used).
+- **For the next tasks:** one line per task in "unlocks", one per same-phase link (what the end-of-phase join
+  must check: the contract, the fixture you used), and one for any other task your work changes something for.
+  Start every line with the ids in bold and a colon (`- **P2.3, C14:** ...`): `plan_board.py done` stores those
+  ids, and that is how the tasks hear about your work. A contract id reaches every task that owns or uses it.
 
 ## 3. Report section
 
@@ -44,6 +46,10 @@ a run or a results table). Numbers come from scripts in `experiments/`, never ty
 ```bash
 uv run python scripts/plan_board.py done P1.3    # refuses until the handoff exists; rewrites plan-tasks.md
 ```
+
+`done` prints the ids it took from "For the next tasks". Check they are every task and contract you meant to
+reach; "none found" means no line starts with bold ids. Edited the handoff afterwards? Run `done` again to refresh
+the list.
 
 Commit the handoff, the report section, `docs/dashboard/plan-data.js` and `docs/plan-tasks.md` with the code, then
 use `pr-ready`. The

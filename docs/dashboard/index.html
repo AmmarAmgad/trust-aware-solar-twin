@@ -123,6 +123,7 @@ button.chk{cursor:pointer}
 .card .id{font-family:var(--mono);font-weight:700;font-size:12px;color:var(--tc)}
 .card .t{font-weight:600;margin-top:3px;line-height:1.3}
 .card .after{font-family:var(--mono);font-size:11px;color:var(--muted);margin-top:5px}
+.card .aff{display:inline-block;font-family:var(--mono);font-size:11px;font-weight:700;color:var(--ready);background:rgba(255,210,63,.1);border:1px solid rgba(255,210,63,.35);border-radius:999px;padding:1px 8px;margin-top:6px}
 .card .acts{display:flex;gap:6px;margin-top:9px;flex-wrap:wrap}
 .grid-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
 .team{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(215px,1fr);gap:10px;overflow-x:auto;padding-bottom:6px}
@@ -192,6 +193,7 @@ tr.is-done td{background:rgba(61,220,132,.03)}
 .kv .k{font-family:var(--mono);font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
 .box{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:12px}
 .hand{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.hand .why{display:block;font-size:12px;color:var(--muted);margin-top:2px}
 .hand:last-child{border-bottom:0}
 .prompt{margin:0;max-height:340px;overflow:auto;white-space:pre-wrap;font:12px/1.55 var(--mono);color:#cfcfcf;background:#000;border:1px solid var(--line);border-radius:8px;padding:12px}
 .cli{font:12px/1.6 var(--mono);color:var(--muted);white-space:pre-wrap;margin:10px 0 0}
@@ -237,6 +239,21 @@ const linked = (id) => [...new Set([...links(byId[id]), ...PLAN.tasks.filter((t)
 const isDone = (id) => byId[id] && byId[id].status === "done";
 const state = (t) => { const s = t.status || "todo"; if (s === "done" || s === "doing") return s; return t.deps.every(isDone) ? "ready" : "blocked"; };
 const handoffPath = (id) => byId[id]?.handoff || `docs/handoff/${phaseOf(id)}/${id}.md`;
+// Done tasks that affect this one, with why: same rules as affected_by() in scripts/plan_board.py.
+// Earlier-phase inputs are left out (already required reading); `affects` is stored by `plan_board.py done`.
+const byOrder = (a, b) => a.localeCompare(b, undefined, { numeric: true });
+const affectedBy = (id) => {
+  const t = byId[id], uses = t.uses || [], owns = t.owns || [], same = linked(id);
+  return PLAN.tasks.filter((o) => o.id !== id && !t.deps.includes(o.id) && o.status === "done").sort((a, b) => byOrder(a.id, b.id)).map((o) => {
+    const r = [];
+    if (same.includes(o.id)) r.push("same-phase link");
+    for (const c of o.owns || []) { if (uses.includes(c)) r.push(`owns ${c}, which you use`); else if (owns.includes(c)) r.push(`owns ${c}, which you also own`); }
+    const named = o.affects || [];
+    if (named.includes(id)) r.push("its handoff names you");
+    for (const c of named) { if ((o.owns || []).includes(c)) continue; if (uses.includes(c)) r.push(`its handoff names ${c}, which you use`); else if (owns.includes(c)) r.push(`its handoff names ${c}, which you own`); }
+    return [o.id, r];
+  }).filter(([, r]) => r.length);
+};
 const mColor = (name) => MEMBER_COLORS[Math.max(0, PLAN.meta.team.indexOf(name)) % MEMBER_COLORS.length];
 const avatar = (name) => name ? `<span class="who"><span class="av" style="--mc:${mColor(name)}">${esc(name[0])}</span>${esc(name)}</span>` : `<span class="mono" style="color:var(--dim)">unassigned</span>`;
 const stChip = (t) => { const s = state(t); return `<span class="chip st-${s}">${s === "done" ? "✓ " : ""}${ST[s]}</span>`; };
@@ -266,6 +283,7 @@ function promptFor(t) {
   const contract = (c) => { const k = PLAN.contracts.find((x) => x.id === c); return `${c} ${k.name} (${k.file}, ${k.status})`; };
   const deps = t.deps.map((d) => { const x = byId[d]; return `   - ${d} ${x.title}: ${handoffPath(d)}${x.status === "done" ? "" : "  [NOT DONE YET: stop and tell me before relying on it]"}`; });
   const sameP = linked(t.id);
+  const aff = affectedBy(t.id).map(([id, r]) => `   - ${id} ${byId[id].title}: ${handoffPath(id)}  (${r.join("; ")})`);
   const u = unlocks(t.id).map((id) => `${id} ${byId[id].title}`);
   return [
 `You are helping ${who} with task ${t.id} "${t.title}" in this repo (Trust-Aware Digital Twin for Solar Microgrids).`,
@@ -283,6 +301,7 @@ function promptFor(t) {
 ``,
 `2. Where the flow comes from. Read the handoffs of the earlier-phase tasks this one continues from:`,
 ...(deps.length ? deps : [`   - none: this task starts from the plan (docs/plan.md)`]),
+...(aff.length ? [`   Also read these: already done, and they affect this task:`, ...aff] : []),
 ...(sameP.length ? [`   Same phase, starting at the same time: ${sameP.map((x) => `${x} ${byId[x].title}`).join("; ")}.`,
   `   Do not wait for them: work against the shared contract or a small fixture, and join the real parts at the end of the phase.`] : []),
 ``,
@@ -302,6 +321,7 @@ function promptFor(t) {
 `   - Write the handoff at ${handoffPath(t.id)} from ${PLAN.meta.handoffTemplate || "docs/handoff/TEMPLATE.md"}`,
 `   - Add this task's section to the ${p.id} report chapter in docs/report/ (${p.chapter || "see docs/report/README.md"})`,
 `   - Mark it done: ${CLI} done ${t.id}  (commit docs/dashboard/plan-data.js and docs/plan-tasks.md in the same PR)`,
+`   - Before the PR: git fetch origin, merge origin/dev, run ${CLI} affected ${t.id}, and read any handoff merged since you started that affects this task`,
 `   - Push, open a PR into dev${t.issue ? ` with "Closes #${t.issue}"` : ""}, give me the link and stop. Do not merge.`,
 ``,
 `End with the report format from AGENTS.md. Anything you did not run is NOT_VERIFIED.`,
@@ -481,6 +501,7 @@ function render() {
     </div>
     <ul style="margin:16px 0 0;padding-left:18px;color:var(--muted)">
       <li>Rules the tool enforces: owners must be on the team; one task per person per phase; a task starts only when every earlier-phase input is done (same-phase tasks start together); a task is done only when its handoff file <code>docs/handoff/P&lt;n&gt;/P&lt;n&gt;.&lt;m&gt;.md</code> exists.</li>
+      <li><b>⚑ affected by</b> on a card: a finished task changes something for this one (a same-phase link, a contract it owns or uses, or its handoff names it). Open the task to see why and read that handoff. It never blocks a start.</li>
       <li>Starting a task? Open it, press <b>Copy prompt</b>, and paste it into Claude Code. The prompt points to the inputs, handoffs, contracts and workflow.</li>
       <li>Dependencies change only through a record in <code>docs/decisions/</code>. Check the plan with <code>${CLI} check</code>.</li>
     </ul>
@@ -500,11 +521,21 @@ function renderNow() {
   return `<div class="now"><span class="tag">Nothing in progress</span><span style="color:var(--muted);font-size:13px">Ready to start:</span>${ready.map((t) => `<button type="button" class="dep" data-open="${t.id}" title="${esc(t.title)}">${t.id}</button>`).join("") || "—"}</div>`;
 }
 
+// "Affected by" badge on cards of tasks not yet done; the tooltip says why.
+function affBadge(t) {
+  if (t.status === "done") return "";
+  const a = affectedBy(t.id);
+  if (!a.length) return "";
+  const why = a.map(([id, r]) => `${id}: ${r.join("; ")}`).join("\n");
+  return `<div class="aff" title="${esc(why)}">⚑ affected by ${a.map(([id]) => id).join(", ")}</div>`;
+}
+
 function taskCard(t, { owner = false, acts = true } = {}) {
   return `<div class="card" style="--tc:${tc(t)}" data-open="${t.id}" tabindex="0" role="button" aria-label="${t.id} ${esc(t.title)}">
     <div class="r1"><span class="id">${t.id} ${issueTag(t)}</span>${stChip(t)}</div>
     <div class="t">${esc(t.title)}</div>
     <div class="after">${t.deps.length ? "after " + t.deps.join(", ") : "no earlier inputs"}${links(t).length ? ` · with ${links(t).join(", ")}` : ""}</div>
+    ${affBadge(t)}
     ${acts ? `<div class="acts">${owner ? ownerSelect(t) : ""}<button type="button" class="btn sm" data-prompt="${t.id}">⧉ Copy prompt</button></div>` : ""}
   </div>`;
 }
@@ -646,6 +677,7 @@ function openTask(id, focus = true) {
       ${t.issue ? `<span class="k"></span><a href="${esc(PLAN.meta.repo)}/issues/${esc(t.issue)}" target="_blank" rel="noopener">Open issue #${esc(t.issue)} ↗</a>` : ""}
       <span class="k">Same phase</span><div class="deps">${linked(id).map(depChip).join("") || "—"}</div>
       <span class="k">Unlocks</span><div class="deps">${u.map(depChip).join("") || "—"}</div>
+      ${t.affects && t.affects.length ? `<span class="k">Affects</span><div class="deps">${t.affects.map((x) => byId[x] ? depChip(x) : `<span class="chip st-ready">${esc(x)}</span>`).join("")}</div>` : ""}
       ${contracts(t.owns, "Owns")}
       ${contracts(t.uses, "Uses")}
     </div>
@@ -656,6 +688,7 @@ ${CLI} done ${t.id}</div>`}</div>
     <div class="box">
       <div class="tag" style="margin-bottom:6px">Read these handoffs first (earlier phases)</div>
       ${t.deps.length ? t.deps.map((d) => `<div class="hand"><span><span class="mono" style="font-weight:700;color:${tc(byId[d])}">${d}</span> ${esc(byId[d].title)}</span>${handBtn(byId[d])}</div>`).join("") : `<div style="color:var(--muted)">No earlier inputs: this task starts from the plan.</div>`}
+      ${affectedBy(id).length ? `<div class="tag" style="margin:12px 0 6px">Also read: already done, and they affect this task</div>${affectedBy(id).map(([d, r]) => `<div class="hand"><span><span class="mono" style="font-weight:700;color:${tc(byId[d])}">${d}</span> ${esc(byId[d].title)}<span class="why">${esc(r.join("; "))}</span></span>${handBtn(byId[d])}</div>`).join("")}` : ""}
       ${linked(id).length ? `<div style="color:var(--muted);font-size:12.5px;margin-top:8px">Same phase: ${linked(id).join(", ")} start at the same time. Work against the shared contract or a fixture; join the real parts at the end of the phase.</div>` : ""}
     </div>
     <div class="box"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px"><span class="tag">This task's handoff</span>${handBtn(t)}</div>

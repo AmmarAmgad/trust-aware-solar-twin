@@ -31,4 +31,13 @@ What is missing, risky or assumed. Placeholders that a later task must replace.
 
 ## For the next tasks
 
-One line per unlocked task (see "Unlocks" on the dashboard): what it should read or watch out for.
+One line per task this work affects: the tasks it unlocks, its same-phase links, and any other task (in this
+phase or later) that must know about it. Start each line with the ids it is for, in bold, then a colon:
+
+- **P1.4:** what it should read or watch out for.
+- **P2.3, P3.6 (attacker):** several tasks can share a line.
+- **C14:** naming a contract reaches every task that owns or uses it.
+
+`plan_board.py done` reads these ids and stores them on the board, so those tasks see "affected by" this one when
+they start (`plan_board.py show`, the dashboard) and before their PR. Only the bold lead counts; ids later in the
+line do not. Nothing to pass on? Write `- none`.
