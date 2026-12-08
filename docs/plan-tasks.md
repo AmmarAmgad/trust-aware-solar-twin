@@ -19,7 +19,7 @@ Team: Ammar, Megz, Bondok, Omar, Asseel, Tuqa, Tasbih, Mohamed.
 
 | Phase | Name | Goal | Tasks done |
 |---|---|---|---|
-| P0 | Foundations | Agree what we build and how the parts talk, and set up the hardware-simulation baseline. | 0/8 |
+| P0 | Foundations | Agree what we build and how the parts talk, and set up the hardware-simulation baseline. | 1/8 |
 | P1 | Walking skeleton | One clean simulated day flows end to end through signed messages, from the Python devices and from the emulated ESP32s. | 0/8 |
 | P2 | Security & detection | Reject bad messages, harden the network, simulate faults and detect drift, on the Python and the emulated devices. | 0/8 |
 | P3 | AI & trust | Name the cause, know how sure we are, explain it, score trust and respond, and check it on data that went through the real firmware. | 0/8 |
@@ -33,7 +33,7 @@ Team: Ammar, Megz, Bondok, Omar, Asseel, Tuqa, Tasbih, Mohamed.
 
 | ID | Task | Track | Continues from | Same phase | Output | Done when | Owner | Status |
 |---|---|---|---|---|---|---|---|---|
-| P0.1 | **Write the requirements & evaluation plan**<br>Write the functional and non-functional requirements and the use cases (with a use-case diagram). List every experiment (systems A–E) and the metric each one reports. | Platform & contracts | — | — | SRS + use-case diagram in `docs/design/`; `docs/experiments.md` updated | Every feature in plan §2 has a requirement ID, and every requirement has a metric and an experiment. | Ammar | 🟡 ready |
+| P0.1 | **Write the requirements & evaluation plan**<br>Write the functional and non-functional requirements and the use cases (with a use-case diagram). List every experiment (systems A–E) and the metric each one reports. | Platform & contracts | — | — | SRS + use-case diagram in `docs/design/`; `docs/experiments.md` updated | Every feature in plan §2 has a requirement ID, and every requirement has a metric and an experiment. | Ammar | ✅ done |
 | P0.2 | **Design the system architecture**<br>Draw the component and deployment diagrams. Decide what runs where (gateway laptop, Python devices, emulated and real ESP32s, browser) and set the module boundaries in `src/` and `hardware/`. | Platform & contracts | — | P0.1 | `docs/architecture.md` + component and deployment diagrams | Every component in plan §2.1 appears with where it runs and what it talks to. | Tasbih | 🟡 ready |
 | P0.3 | **Draft message format v1 & MQTT topics**<br>Define the message fields (including `site_id`), canonical string, HMAC, sequence and timestamp rules, and the MQTT topics (C16). Hint: think about what a device restart does to the sequence number, and what a device clock that runs fast or slow does to the timestamp check; the design is yours. Draw the sequence diagram of one reading. | Security | — | P0.2 | `docs/message-spec.md` + `broker/acl-policy.md` topics + sequence diagram | The spec has a test vector (key, message, expected HMAC) that a teammate recomputes with a script. | — | 🟡 ready |
 | P0.4 | **Write the threat model**<br>List the assets and attackers. Write the attack catalogue (network, broker, forgery, device clock and reboot, API, prompt injection, federated poisoning) and the security requirement each attack leads to. | Security | — | P0.2, P0.3 | `docs/threat-model.md` | Every attack maps to a security requirement and an experiment. | Megz | 🟡 ready |

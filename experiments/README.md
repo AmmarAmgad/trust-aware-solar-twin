@@ -9,6 +9,38 @@
 
 The experiments and systems A–E are listed in [`docs/experiments.md`](../docs/experiments.md).
 
+## Config format (contract C14)
+
+Owner: P0.1. Status: draft (see `docs/plan-tasks.md` § Cross-track contracts). The full example is
+[`configs/_example.yaml`](configs/_example.yaml); `tests/test_experiment_configs.py` checks every config here
+against it. One schema: the fields below are required, every section after them is optional and kept only when the
+experiment needs it. Unknown keys are rejected, so a typo cannot silently drop a setting; a task that needs a new
+field adds it to the example, this table and the test, with a note to the tasks that use C14.
+
+| Field | Required | Meaning |
+|---|---|---|
+| `experiment` | yes | Experiment id, the file name without `.yaml`; written into every result. |
+| `seed` | yes | Integer seed for every random choice in the run (hard rule 5). |
+| `systems` | yes | Systems to run on the same seeded data, from `A`–`E` ([`docs/experiments.md`](../docs/experiments.md)). |
+| `sites` | yes | Sites to simulate, from `cairo`, `aswan`, `alexandria`. |
+| `duration_days`, `timestep_s` | yes | Simulated length and step. |
+| `run_path` | yes | `python` (Python devices), `hil` (emulated firmware) or `hardware` (real boards, P6). |
+| `description` | no | One line for humans. |
+| `timestamp_window_s` | no | Verifier timestamp window; default 5. |
+| `broker` | with attacks | `host`, `port`, `isolated_network`. Attacks may target only `localhost`, `127.0.0.1` or `::1`, or a host with `isolated_network: true` ([`SECURITY.md`](../SECURITY.md)). |
+| `faults` | no | Faults the simulator injects: `type` (`dust`, `shading`, `series_resistance`, `sensor`), `site`, `panel` (`main`, `reference`), timing and parameters. Ground truth goes to `labels/`, never to detectors. |
+| `attacks` | no | Attacks the attacker client runs: `type`, `site`, `node`, timing, parameters and **`rate_cap_per_s` (required)**. |
+| `response` | no | `enabled`: autonomous response on or off (E-14). |
+| `prices` | no | `electricity_egp_per_kwh`, `cleaning_egp`, `water_l_per_cleaning`. In the config so every result records the prices behind it. **Example values are placeholders.** |
+| `cleaning` | no | `baseline_fixed_interval_days`, `dust_storm_forecast`, `trust_gate` (E-15). |
+| `energy` | no | `battery_wh`, `load_profile`, `trust_gate` (E-16). |
+| `federated` | no | `rounds`, `aggregation` methods, `poisoned_sites` (E-17). |
+| `assistant` | no | `question_set` (`default`, `free`, `injection`), `answerer` (`offline`, `gemini`) (E-18). |
+
+The parameter names inside `faults` and `attacks` entries are examples: the simulator (P2.4) and attacker (P2.3)
+tasks fix them, and the test checks only `rate_cap_per_s`. The supervising student is recorded in the run log, not
+in the config, because it changes per run.
+
 Rules:
 - Labels come from `labels/` and are joined **only** at evaluation time, never passed to a detector.
 - Attack runs follow [`SECURITY.md`](../SECURITY.md): isolated network, rate cap, kill switch, supervisor.

@@ -1,10 +1,58 @@
-# Example scenario config. Copy and rename, e.g. exp01-dust-slow.yaml
-experiment: example
-seed: 42
-system: E            # A thresholds | B AI only | C twin only | D twin + AI | E full system
+# Experiment config, contract C14 (owner P0.1). Field-by-field notes: experiments/README.md.
+# Copy and rename one file per scenario, e.g. exp01-dust.yaml (names in docs/experiments.md).
+# This example shows every section; a real config keeps only the sections its experiment needs.
+# Checked by tests/test_experiment_configs.py.
+
+# --- Required -------------------------------------------------------------------------------
+experiment: example            # id used in results; the file name without .yaml
+seed: 42                       # one seed drives every random choice in the run
+systems: [A, B, C, D, E]       # run the same seeded data through each listed system
+sites: [cairo, aswan, alexandria]
 duration_days: 1
 timestep_s: 60
-faults: []           # e.g. [{type: dust, panel: main, rate_per_day: 0.005}]
-attacks: []          # e.g. [{type: replay, delay_s: 10, rate_cap_per_s: 1}]
-timestamp_window_s: 5
-run_path: python     # python | hil (through the emulated ESP32 firmware, P3.8)
+run_path: python               # python | hil (emulated ESP32 firmware, P3.8) | hardware (real boards, P6)
+
+# --- Optional -------------------------------------------------------------------------------
+description: Shows every C14 section. Not a real experiment.
+timestamp_window_s: 5          # verifier window; tested at 5 and 30 (E-07, E-12)
+
+broker:                        # required when attacks are listed
+  host: localhost              # localhost | 127.0.0.1 | ::1; any other host needs isolated_network: true
+  port: 1883
+  isolated_network: false
+
+faults:                        # injected by the simulator; labels go to labels/, never to detectors
+  - {type: dust, site: cairo, panel: main, start_day: 0, rate_per_day: 0.005}
+  - {type: shading, site: aswan, panel: main, start_s: 43200, duration_s: 1800, loss: 0.4, reference_also: false}
+  - {type: series_resistance, site: cairo, panel: main, start_day: 0, added_ohm: 0.5}
+  - {type: sensor, site: alexandria, panel: reference, start_day: 0, mode: stuck}   # stuck | bias
+
+attacks:                       # run by the attacker client; rate_cap_per_s is required on every attack
+  - {type: replay, site: cairo, node: main, start_s: 3600, duration_s: 600, delay_s: 10, rate_cap_per_s: 1}
+
+response:
+  enabled: true                # E-14 compares with false
+
+prices:                        # PLACEHOLDER values, not sourced; replace with real Egyptian prices
+  electricity_egp_per_kwh: 1.0
+  cleaning_egp: 50
+  water_l_per_cleaning: 20
+
+cleaning:
+  baseline_fixed_interval_days: 14
+  dust_storm_forecast: true    # Open-Meteo, mocked from a recorded forecast in runs
+  trust_gate: true
+
+energy:
+  battery_wh: 1200             # placeholder until P4.8 / P5.8 choose the battery
+  load_profile: small_home     # name of a profile the simulator provides
+  trust_gate: true             # E-16 compares with false
+
+federated:
+  rounds: 20
+  aggregation: [local, fedavg, median, trust_weighted]
+  poisoned_sites: []           # e.g. [aswan]
+
+assistant:
+  question_set: default        # default | free | injection
+  answerer: offline            # offline | gemini (Gemini mocked except in marked integration runs)
