@@ -593,7 +593,9 @@ function renderFlow() {
   const mine = PLAN.tasks.filter((t) => phaseOf(t.id) === p.id);
   const mineIds = new Set(mine.map((t) => t.id));
   const inputs = [...new Set(mine.flatMap((t) => t.deps).filter((d) => !mineIds.has(d)))].sort();
-  const outs = [...new Set(PLAN.tasks.filter((t) => !mineIds.has(t.id) && t.deps.some((d) => mineIds.has(d))).map((t) => t.id))].sort();
+  // Only the next phase: later phases are reached through it, and drawing them all made the flow hard to read.
+  const next = PLAN.phases[PLAN.phases.findIndex((x) => x.id === p.id) + 1];
+  const outs = next ? [...new Set(PLAN.tasks.filter((t) => phaseOf(t.id) === next.id && t.deps.some((d) => mineIds.has(d))).map((t) => t.id))].sort() : [];
   const card = (t, main = false) => `
     <button type="button" class="card" style="--tc:${tc(t)}" data-open="${t.id}" data-node="${t.id}">
       <div class="r1"><span class="id">${t.id} ${issueTag(t)}</span>${stChip(t)}</div>
@@ -604,7 +606,7 @@ function renderFlow() {
     <svg id="edges" aria-hidden="true"></svg>
     <div class="col"><h3>Reads handoffs from</h3>${inputs.map((id) => card(byId[id])).join("") || `<div class="empty">Starting point: no earlier inputs</div>`}</div>
     <div class="col"><h3>${p.id} tasks</h3>${mine.map((t) => card(t, true)).join("")}</div>
-    <div class="col"><h3>Unlocks next</h3>${outs.map((id) => card(byId[id])).join("") || `<div class="empty">End of the plan</div>`}</div>`;
+    <div class="col"><h3>Unlocks next${next ? ` (${next.id})` : ""}</h3>${outs.map((id) => card(byId[id])).join("") || `<div class="empty">${next ? `Nothing in ${next.id} reads this phase directly` : "End of the plan"}</div>`}</div>`;
   requestAnimationFrame(drawEdges);
 }
 
