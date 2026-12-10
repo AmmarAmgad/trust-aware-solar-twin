@@ -392,7 +392,21 @@ window.PLAN = {
       ],
       "uses": [],
       "type": "feat",
-      "issue": 10
+      "issue": 10,
+      "owner": "Mohamed",
+      "status": "done",
+      "handoff": "docs/handoff/P0/P0.5.md",
+      "affects": [
+        "P0.1",
+        "P0.3",
+        "P0.6",
+        "P0.7",
+        "P1.3",
+        "P2.3",
+        "P2.4",
+        "P3.1",
+        "P4.7"
+      ]
     },
     {
       "id": "P0.6",
