@@ -11,6 +11,22 @@ assumed pass (`AGENTS.md`, "Honest verification").
 
 ## Procedure
 
+0. **Catch up with work merged since this branch started** (task PRs). Other tasks may have finished while
+   this one was in progress, and their handoffs may change what this task must do.
+
+   ```bash
+   git fetch origin
+   git diff --name-only HEAD...origin/dev -- docs/handoff/   # handoffs merged into dev since the branch started
+   git merge origin/dev                                      # never rebase a pushed branch; never force-push
+   uv run python scripts/plan_board.py affected P1.3         # done tasks that affect this one, and why
+   ```
+
+   Read every handoff that is in **both** lists: new since the branch started, and affecting this task. Check the
+   work against it (a renamed field, a changed contract, a note addressed to this task) and fix what it changes
+   before going on. Say in the PR which handoffs you read this way, or "none new". If the merge conflicts on
+   `docs/dashboard/plan-data.js` or `docs/plan-tasks.md`, keep both sides' board changes and run
+   `plan_board.py export` and `check`.
+
 1. `git status` and `git diff origin/dev...HEAD`: the diff is exactly the intended change. Remove anything unrelated
    before continuing; don't explain it away in the PR description.
 2. Check the branch name: `<type>/p<n>.<m>-<short-desc>` (for example `feat/p2.2-verifier-replay`); non-task
@@ -51,6 +67,7 @@ fast feedback; CI is the authority.
 
 ```
 ## PR readiness — <branch>
+Caught up: merged origin/dev at <sha> — affecting handoffs read: <ids> | none new
 Diff: <files changed, lines> — unrelated changes: none | <removed>
 Tests:   PASSED (N passed) | FAILED (<summary>) | NOT_VERIFIED: <why>
 Lint:    PASSED | FAILED | NOT_VERIFIED: <why>

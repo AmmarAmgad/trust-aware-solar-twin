@@ -31,7 +31,7 @@ def board(tmp_path: Path) -> tuple[Path, dict]:
     shutil.copy(pb.DATA_FILE, data)
     plan = pb.load_plan(data)
     for task in plan["tasks"]:
-        for key in ("owner", "status", "handoff"):
+        for key in ("owner", "status", "handoff", "affects"):
             task.pop(key, None)
     for phase in plan["phases"]:
         for item in phase.get("gate", []):
@@ -42,17 +42,42 @@ def board(tmp_path: Path) -> tuple[Path, dict]:
 
 def test_board_fixture_starts_blank(board: tuple[Path, dict]) -> None:
     _, plan = board
-    assert not any(t.get(k) for t in plan["tasks"] for k in ("owner", "status", "handoff"))
+    keys = ("owner", "status", "handoff", "affects")
+    assert not any(t.get(k) for t in plan["tasks"] for k in keys)
     assert not any(item["done"] for p in plan["phases"] for item in p.get("gate", []))
 
 
-def _finish(plan: dict, root: Path, task_id: str, owner: str = "Ammar") -> None:
+def _finish(
+    plan: dict, root: Path, task_id: str, owner: str = "Ammar", handoff: str = "# handoff\n"
+) -> None:
     """Mark a task done the legal way: owner, handoff file, then done."""
     pb.assign(plan, task_id, owner)
     rel = pb.handoff_path(task_id)
     (root / rel).parent.mkdir(parents=True, exist_ok=True)
-    (root / rel).write_text("# handoff\n", encoding="utf-8")
+    (root / rel).write_text(handoff, encoding="utf-8")
     pb.set_status(plan, task_id, "done", root)
+
+
+HANDOFF_P01 = """\
+# Handoff: P0.1
+
+## Known limits
+
+- **P0.5:** mentioned here, outside the section, so it must not count.
+
+## For the next tasks
+
+- **P0.2 (architecture, same phase):** keep component names in step.
+- **P2.3, P3.6 (attacker):** every attack needs `rate_cap_per_s`; see also P5.1 in the text.
+* P0.7: rights to map to roles.
+- **C1:** a contract can be named too.
+- **P9.9, C99:** unknown ids are dropped, not stored.
+- no id here, so nothing is taken from this line.
+
+## Appendix
+
+- **P0.8:** after the section, ignored.
+"""
 
 
 def test_committed_plan_is_valid() -> None:
@@ -267,6 +292,136 @@ def test_cli_check_and_show(capsys: pytest.CaptureFixture[str]) -> None:
     assert "docs/handoff/P0/P0.2.md" in out and "unlocks: P2.1, P2.3" in out
     assert "same phase (work against the contract, join at the end): P1.1, P1.2, P1.3" in out
     assert "branch: feat/p1.4-" in out
+
+
+def test_parse_affects_reads_only_the_lead_ids_of_the_section(board: tuple[Path, dict]) -> None:
+    _, plan = board
+    assert pb.parse_affects(HANDOFF_P01, plan) == ["P0.2", "P0.7", "P2.3", "P3.6", "C1"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "# handoff\n",
+        "## For the next tasks\n\nNothing to say.\n",
+        "## For the next tasks\n- none\n",
+    ],
+)
+def test_parse_affects_is_lenient(board: tuple[Path, dict], text: str) -> None:
+    """A handoff without the section or without ids affects nobody; it is never an error."""
+    _, plan = board
+    assert pb.parse_affects(text, plan) == []
+
+
+def test_done_stores_affects_from_the_handoff(board: tuple[Path, dict], tmp_path: Path) -> None:
+    _, plan = board
+    _finish(plan, tmp_path, "P0.1", handoff=HANDOFF_P01)
+    assert pb.get_task(plan, "P0.1")["affects"] == ["P0.2", "P0.7", "P2.3", "P3.6", "C1"]
+    assert pb.validate(plan) == []
+    _finish(plan, tmp_path, "P0.5", "Megz")  # no section: done anyway, no list stored
+    assert "affects" not in pb.get_task(plan, "P0.5")
+
+
+def test_rerunning_done_refreshes_affects(board: tuple[Path, dict], tmp_path: Path) -> None:
+    _, plan = board
+    _finish(plan, tmp_path, "P0.1", handoff=HANDOFF_P01)
+    (tmp_path / pb.handoff_path("P0.1")).write_text("# handoff\n", encoding="utf-8")
+    pb.set_status(plan, "P0.1", "done", tmp_path)
+    assert "affects" not in pb.get_task(plan, "P0.1")
+
+
+def test_reopen_clears_affects(board: tuple[Path, dict], tmp_path: Path) -> None:
+    _, plan = board
+    _finish(plan, tmp_path, "P0.1", handoff=HANDOFF_P01)
+    pb.set_status(plan, "P0.1", "todo", tmp_path)
+    assert "affects" not in pb.get_task(plan, "P0.1")
+
+
+def test_validate_catches_unknown_affects(board: tuple[Path, dict]) -> None:
+    _, plan = board
+    pb.get_task(plan, "P0.1")["affects"] = ["P9.9"]
+    assert any("P0.1: affects unknown P9.9" in e for e in pb.validate(plan))
+
+
+def test_affected_by_gives_every_reason(board: tuple[Path, dict], tmp_path: Path) -> None:
+    _, plan = board
+    assert pb.affected_by(plan, "P0.3") == []
+    _finish(plan, tmp_path, "P0.1", handoff=HANDOFF_P01)
+    # P0.7: named in the handoff. P0.2: same-phase link and named. P2.3: uses C14, which P0.1
+    # owns, is named, and uses C1, which the handoff names. P1.5: uses C1. P0.3: owns C1.
+    assert pb.affected_by(plan, "P0.7") == [("P0.1", ["its handoff names you"])]
+    assert pb.affected_by(plan, "P0.2") == [("P0.1", ["same-phase link", "its handoff names you"])]
+    assert pb.affected_by(plan, "P2.3") == [
+        (
+            "P0.1",
+            [
+                "owns C14, which you use",
+                "its handoff names you",
+                "its handoff names C1, which you use",
+            ],
+        )
+    ]
+    assert pb.affected_by(plan, "P1.5") == [("P0.1", ["its handoff names C1, which you use"])]
+    assert pb.affected_by(plan, "P0.3") == [("P0.1", ["its handoff names C1, which you own"])]
+    assert pb.affected_by(plan, "P0.5") == []  # named only outside the section
+    assert pb.affected_by(plan, "P0.1") == []  # never itself
+
+
+def test_affected_by_leaves_out_inputs_and_unfinished_tasks(
+    board: tuple[Path, dict], tmp_path: Path
+) -> None:
+    """Earlier-phase inputs are already required reading; unfinished work has no handoff yet."""
+    _, plan = board
+    pb.assign(plan, "P0.1", "Ammar")
+    pb.set_status(plan, "P0.1", "doing", tmp_path)
+    assert pb.affected_by(plan, "P2.3") == []
+    _finish(plan, tmp_path, "P0.1", handoff=HANDOFF_P01)
+    assert "P0.1" in pb.get_task(plan, "P4.7")["deps"]
+    assert pb.affected_by(plan, "P4.7") == []
+
+
+def test_cli_show_and_affected_list_affecting_tasks(
+    board: tuple[Path, dict],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    path, plan = board
+    _finish(plan, tmp_path, "P0.1", handoff=HANDOFF_P01)
+    pb.save_plan(plan, path, today=DAY)
+    monkeypatch.setattr(pb, "DATA_FILE", path)
+    assert pb.main(["show", "P0.7"]) == 0
+    out = capsys.readouterr().out
+    assert "already done and affects this task (read their handoffs):" in out
+    assert "P0.1 Write the requirements & evaluation plan: docs/handoff/P0/P0.1.md" in out
+    assert "(its handoff names you)" in out
+    assert pb.main(["affected", "P0.7"]) == 0
+    out = capsys.readouterr().out
+    assert out.startswith("P0.1") and "docs/handoff/P0/P0.1.md" in out
+    assert pb.main(["affected", "P0.5"]) == 0
+    assert capsys.readouterr().out == "none\n"
+
+
+def test_cli_done_reports_what_it_stored(
+    board: tuple[Path, dict],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    path, plan = board
+    real_board = pb.DATA_FILE.read_bytes()
+    pb.assign(plan, "P0.1", "Ammar")
+    pb.save_plan(plan, path, today=DAY)
+    (tmp_path / "docs/handoff/P0").mkdir(parents=True)
+    (tmp_path / pb.handoff_path("P0.1")).write_text(HANDOFF_P01, encoding="utf-8")
+    monkeypatch.setattr(pb, "DATA_FILE", path)
+    monkeypatch.setattr(pb, "PLAN_MD", tmp_path / "plan-tasks.md")
+    monkeypatch.setattr(pb, "ROOT", tmp_path)
+    assert pb.main(["done", "P0.1"]) == 0
+    real_path = ROOT / "docs" / "dashboard" / "plan-data.js"
+    assert real_path.read_bytes() == real_board, "the CLI wrote to the real board, not the copy"
+    out = capsys.readouterr().out
+    assert "affects (from the handoff's 'For the next tasks'): P0.2, P0.7, P2.3, P3.6, C1" in out
 
 
 def test_committed_markdown_view_is_in_sync() -> None:

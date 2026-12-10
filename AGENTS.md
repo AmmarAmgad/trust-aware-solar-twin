@@ -45,6 +45,7 @@ dashboard; agents change it with the same tool, never by editing either file by 
 
 ```bash
 uv run python scripts/plan_board.py show P1.3               # task, inputs, handoffs to read, contracts
+uv run python scripts/plan_board.py affected P1.3           # finished tasks that affect P1.3, and why
 uv run python scripts/plan_board.py ready                   # tasks whose inputs are all done
 uv run python scripts/plan_board.py assign P1.3 <name>      # "take P1.3 for me" (- to unassign)
 uv run python scripts/plan_board.py start P1.3 --owner <name>
@@ -55,7 +56,9 @@ uv run python scripts/plan_board.py serve                   # dashboard with edi
 The tool refuses names not on the team, a second task for one person in the same phase, starting a task whose
 earlier-phase inputs (`deps`) are not done, and marking a task done without its handoff (template:
 `docs/handoff/TEMPLATE.md`). Same-phase tasks (`links`) start together and are never waited for: work against the
-contract or a fixture. Every save also rewrites `docs/plan-tasks.md`. Commit both files in the same PR as the work.
+contract or a fixture. `done` also stores the ids that start the lines of the handoff's "For the next tasks"
+section; `show` and `affected` then list, for any task, the finished tasks that affect it (a same-phase link, a
+contract it owns or uses, or being named). Read those handoffs at start and again before the PR (`pr-ready`). Every save also rewrites `docs/plan-tasks.md`. Commit both files in the same PR as the work.
 
 ## Layout
 

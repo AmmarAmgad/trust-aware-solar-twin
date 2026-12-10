@@ -19,6 +19,10 @@ gh issue view <n>                                 # if the task has an issue
 - **Read every input's handoff** (`docs/handoff/P<n>/P<n>.<m>.md`). Inputs (`deps`) are earlier-phase tasks; if one
   is not done, say so first: the board refuses `start` until it is. Reading ahead and planning is fine; building on
   an unfinished input is not.
+- **Read the handoffs `show` lists under "already done and affects this task".** These are finished tasks that
+  are not inputs but change something for this one: a same-phase link, a contract this task owns or uses, or a
+  handoff that names this task. They are never waited for, but what is already done must be built on, not
+  rediscovered at the end of the phase.
 - **Same-phase links** start at the same time and are never waited for. Plan to build against the shared contract
   or a small fixture, and note in the handoff what the end-of-phase join must check.
 - One task per person per phase: if the student already owns a task in this phase, the board refuses a second.
@@ -35,8 +39,8 @@ gh issue view <n>                                 # if the task has an issue
 
 ## 3. Explain before coding
 
-One short message to the student: the task in one line, its output and "done when", what the inputs' handoffs say
-that matters, which same-phase tasks it works with and through which contract, what is in and out of scope, the hard
+One short message to the student: the task in one line, its output and "done when", what the inputs' handoffs and
+the affecting handoffs say that matters, which same-phase tasks it works with and through which contract, what is in and out of scope, the hard
 rules it touches, and the handoff and report section it will have to write. Then wait for "plan".
 
 ## 4. Plan

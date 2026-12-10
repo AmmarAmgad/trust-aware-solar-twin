@@ -7,6 +7,7 @@ a student uses the dashboard or tells an agent:
     uv run python scripts/plan_board.py serve --open       # dashboard with editable dropdowns
     uv run python scripts/plan_board.py ready              # tasks whose inputs are all done
     uv run python scripts/plan_board.py show P1.3          # one task, its inputs and handoffs
+    uv run python scripts/plan_board.py affected P1.3      # finished work that affects P1.3
     uv run python scripts/plan_board.py assign P1.3 Ammar  # pick a task (use - to unassign)
     uv run python scripts/plan_board.py start P1.3 --owner Ammar
     uv run python scripts/plan_board.py done P1.3          # needs docs/handoff/P1/P1.3.md
@@ -27,6 +28,12 @@ Two kinds of links between tasks (decision 0009):
 
 Each person owns at most one task per phase, so the eight tasks of a phase go to eight people.
 
+Finished work can matter to tasks that neither wait for it nor list it as an input. When a task is
+marked done, the task and contract ids that start the lines of its handoff's "For the next tasks"
+section are stored as `affects`. `show` and `affected` then list, for any task, the done tasks that
+affect it (a same-phase link, a contract it owns or uses, or being named in the handoff), so the
+owner reads those handoffs without anyone having to pass the message on.
+
 Every save also regenerates docs/plan-tasks.md, the readable Markdown view of the same data, so the
 written plan and the dashboard never disagree. CI runs `check` to catch a stale copy.
 """
@@ -36,6 +43,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import re
 import socket
 import sys
 import webbrowser
@@ -54,6 +62,8 @@ HEADER = """\
 // Generated JSON. Change it through scripts/plan_board.py (CLI or `serve`), not by hand,
 // so humans and agents follow the same rules. Dependencies change only via docs/decisions/.
 """
+NEXT_TASKS = re.compile(r"^##\s+For the next tasks\s*$", re.IGNORECASE)
+ITEM_ID = re.compile(r"\b(P\d+\.\d+|C\d+)\b")
 STATUSES = ("todo", "doing", "done")
 BRANCH_TYPES = ("feat", "fix", "docs", "test", "exp", "chore")
 MAX_BODY = 16 * 1024
@@ -249,6 +259,72 @@ def handoff_path(task_id: str) -> str:
     return f"docs/handoff/{phase_of(task_id)}/{task_id}.md"
 
 
+def parse_affects(text: str, plan: dict[str, Any]) -> list[str]:
+    """Task and contract ids a handoff's "For the next tasks" section is addressed to.
+
+    Only the lead of each list item counts (`- **P2.3, C14 (attacker):** ...` or `- P0.7: ...`),
+    so ids mentioned in passing further along a line do not notify anyone. Lenient on purpose: a
+    handoff without the section or without ids simply affects nobody, and unknown ids are dropped.
+    """
+    known_tasks = set(tasks_by_id(plan))
+    known_contracts = {c["id"] for c in plan["contracts"]}
+    found: set[str] = set()
+    in_section = False
+    for line in text.splitlines():
+        if line.startswith("## "):
+            in_section = bool(NEXT_TASKS.match(line))
+            continue
+        item = line.strip()
+        if not in_section or not item.startswith(("- ", "* ")):
+            continue
+        item = item[2:].strip()
+        if item.startswith("**"):
+            lead = item[2:].split("**", 1)[0]
+        else:
+            lead = item.split(":", 1)[0] if ":" in item else ""
+        found |= {x for x in ITEM_ID.findall(lead) if x in known_tasks | known_contracts}
+    tasks = sorted((x for x in found if x in known_tasks), key=_order)
+    contracts = sorted((x for x in found if x in known_contracts), key=lambda c: int(c[1:]))
+    return tasks + contracts
+
+
+def affected_by(plan: dict[str, Any], task_id: str) -> list[tuple[str, list[str]]]:
+    """Done tasks that affect this one, each with why, in task order.
+
+    Earlier-phase inputs (`deps`) are left out: their handoffs are already required reading.
+    """
+    task = get_task(plan, task_id)
+    tid = task["id"]
+    uses, owns = set(task.get("uses", [])), set(task.get("owns", []))
+    same = set(linked(plan, tid))
+    out: list[tuple[str, list[str]]] = []
+    for other in sorted(plan["tasks"], key=lambda t: _order(t["id"])):
+        oid = other["id"]
+        if oid == tid or oid in task["deps"] or other.get("status") != "done":
+            continue
+        reasons: list[str] = []
+        if oid in same:
+            reasons.append("same-phase link")
+        for c in other.get("owns", []):
+            if c in uses:
+                reasons.append(f"owns {c}, which you use")
+            elif c in owns:
+                reasons.append(f"owns {c}, which you also own")
+        named = other.get("affects", [])
+        if tid in named:
+            reasons.append("its handoff names you")
+        for c in named:
+            if c in other.get("owns", []):
+                continue
+            if c in uses:
+                reasons.append(f"its handoff names {c}, which you use")
+            elif c in owns:
+                reasons.append(f"its handoff names {c}, which you own")
+        if reasons:
+            out.append((oid, reasons))
+    return out
+
+
 def validate(plan: dict[str, Any]) -> list[str]:
     errors: list[str] = []
     by_id = tasks_by_id(plan)
@@ -273,6 +349,9 @@ def validate(plan: dict[str, Any]) -> list[str]:
         for c in t.get("owns", []) + t.get("uses", []):
             if c not in contracts:
                 errors.append(f"{tid}: unknown contract {c}")
+        for x in t.get("affects", []):
+            if x not in by_id and x not in contracts:
+                errors.append(f"{tid}: affects unknown {x}")
         if t.get("type") and t["type"] not in BRANCH_TYPES:
             errors.append(f"{tid}: bad branch type {t['type']!r}")
         here = phase_order.index(phase_of(tid))
@@ -359,9 +438,15 @@ def set_status(
                 f"{plan['meta'].get('handoffTemplate', 'docs/handoff/TEMPLATE.md')})"
             )
         task["handoff"] = rel
+        affects = parse_affects((root / rel).read_text(encoding="utf-8"), plan)
+        if affects:
+            task["affects"] = affects
+        else:
+            task.pop("affects", None)
     if status == "todo":
         task.pop("status", None)
         task.pop("handoff", None)
+        task.pop("affects", None)
     else:
         task["status"] = status
     return task
@@ -530,6 +615,15 @@ def _row(plan: dict[str, Any], t: dict[str, Any]) -> str:
     )
 
 
+def _affected_lines(plan: dict[str, Any], task_id: str) -> list[str]:
+    by_id = tasks_by_id(plan)
+    lines = [
+        f"{oid} {by_id[oid]['title']}: {by_id[oid]['handoff']}  ({'; '.join(reasons)})"
+        for oid, reasons in affected_by(plan, task_id)
+    ]
+    return lines or ["none"]
+
+
 def _show(plan: dict[str, Any], t: dict[str, Any]) -> str:
     by_id = tasks_by_id(plan)
     lines = [
@@ -544,6 +638,8 @@ def _show(plan: dict[str, Any], t: dict[str, Any]) -> str:
         lines.append(f"    {d} {dt_['title']}: {where}")
     if not t["deps"]:
         lines.append("    none: starts from the plan")
+    lines.append("  already done and affects this task (read their handoffs):")
+    lines += [f"    {x}" for x in _affected_lines(plan, t["id"])]
     same = linked(plan, t["id"])
     lines.append(
         f"  same phase (work against the contract, join at the end): {', '.join(same) or '-'}"
@@ -576,6 +672,8 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("export", help="regenerate docs/plan-tasks.md")
     sh = sub.add_parser("show", help="one task with its handoffs")
     sh.add_argument("task")
+    af = sub.add_parser("affected", help="done tasks that affect a task, and why")
+    af.add_argument("task")
     a = sub.add_parser("assign", help="set a task's owner (- to unassign)")
     a.add_argument("task")
     a.add_argument("owner")
@@ -599,7 +697,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "serve":
         serve(args.port, open_browser=args.open)
         return 0
-    plan = load_plan()
+    # The paths are looked up at call time, not taken from the functions' defaults, so tests can
+    # point the CLI at a copy of the board without ever writing to the real one.
+    plan = load_plan(DATA_FILE)
     try:
         if args.cmd == "check":
             errors = validate(plan)
@@ -626,6 +726,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.cmd == "show":
             print(_show(plan, get_task(plan, args.task)))
             return 0
+        if args.cmd == "affected":
+            print("\n".join(_affected_lines(plan, get_task(plan, args.task)["id"])))
+            return 0
         if args.cmd == "assign":
             assign(plan, args.task, args.owner)
         elif args.cmd == "start":
@@ -633,21 +736,28 @@ def main(argv: list[str] | None = None) -> int:
                 assign(plan, args.task, args.owner)
             if args.issue:
                 set_issue(plan, args.task, args.issue)
-            set_status(plan, args.task, "doing")
+            set_status(plan, args.task, "doing", ROOT)
         elif args.cmd == "done":
-            set_status(plan, args.task, "done")
+            set_status(plan, args.task, "done", ROOT)
         elif args.cmd == "reopen":
-            set_status(plan, args.task, "todo")
+            set_status(plan, args.task, "todo", ROOT)
         elif args.cmd == "gate":
             set_gate(plan, args.phase, args.item - 1, not args.undo)
         elif args.cmd == "contract":
             set_contract(plan, args.contract, args.status)
-        save_plan(plan, md_path=PLAN_MD)
+        save_plan(plan, DATA_FILE, md_path=PLAN_MD)
     except PlanError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     target = getattr(args, "task", None)
     print(_row(plan, get_task(plan, target)) if target else "saved")
+    if args.cmd == "done":
+        named = get_task(plan, target).get("affects", [])
+        print(
+            f"  affects (from the handoff's 'For the next tasks'): {', '.join(named)}"
+            if named
+            else "  affects: none found (start each 'For the next tasks' line with **ids:**)"
+        )
     return 0
 
 
