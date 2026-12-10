@@ -40,3 +40,30 @@ Three choices shape the evaluation:
 has a verification method, a metric and an existing experiment, every experiment answers a requirement, and the
 traceability table matches the requirements. `tests/test_experiment_configs.py` checks every committed config
 against C14, including the rate cap and the broker restriction. Details: [handoff](../handoff/P0/P0.1.md).
+
+## Data downloads and the labels format (P0.5)
+
+**What was built.** One script, `scripts/download_data.py`, fetches the two external datasets into `data/`, which
+is never committed: five years (2019–2023) of PVGIS hourly weather for the three sites, and the GPVS-Faults lab
+dataset. A committed manifest, `scripts/data_checksums.json`, pins every request (PVGIS 5.3 `seriescalc`, radiation
+database SARAH3 with ERA5 temperature and wind, a horizontal plane, fixed city-centre coordinates; GPVS-Faults
+version 1, DOI 10.17632/n76t439f65.1, by file id) and the SHA-256 of every file. A download is kept only if its
+checksum matches, and a file already on disk that does not match is never overwritten. `data/README.md` documents
+the sources, the pins, the variables, the licences and the commands. The labels format, contract C5, is drafted
+in `labels/README.md` as JSON Lines: a run record (experiment, config, seed, commit) followed by one record per
+injected fault or attack, with the C14 entry's parameters copied unchanged.
+
+**Why.** Every later result depends on these inputs, so "the same files on every laptop" has to be checked, not
+trusted. A checksum turns a silent change at the source into a loud failure. PVGIS was tested before relying on
+it: identical requests return identical bytes, so the raw file is hashed as downloaded and nothing needs
+normalising. GPVS-Faults is CC BY 4.0, so the script downloads it from the publisher and the repository carries
+only the citation. Labels are JSON Lines because fault and attack parameters are nested and differ per type; one
+event per line still diffs cleanly. Where C5 depends on decisions other tasks own (the time basis, the node field
+name, parameter names, per-message attack truth, file location, shading on both panels), the draft names each as
+open with its owner instead of guessing.
+
+**Evidence.** All 21 pinned files (3 PVGIS, 18 GPVS-Faults) were downloaded, deleted and downloaded again on
+10 Dec 2026 with identical checksums; the GPVS-Faults checksums also equal the publisher's. 25 offline tests
+(`tests/test_download_data.py`, `tests/test_labels_format.py`) cover the pinned requests, checksum handling,
+retries and the C5 example, with HTTP mocked. A teammate's fresh-laptop run is the task's acceptance check and is
+recorded in the [handoff](../handoff/P0/P0.5.md).
