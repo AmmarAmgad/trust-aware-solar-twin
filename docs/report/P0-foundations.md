@@ -41,6 +41,38 @@ has a verification method, a metric and an existing experiment, every experiment
 traceability table matches the requirements. `tests/test_experiment_configs.py` checks every committed config
 against C14, including the rate cap and the broker restriction. Details: [handoff](../handoff/P0/P0.1.md).
 
+## System architecture (P0.2)
+
+**What was built.** An architecture description ([`docs/architecture.md`](../architecture.md)) that places every
+part of the system: a component diagram, a deployment diagram, the trust boundaries, the path of one reading
+through the system, and the module boundaries in the code. A table of 27 components gives each one's package,
+the machine and process it runs in, what it talks to and through which contract. It covers the eleven parts of the
+core trust system, the supervisor's seven features, the assistant and the experiment runner.
+
+**Why.** Eight people build these parts in parallel, often against contracts that do not exist yet. Deciding
+now where each part runs and what it may depend on lets every later task start in the right package. The same
+decisions also make two of the project's guarantees structural rather than a matter of discipline. The gateway
+cannot see the ground truth it is judged against, because it never imports the simulator, devices, attacker or
+experiments, or reads the labels folder. The simulated, emulated and real devices are interchangeable, because all
+three publish the same signed message to the same broker.
+
+Three choices shape the deployment:
+
+- **One gateway laptop.** The broker, gateway, API with its SQLite store, plant simulator and federated server
+  run on one laptop as separate processes; the browser runs anywhere on the LAN, emulated boards join from a
+  developer PC once the broker has TLS, and the real boards join over Wi-Fi in P6. This matches the project's
+  scale and needs no server hosting.
+- **One gateway for three sites.** A single gateway process keeps its state per site. Only federated learning runs
+  one client per site, which is where keeping raw data at its site matters.
+- **Trust zones.** Devices, the broker, the browser and external services are treated as untrusted. Data crosses
+  into the gateway only through the Verifier, and into the API only through login and roles; decisions use only
+  data the trust gate passed. The threat model (P0.4) is drawn on these zones.
+
+**Evidence.** `tests/test_architecture.py` checks in CI that every part of the plan's core trust system has a
+component with its host, connections and protocol filled in, and that every component the requirements
+specification names still exists. It also checks the import rules the guarantees above depend on. Details:
+[handoff](../handoff/P0/P0.2.md).
+
 ## Data downloads and the labels format (P0.5)
 
 **What was built.** One script, `scripts/download_data.py`, fetches the two external datasets into `data/`, which
