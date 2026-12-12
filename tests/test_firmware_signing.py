@@ -14,6 +14,8 @@ either the tests are skipped with the reason shown; CI has g++, so they always r
 
 import hashlib
 import hmac
+import json
+import re
 import shutil
 import subprocess
 import sys
@@ -23,7 +25,8 @@ import pytest
 
 REPO = Path(__file__).resolve().parents[1]
 FW_SRC = REPO / "hardware" / "firmware" / "node" / "src"
-TEST_CPP = REPO / "hardware" / "firmware" / "test" / "test_signing.cpp"
+FW_TESTS = REPO / "hardware" / "firmware" / "test"
+SIM_KEYS_H = FW_SRC / "config" / "sim_keys.h"
 GXX_FLAGS = ["-std=c++17", "-O1", "-Wall", "-Wextra", "-Werror"]
 PINNED_CANONICAL = "tt1|cairo|main|3735928559|42|1797087987123|18.250|5.4200|98.912|41.50"
 
@@ -80,18 +83,63 @@ def _test_bytes(label: str, n: int) -> bytes:
     return out[:n]
 
 
+def _compile(build: HostBuild, test_name: str, out_dir: Path) -> str:
+    """Builds hardware/firmware/test/<test_name>.cpp with the host-buildable firmware sources."""
+    out = out_dir / test_name
+    sources = sorted((FW_SRC / "trusttwin").glob("*.cpp"))
+    args = [
+        build.gxx,
+        *GXX_FLAGS,
+        "-I",
+        build.path(FW_SRC),
+        build.path(FW_TESTS / f"{test_name}.cpp"),
+    ]
+    args += [build.path(s) for s in sources] + ["-o", build.path(out)]
+    result = build.run(args)
+    assert result.returncode == 0, f"{test_name} does not build:\n{result.stderr}"
+    return build.path(out)
+
+
 @pytest.fixture(scope="module")
-def signing_binary(tmp_path_factory: pytest.TempPathFactory) -> tuple[HostBuild, str]:
+def host_build() -> HostBuild:
     build = _find_build()
     if build is None:
         pytest.skip("no g++ on PATH and no WSL with g++: the firmware host tests run in CI")
-    out = tmp_path_factory.mktemp("fw") / "test_signing"
-    sources = sorted((FW_SRC / "trusttwin").glob("*.cpp"))
-    args = [build.gxx, *GXX_FLAGS, "-I", build.path(FW_SRC), build.path(TEST_CPP)]
-    args += [build.path(s) for s in sources] + ["-o", build.path(out)]
-    result = build.run(args)
-    assert result.returncode == 0, f"firmware signing code does not build:\n{result.stderr}"
-    return build, build.path(out)
+    return build
+
+
+@pytest.fixture(scope="module")
+def signing_binary(
+    host_build: HostBuild, tmp_path_factory: pytest.TempPathFactory
+) -> tuple[HostBuild, str]:
+    return host_build, _compile(host_build, "test_signing", tmp_path_factory.mktemp("fw"))
+
+
+@pytest.fixture(scope="module")
+def node_binary(
+    host_build: HostBuild, tmp_path_factory: pytest.TempPathFactory
+) -> tuple[HostBuild, str]:
+    return host_build, _compile(host_build, "test_node_logic", tmp_path_factory.mktemp("fw"))
+
+
+def _sim_keys() -> dict[tuple[str, str], bytes]:
+    """The placeholder keys of the emulated boards, read from the firmware's own header."""
+    text = SIM_KEYS_H.read_text(encoding="utf-8")
+    found = re.findall(r'\{"([a-z]+)", "([a-z]+)", "(SIM-ONLY-NOT-A-REAL-KEY[^"]*)"\}', text)
+    return {(site, device): key.encode() for site, device, key in found}
+
+
+def _canonical_from_message(payload: str) -> tuple[str, str]:
+    """Rebuilds the provisional canonical string from a message's own text, as the Verifier would.
+
+    Numbers stay the text the firmware wrote (`parse_float=str`), never floats, so no rounding can
+    make the rebuilt string differ from the signed one. `null` becomes an empty field.
+    """
+    msg = json.loads(payload, parse_float=str, parse_int=str)
+    fields = ["site_id", "device_id", "boot_id", "seq", "ts"]
+    fields += ["voltage_v", "current_a", "power_w", "temperature_c"]
+    parts = [msg["v"]] + ["" if msg[f] is None else msg[f] for f in fields]
+    return "|".join(parts), msg["sig"]
 
 
 def test_firmware_known_answer_tests_pass(signing_binary: tuple[HostBuild, str]) -> None:
@@ -144,3 +192,40 @@ def test_firmware_canonical_string_is_pinned(signing_binary: tuple[HostBuild, st
     result = build.run([binary, "canonical"])
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == PINNED_CANONICAL
+
+
+def test_firmware_node_logic_tests_pass(node_binary: tuple[HostBuild, str]) -> None:
+    """INA226 settings and conversions, message and topic, per-identity placeholder keys."""
+    build, binary = node_binary
+    result = build.run([binary])
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert ", 0 failed" in result.stdout
+
+
+def test_sim_keys_are_placeholders_one_per_identity() -> None:
+    """Hard rules 2 and 3 on the firmware's key table itself (runs without g++)."""
+    keys = _sim_keys()
+    sites, devices = ("cairo", "aswan", "alexandria"), ("main", "reference")
+    assert set(keys) == {(s, d) for s in sites for d in devices}
+    assert len(set(keys.values())) == len(keys), "two identities share a key"
+    assert all(k.startswith(b"SIM-ONLY-NOT-A-REAL-KEY") for k in keys.values())
+
+
+@pytest.mark.parametrize("site, device", [("cairo", "main"), ("aswan", "reference")])
+def test_python_verifies_a_firmware_message(
+    node_binary: tuple[HostBuild, str], site: str, device: str
+) -> None:
+    """A message signed by the firmware verifies in Python, and only with its own node's key."""
+    build, binary = node_binary
+    result = build.run([binary, "message", site, device])
+    assert result.returncode == 0, result.stderr
+    canonical, sig = _canonical_from_message(result.stdout.strip())
+    assert f"|{site}|{device}|" in canonical
+    assert canonical.endswith("|"), "the missing temperature must be an empty field"
+
+    keys = _sim_keys()
+    own = hmac.new(keys[(site, device)], canonical.encode(), hashlib.sha256).hexdigest()
+    assert hmac.compare_digest(own, sig)
+    other_device = "reference" if device == "main" else "main"
+    other = hmac.new(keys[(site, other_device)], canonical.encode(), hashlib.sha256).hexdigest()
+    assert not hmac.compare_digest(other, sig), "the other node's key must not verify this message"

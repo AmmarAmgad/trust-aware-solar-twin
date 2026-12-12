@@ -7,14 +7,10 @@
 #include "hmac_sha256.h"
 
 namespace trusttwin {
-namespace {
-
-constexpr char kVersion[] = "tt1";  // provisional; P0.3 names the real one
 
 bool valid_identity(const std::string& s) { return !s.empty() && s.find('|') == std::string::npos; }
 
-// `value` with `places` decimals, rounded half away from zero from an integer count, or "" when missing.
-std::string fixed(const std::optional<double>& value, int places) {
+std::string fixed_decimal(const std::optional<double>& value, int places) {
   if (!value || !std::isfinite(*value)) return "";
   long long scale = 1;
   for (int i = 0; i < places; ++i) scale *= 10;
@@ -26,8 +22,6 @@ std::string fixed(const std::optional<double>& value, int places) {
   return buf;
 }
 
-}  // namespace
-
 std::string canonical_string(const Reading& r) {
   if (!valid_identity(r.site_id) || !valid_identity(r.device_id)) return "";
   char head[64];
@@ -35,19 +29,19 @@ std::string canonical_string(const Reading& r) {
                 (long long)r.ts_ms);
   std::string s;
   s.reserve(128);
-  s += kVersion;
+  s += kFormatVersion;
   s += '|';
   s += r.site_id;
   s += '|';
   s += r.device_id;
   s += head;
-  s += fixed(r.voltage_v, 3);
+  s += fixed_decimal(r.voltage_v, kVoltagePlaces);
   s += '|';
-  s += fixed(r.current_a, 4);
+  s += fixed_decimal(r.current_a, kCurrentPlaces);
   s += '|';
-  s += fixed(r.power_w, 3);
+  s += fixed_decimal(r.power_w, kPowerPlaces);
   s += '|';
-  s += fixed(r.temperature_c, 2);
+  s += fixed_decimal(r.temperature_c, kTemperaturePlaces);
   return s;
 }
 

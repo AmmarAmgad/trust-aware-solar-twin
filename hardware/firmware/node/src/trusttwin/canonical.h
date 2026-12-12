@@ -34,6 +34,19 @@ struct Reading {
   std::optional<double> temperature_c;
 };
 
+constexpr char kFormatVersion[] = "tt1";  // provisional; P0.3 names the real one
+constexpr int kVoltagePlaces = 3;
+constexpr int kCurrentPlaces = 4;
+constexpr int kPowerPlaces = 3;
+constexpr int kTemperaturePlaces = 2;
+
+// `value` with `places` decimals, rounded half away from zero from an integer count; "" when missing or non-finite.
+// The message (message.h) writes numbers with the same text, so the Verifier can rebuild the canonical string.
+std::string fixed_decimal(const std::optional<double>& value, int places);
+
+// True when `s` can be a field of the canonical string: non-empty and without '|'.
+bool valid_identity(const std::string& s);
+
 // The canonical string of `r`, or "" when an identity field is empty or contains '|'.
 std::string canonical_string(const Reading& r);
 
