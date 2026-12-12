@@ -450,7 +450,8 @@ window.PLAN = {
       ],
       "type": "feat",
       "issue": 20,
-      "owner": "Omar"
+      "owner": "Omar",
+      "status": "doing"
     },
     {
       "id": "P1.1",
