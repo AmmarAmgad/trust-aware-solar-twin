@@ -40,3 +40,126 @@ Three choices shape the evaluation:
 has a verification method, a metric and an existing experiment, every experiment answers a requirement, and the
 traceability table matches the requirements. `tests/test_experiment_configs.py` checks every committed config
 against C14, including the rate cap and the broker restriction. Details: [handoff](../handoff/P0/P0.1.md).
+
+## System architecture (P0.2)
+
+**What was built.** An architecture description ([`docs/architecture.md`](../architecture.md)) that places every
+part of the system: a component diagram, a deployment diagram, the trust boundaries, the path of one reading
+through the system, and the module boundaries in the code. A table of 27 components gives each one's package,
+the machine and process it runs in, what it talks to and through which contract. It covers the eleven parts of the
+core trust system, the supervisor's seven features, the assistant and the experiment runner.
+
+**Why.** Eight people build these parts in parallel, often against contracts that do not exist yet. Deciding
+now where each part runs and what it may depend on lets every later task start in the right package. The same
+decisions also make two of the project's guarantees structural rather than a matter of discipline. The gateway
+cannot see the ground truth it is judged against, because it never imports the simulator, devices, attacker or
+experiments, or reads the labels folder. The simulated, emulated and real devices are interchangeable, because all
+three publish the same signed message to the same broker.
+
+Three choices shape the deployment:
+
+- **One gateway laptop.** The broker, gateway, API with its SQLite store, plant simulator and federated server
+  run on one laptop as separate processes; the browser runs anywhere on the LAN, emulated boards join from a
+  developer PC once the broker has TLS, and the real boards join over Wi-Fi in P6. This matches the project's
+  scale and needs no server hosting.
+- **One gateway for three sites.** A single gateway process keeps its state per site. Only federated learning runs
+  one client per site, which is where keeping raw data at its site matters.
+- **Trust zones.** Devices, the broker, the browser and external services are treated as untrusted. Data crosses
+  into the gateway only through the Verifier, and into the API only through login and roles; decisions use only
+  data the trust gate passed. The threat model (P0.4) is drawn on these zones.
+
+**Evidence.** `tests/test_architecture.py` checks in CI that every part of the plan's core trust system has a
+component with its host, connections and protocol filled in, and that every component the requirements
+specification names still exists. It also checks the import rules the guarantees above depend on. Details:
+[handoff](../handoff/P0/P0.2.md).
+
+## Data downloads and the labels format (P0.5)
+
+**What was built.** One script, `scripts/download_data.py`, fetches the two external datasets into `data/`, which
+is never committed: five years (2019–2023) of PVGIS hourly weather for the three sites, and the GPVS-Faults lab
+dataset. A committed manifest, `scripts/data_checksums.json`, pins every request (PVGIS 5.3 `seriescalc`, radiation
+database SARAH3 with ERA5 temperature and wind, a horizontal plane, fixed city-centre coordinates; GPVS-Faults
+version 1, DOI 10.17632/n76t439f65.1, by file id) and the SHA-256 of every file. A download is kept only if its
+checksum matches, and a file already on disk that does not match is never overwritten. `data/README.md` documents
+the sources, the pins, the variables, the licences and the commands. The labels format, contract C5, is drafted
+in `labels/README.md` as JSON Lines: a run record (experiment, config, seed, commit) followed by one record per
+injected fault or attack, with the C14 entry's parameters copied unchanged.
+
+**Why.** Every later result depends on these inputs, so "the same files on every laptop" has to be checked, not
+trusted. A checksum turns a silent change at the source into a loud failure. PVGIS was tested before relying on
+it: identical requests return identical bytes, so the raw file is hashed as downloaded and nothing needs
+normalising. GPVS-Faults is CC BY 4.0, so the script downloads it from the publisher and the repository carries
+only the citation. Labels are JSON Lines because fault and attack parameters are nested and differ per type; one
+event per line still diffs cleanly. Where C5 depends on decisions other tasks own (the time basis, the node field
+name, parameter names, per-message attack truth, file location, shading on both panels), the draft names each as
+open with its owner instead of guessing.
+
+**Evidence.** All 21 pinned files (3 PVGIS, 18 GPVS-Faults) were downloaded, deleted and downloaded again on
+10 Dec 2026 with identical checksums; the GPVS-Faults checksums also equal the publisher's. 25 offline tests
+(`tests/test_download_data.py`, `tests/test_labels_format.py`) cover the pinned requests, checksum handling,
+retries and the C5 example, with HTTP mocked. A teammate's fresh-laptop run is the task's acceptance check and is
+recorded in the [handoff](../handoff/P0/P0.5.md).
+
+## Interfaces, store schema and API outline (P0.7)
+
+**What was built.** The shared contracts the rest of the system is written against. In `trusttwin.common`:
+a device identity (site and `main` or `reference`); the KeyProvider (C2), which signs for one device; the Sensor
+and Clock (C3), which give readings and time without touching hardware; and the trust state and gate (C9): a
+score from 0 to 100, the states normal, suspect and isolated, cut-offs read from config, and one gate that passes
+only normal. In a new package, `trusttwin.store`, the SQLite schema of the reading store (C4): devices, readings,
+quarantine, trust states, diagnoses, decisions, response actions, approvals and users. And the REST API outline
+(C12): three roles (viewer, operator, admin), the six rights the requirements name mapped to them, and 27
+endpoints with the lowest role allowed for each. Three design documents in `docs/design/` (`interfaces.md`,
+`store.md`, `api.md`) explain them with a class diagram, an entity-relationship diagram and state diagrams for
+trust and for key-rotation approval.
+
+**Why.** These are the seams between eight people's work, so each was shaped to make a project rule hold by
+construction rather than by care. The KeyProvider computes signatures and never hands out its key, so no other
+code can log or leak a key. Time is an integer count of milliseconds in UTC everywhere (messages, store, labels),
+so a signed timestamp never rounds and every part compares times the same way. There is one trust gate for the
+whole system, and it fails closed. The store schema itself refuses rows that would break a rule even if another
+task's code has a bug: a replayed reading cannot be stored twice, a decision that did not pass the trust gate
+cannot be stored, only an admin can decide an approval, and a key rotation cannot be recorded without an approved
+request for that device. The store is its own package so the API, which runs as a separate process, reads it and
+passes approvals to the gateway through an `approvals` table instead of importing gateway code or opening a new
+network channel; the table doubles as the record of who approved each rotation. Interfaces are Python Protocols,
+so the simulated devices, the emulated boards and the real boards in P6 can each implement them without sharing a
+base class.
+
+**Evidence.** 122 new tests run in CI. Reusable contract checks (`tests/contract_checks.py`) hold any KeyProvider,
+Sensor or Clock to C2 and C3, and P1.2 runs the same checks on its real implementations. `tests/test_common_trust.py`
+covers every trust boundary and the gate; `tests/test_store_schema.py` creates the database (the task's acceptance
+check) and shows each schema rule refusing a bad row; `tests/test_api_outline.py` checks the endpoint and rights
+tables; `tests/test_architecture.py` checks that the store depends only on `common` and that the API never imports
+the gateway. The main safety rules (the trust-gate check on decisions, the admin-only approval, the approved-
+rotation check, the admin-only approve endpoint, the no-wall-clock rule and the store's import rule) were each
+removed once to confirm their test fails without them. Details:
+[handoff](../handoff/P0/P0.7.md).
+## Physics spec (P0.6)
+
+**What was built.** `docs/design/physics.md` is the single physics reference for the plant simulator, the digital
+twin, the reference-panel check and the hardware choices. It fixes how PVGIS's horizontal weather becomes sunlight
+on a south-facing panel tilted at the site's latitude, the parameters of the 100 W main and 10 W reference panels
+(typical 12 V, 36-cell values, marked as placeholders until the real panels are chosen), two cell-temperature models,
+the simulator's single-diode panel model, the twin's simpler PVWatts model, the four fault models with their
+parameters, a lead-acid battery with a PWM charge controller and a small DC load, and how the INA226 and DS18B20
+sensors are simulated. Twelve open questions are handed to the tasks that own them.
+
+**Why.** The project tells faults from attacks by checking each reading against physics, so the simulator, the
+twin and the reference check must share one set of models and numbers. The simulator is deliberately more detailed
+than the twin (anisotropic sky, glass reflection, wind cooling, an I–V curve solve), so the twin is never checked
+against itself. The reference panel is short-circuited through its current shunt, which makes its current
+proportional to the sunlight reaching it: dividing each panel's current by its own rated short-circuit current puts
+a 10 W and a 100 W panel on one scale, as hard rule 8 requires, while their raw powers cannot be compared at all.
+Writing the models down early also surfaced consequences of the design: under a PWM controller the main panel gives
+about 13 % less than its maximum power, so the twin must predict current rather than power; when the battery is
+full the controller limits the panel and no comparison is possible; a small added series resistance is almost
+invisible under PWM; and partial shading that trips a bypass diode can make the current collapse.
+
+**Evidence.** The spec contains a worked example of the 10 W ↔ 100 W normalisation together with the Python code
+that recomputes it with pvlib; extracted from the document and run, it gives an irradiance fraction of 0.800 from
+the reference panel and an agreement ratio of 1.001 for a clean main panel and 0.951 with 5 % dust. The other
+derived numbers (fitted single-diode parameters, temperature-model values, series-resistance effects, clear-sky
+daily energy) were recomputed with pvlib while writing; the details are in the [handoff](../handoff/P0/P0.6.md).
+These are design numbers on placeholder parts, not experimental results: P5 replaces them with measured and
+simulated results from `experiments/`.

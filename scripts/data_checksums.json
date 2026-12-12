@@ -1,0 +1,59 @@
+{
+  "_about": "Pins and SHA-256 checksums for the datasets that scripts/download_data.py fetches into data/. Task P0.5. Change a pin only with a PR that also updates the checksums and data/README.md.",
+  "pvgis": {
+    "source": "PVGIS 5.3 non-interactive API, tool seriescalc (hourly radiation), European Commission JRC",
+    "docs": "https://joint-research-centre.ec.europa.eu/photovoltaic-geographical-information-system-pvgis/getting-started-pvgis/api-non-interactive-service_en",
+    "url": "https://re.jrc.ec.europa.eu/api/v5_3/seriescalc",
+    "params": {
+      "raddatabase": "PVGIS-SARAH3",
+      "startyear": 2019,
+      "endyear": 2023,
+      "components": 1,
+      "outputformat": "json",
+      "usehorizon": 1,
+      "angle": 0,
+      "aspect": 0,
+      "pvcalculation": 0
+    },
+    "sites": {
+      "cairo": {"lat": 30.0444, "lon": 31.2357},
+      "aswan": {"lat": 24.0889, "lon": 32.8998},
+      "alexandria": {"lat": 31.2001, "lon": 29.9187}
+    },
+    "files": {
+      "pvgis/cairo_2019-2023.json": "a5064610ba97a69d1e2fcf1a7ea553635c1791c40c939a4fa490151b83d143f5",
+      "pvgis/aswan_2019-2023.json": "c23dc36b95faedf8695e0d94f3c8ff9574a97bbd46ac2804af369c5efe8bdd61",
+      "pvgis/alexandria_2019-2023.json": "c107448ab50c341d6630ba09077369112f8e268f1ecbc08d9721f086458cc416"
+    }
+  },
+  "gpvs_faults": {
+    "source": "GPVS-Faults: Experimental Data for fault scenarios in grid-connected PV systems under MPPT and IPPT modes (Mendeley Data)",
+    "doi": "10.17632/n76t439f65.1",
+    "version": 1,
+    "page": "https://data.mendeley.com/datasets/n76t439f65/1",
+    "licence": "CC BY 4.0",
+    "licence_url": "http://creativecommons.org/licenses/by/4.0",
+    "file_url": "https://data.mendeley.com/public-files/datasets/n76t439f65/files/{id}/file_downloaded",
+    "default_files": ["ReadMe.pdf", "CSV_Files.zip"],
+    "files": {
+      "ReadMe.pdf": {"id": "ab22981b-c08b-4315-b219-0748b78425bd", "size": 97443, "sha256": "d7325d6b90bfc9886c245082f6b6e6c66f984d1b6114e31413fa30788d5e5bde"},
+      "CSV_Files.zip": {"id": "c4525461-eef2-4df4-9209-e4d79e06765d", "size": 120872373, "sha256": "88cd20c848fee86752870cf9b198eab45568c31355685328dd75aba982bf1a63"},
+      "F0L.mat": {"id": "972bcfde-de2c-4e51-ae41-808a7f81031d", "size": 5500178, "sha256": "064dc5b470d119450a5c2b7df9eae8612f06ddd998e84dbc806030284d296ecd"},
+      "F0M.mat": {"id": "102656c3-8961-40ff-a507-bdbf168c8903", "size": 5529694, "sha256": "8777e3b8be0d8f8fac171b798c224ceb99748187ec388a0cd7bb3a0383762518"},
+      "F1L.mat": {"id": "1742cdcd-87f5-4cf0-9fee-b468e5ca6fa9", "size": 5051410, "sha256": "a9c31d8c8b73319f2c089301a566f8fa9063d3f20b1cf8f36eab4e82d71213bb"},
+      "F1M.mat": {"id": "b73d54fc-4cae-4d1a-97a0-67206ecd4ad1", "size": 5279780, "sha256": "1e9d583c63b325bcf22fac3b358d79552bfdc2703d24525e3ec80708163a0d93"},
+      "F2L.mat": {"id": "c8805e1e-f759-4c49-a260-58a63bba5e1c", "size": 5611441, "sha256": "3a8a65e8b36a087394b8fba7fdf01020e14610b4b7dfeb040ac2c56af0415f94"},
+      "F2M.mat": {"id": "152d5308-8f96-4fe5-81d3-cb8b05fa65f3", "size": 5621182, "sha256": "846f12a028ea8cc6ed8eae7fff4325b80c31cdac591956316adced44c72caf56"},
+      "F3L.mat": {"id": "88cfbdb0-c4bb-4ece-b5a1-9e231fe6a1c7", "size": 4054465, "sha256": "865a5b2f96f540844cc0a5a16ed49720bf2e2dc9e6c96bd2b10f14af2785b756"},
+      "F3M.mat": {"id": "8437f16a-d5bc-42a1-8c39-09e05f9342f0", "size": 2808706, "sha256": "816a37b2eb724d0439a4953f18e6cfa1a5d6ac520c27dd778adaa4322e90d029"},
+      "F4L.mat": {"id": "e015ccf4-b22b-4a09-bab4-fa5ebdfb61ba", "size": 5611638, "sha256": "c2935bd07e3650c53e9bfb74ab30346289ee122611c95285b81eba8fddd1e14e"},
+      "F4M.mat": {"id": "efdfa0fb-e3a2-4eeb-ba34-e3f92d5df8fd", "size": 5624114, "sha256": "25bda20c01193d4434d752b0440fa6a0beee2135b9480156bbd6d3fc2ce499d3"},
+      "F5L.mat": {"id": "16b0447c-be10-4752-8661-deaee8116197", "size": 5412502, "sha256": "cbdaf171d7ae0a1121ca2f51bfe599620c2c3f8f30957eab7ad349c1dfbd30c8"},
+      "F5M.mat": {"id": "22f2c2d8-096d-4ea4-9315-44cd9f30e482", "size": 5447074, "sha256": "0198b299e5dad167211cf9915a476db6d0ed08b56ccad6858ff3e017abe3ab5c"},
+      "F6L.mat": {"id": "ba7e1399-a447-4a75-b155-cf52bb548b52", "size": 5611362, "sha256": "7c8d259792344fa039b8a4553ebedada13c28b8e82aec37352f94db694d8160c"},
+      "F6M.mat": {"id": "15f04433-7573-4037-a9c4-53cd60e3cc9f", "size": 5667068, "sha256": "b40b6b28c50306c5e995d4466df1faed20c9b24d7f9c14585f5db03098db18b9"},
+      "F7L.mat": {"id": "0eba9e48-8dbd-4000-99ca-b0664bc44297", "size": 5602160, "sha256": "915cf6bf974be665e14e807c690e278602d73a9765311f8ff220cfbc8b189b96"},
+      "F7M.mat": {"id": "df6a64b8-2ffc-4597-88c2-fd1f8058aed0", "size": 5677701, "sha256": "9d729a4b767949592ddd09b1c11bb19008b7706c0f5dcb2bc98b0dcdb47365f3"}
+    }
+  }
+}

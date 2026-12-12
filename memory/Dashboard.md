@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-12
 ---
 
 # Dashboard
@@ -21,6 +21,17 @@ The one "where are we now" note. Keep it under a screen; link rather than copy. 
   the earlier tool tests count as nothing done and don't shape the work.
 - **Phase P0 (Foundations)** is next. All eight P0 tasks start together; none has an earlier-phase input.
 - No product code yet beyond package stubs and a smoke test; `scripts/plan_board.py` and the dev dashboard exist.
+- **Architecture (P0.2):** one gateway laptop runs every process; one gateway process serves all three sites
+  (state per `site_id`); the gateway may import only `trusttwin.common` (tested). Find your component's package
+  and process in [`docs/architecture.md`](../docs/architecture.md); `hardware/` layout awaits P0.8.
+- **Shared contracts (P0.7, PR #37):** KeyProvider (C2), Sensor and Clock (C3, time is int ms UTC; samples carry
+  the INA226's `power_w` since Q12) and the trust
+  gate (C9, passes only `normal`) in `trusttwin.common`; the store schema (C4) in `trusttwin.store`, which
+  enforces hard rule 9 and admin-approved key rotation itself; API roles viewer < operator < admin (C12). Design
+  docs in [`docs/design/`](../docs/design/).
+- **Physics (P0.6):** [`docs/design/physics.md`](../docs/design/physics.md). The 10 W reference panel is
+  short-circuited through its shunt (current ≈ Isc); PWM charge controller by default, so the twin compares
+  **current**, not power, and skips steps when the battery is full. All part values are placeholders until P4.8 / P5.8.
 - GitHub: repo `AmmarAmgad/trust-aware-solar-twin`, MIT license, going public (decision 0010); working branch `dev`
   ([[2026-11-30-dev-working-branch]]). Reviews optional ([0005](../docs/decisions/0005-no-required-pr-review.md)).
 
@@ -39,6 +50,9 @@ The one "where are we now" note. Keep it under a screen; link rather than copy. 
 
 ## Recent notes
 
+- [[2026-12-12-p0.7-interfaces]]
+- [[2026-12-12-p0.6-physics-spec]]
+- [[2026-12-11-p0.2-architecture]]
 - [[2026-12-08-plan-v2-and-audit]]
 - [[2026-12-04-replan-phases]]
 - [[2026-11-30-dev-working-branch]]

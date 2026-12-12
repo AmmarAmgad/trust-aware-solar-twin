@@ -393,6 +393,7 @@ dependencies = [
     { name = "pandas" },
     { name = "pvlib" },
     { name = "pyyaml" },
+    { name = "requests" },
     { name = "scikit-learn" },
     { name = "xgboost" },
 ]
@@ -410,6 +411,7 @@ requires-dist = [
     { name = "pandas", specifier = ">=2.2" },
     { name = "pvlib", specifier = ">=0.11" },
     { name = "pyyaml", specifier = ">=6.0" },
+    { name = "requests", specifier = ">=2.32" },
     { name = "scikit-learn", specifier = ">=1.5" },
     { name = "xgboost", specifier = ">=2.1" },
 ]
