@@ -124,6 +124,21 @@ def test_common_depends_on_no_other_trusttwin_package() -> None:
     assert not {m for m in bad if not m.startswith("trusttwin.common")}
 
 
+def test_store_depends_only_on_common() -> None:
+    # The gateway, API and federated clients all import the store (P0.7), so it must not pull
+    # any of them in.
+    bad = {m for m in imported_modules("store") if m.startswith("trusttwin.")}
+    allowed = ("trusttwin.common", "trusttwin.store")
+    assert not {m for m in bad if not m.startswith(allowed)}, sorted(bad)
+
+
+def test_api_reaches_the_gateway_only_through_the_store() -> None:
+    # The API is its own process; approvals reach the gateway through the store's approvals
+    # table (P0.7), never by importing gateway code. Passes trivially until P1.7 creates `api`.
+    bad = {m for m in imported_modules("api") if m.startswith("trusttwin.gateway")}
+    assert not bad, f"api imports the gateway: {sorted(bad)}"
+
+
 def test_nothing_in_the_product_imports_the_attacker() -> None:
     for package in (p.name for p in SRC.iterdir() if p.is_dir() and p.name != "attacker"):
         bad = {m for m in imported_modules(package) if m.startswith("trusttwin.attacker")}

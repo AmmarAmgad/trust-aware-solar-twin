@@ -99,3 +99,39 @@ open with its owner instead of guessing.
 (`tests/test_download_data.py`, `tests/test_labels_format.py`) cover the pinned requests, checksum handling,
 retries and the C5 example, with HTTP mocked. A teammate's fresh-laptop run is the task's acceptance check and is
 recorded in the [handoff](../handoff/P0/P0.5.md).
+
+## Interfaces, store schema and API outline (P0.7)
+
+**What was built.** The shared contracts the rest of the system is written against. In `trusttwin.common`:
+a device identity (site and `main` or `reference`); the KeyProvider (C2), which signs for one device; the Sensor
+and Clock (C3), which give readings and time without touching hardware; and the trust state and gate (C9): a
+score from 0 to 100, the states normal, suspect and isolated, cut-offs read from config, and one gate that passes
+only normal. In a new package, `trusttwin.store`, the SQLite schema of the reading store (C4): devices, readings,
+quarantine, trust states, diagnoses, decisions, response actions, approvals and users. And the REST API outline
+(C12): three roles (viewer, operator, admin), the six rights the requirements name mapped to them, and 27
+endpoints with the lowest role allowed for each. Three design documents in `docs/design/` (`interfaces.md`,
+`store.md`, `api.md`) explain them with a class diagram, an entity-relationship diagram and state diagrams for
+trust and for key-rotation approval.
+
+**Why.** These are the seams between eight people's work, so each was shaped to make a project rule hold by
+construction rather than by care. The KeyProvider computes signatures and never hands out its key, so no other
+code can log or leak a key. Time is an integer count of milliseconds in UTC everywhere (messages, store, labels),
+so a signed timestamp never rounds and every part compares times the same way. There is one trust gate for the
+whole system, and it fails closed. The store schema itself refuses rows that would break a rule even if another
+task's code has a bug: a replayed reading cannot be stored twice, a decision that did not pass the trust gate
+cannot be stored, only an admin can decide an approval, and a key rotation cannot be recorded without an approved
+request for that device. The store is its own package so the API, which runs as a separate process, reads it and
+passes approvals to the gateway through an `approvals` table instead of importing gateway code or opening a new
+network channel; the table doubles as the record of who approved each rotation. Interfaces are Python Protocols,
+so the simulated devices, the emulated boards and the real boards in P6 can each implement them without sharing a
+base class.
+
+**Evidence.** 122 new tests run in CI. Reusable contract checks (`tests/contract_checks.py`) hold any KeyProvider,
+Sensor or Clock to C2 and C3, and P1.2 runs the same checks on its real implementations. `tests/test_common_trust.py`
+covers every trust boundary and the gate; `tests/test_store_schema.py` creates the database (the task's acceptance
+check) and shows each schema rule refusing a bad row; `tests/test_api_outline.py` checks the endpoint and rights
+tables; `tests/test_architecture.py` checks that the store depends only on `common` and that the API never imports
+the gateway. The main safety rules (the trust-gate check on decisions, the admin-only approval, the approved-
+rotation check, the admin-only approve endpoint, the no-wall-clock rule and the store's import rule) were each
+removed once to confirm their test fails without them. Details:
+[handoff](../handoff/P0/P0.7.md).

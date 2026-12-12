@@ -99,7 +99,8 @@ flowchart TB
   RSP -. "isolate a topic" .-> BROKER
   STORE -- "feature windows (C7)" --> FED -- "global model" --> CLS
   STORE --> API
-  API -. "approvals (C10)" .-> RSP
+  API -. "approval decisions" .-> STORE
+  STORE -. "approved rotations (C10)" .-> RSP
   API --> AST -- "snapshot only" --> GEMINI
   API <-- "HTTP/JSON" --> WEB
   RUNNER -. "drives" .-> SIM & ATK
@@ -123,18 +124,18 @@ assistant and the experiment runner (§5) have theirs too. "Runs on" names the m
 | Mosquitto broker | Broker | `broker/` | Gateway laptop, mosquitto process | Every device and firmware node, the Verifier, the Attacker client, Autonomous response | MQTT; localhost only until P2.1, then a self-signed CA, mutual TLS and per-topic ACLs (C16) | P2.1 |
 | Verifier | Verifier + quarantine | `trusttwin.gateway` | Gateway laptop, gateway process | Mosquitto broker (subscribes); Quarantine log; Reading store; Trust score + gate | MQTT in; one KeyProvider (C2) per device identity; in-process calls out | P1.5, P2.2 |
 | Quarantine log | Verifier + quarantine | `trusttwin.gateway` | Gateway laptop, gateway process; rows in the SQLite file | Verifier (writes); API (reads) | Rejected message with its cause, stored in the reading store (C4) | P1.5, P2.2 |
-| Reading store | API + dashboard | `trusttwin.gateway` (store module); file under `data/` | Gateway laptop, one SQLite file | Gateway components (write and read); API and Federated learning (read); Experiment runner (read) | SQLite tables (C4); the schema is P0.7's | P0.7, P1.5 |
+| Reading store | API + dashboard | `trusttwin.store` (schema and connection); file under `data/` | Gateway laptop, one SQLite file | Gateway components (write and read); API (reads; records approvals and users); Federated learning (read); Experiment runner (read) | SQLite tables (C4, [`design/store.md`](design/store.md)); the `approvals` table carries key-rotation approvals from the API to Autonomous response | P0.7, P1.5 |
 | Digital twin | Digital twin + CUSUM | `trusttwin.gateway` | Gateway laptop, gateway process | Reading store; PVGIS weather; CUSUM; Soiling forecast | pvlib model of the main panel; residual per window (C6) | P1.6 |
 | CUSUM | Digital twin + CUSUM | `trusttwin.gateway` | Gateway laptop, gateway process | Digital twin (residual in); Classifier, Trust score + gate, Soiling forecast (evidence out) | In-process; evidence record (C6) | P2.6 |
 | Reference witness | Reference witness | `trusttwin.gateway` | Gateway laptop, gateway process | Reading store (main and reference readings of one site); Classifier; Trust score + gate | Isc-normalised comparison and V/I/P check (hard rule 8); evidence record (C6) | P2.5 |
 | Classifier | AI diagnosis | `trusttwin.gateway` | Gateway laptop, gateway process | Evidence from CUSUM and Reference witness; Trust score + gate; Reading store; Federated learning (global model in) | Feature window (C7) in; diagnosis with UNKNOWN, conformal set and SHAP (C8) out; model files on disk | P3.1, P3.2, P3.3 |
-| Trust score + gate | Trust score | `trusttwin.gateway` | Gateway laptop, gateway process | Verifier, CUSUM, Reference witness, Classifier (in); Autonomous response, Decisions: cleaning, Decisions: energy scheduler, Reading store (out) | Trust state 0–100, normal / suspect / isolated, and the gate (C9) | P3.4 |
-| Autonomous response | — (plan §2.2) | `trusttwin.gateway` | Gateway laptop, gateway process | Trust score + gate; Mosquitto broker (isolates a topic); Reading store; API (approvals in) | Response and approval API (C10); key rotation waits for a human approval from the API | P3.4, P3.5 |
+| Trust score + gate | Trust score | `trusttwin.gateway` (score); `trusttwin.common` (states and gate) | Gateway laptop, gateway process | Verifier, CUSUM, Reference witness, Classifier (in); Autonomous response, Decisions: cleaning, Decisions: energy scheduler, Reading store (out) | Trust state 0–100, normal / suspect / isolated, and the gate (C9, [`design/interfaces.md`](design/interfaces.md)) | P0.7, P3.4 |
+| Autonomous response | — (plan §2.2) | `trusttwin.gateway` | Gateway laptop, gateway process | Trust score + gate; Mosquitto broker (isolates a topic); Reading store (approvals in, from the API) | Response and approval API (C10); key rotation waits for a human approval from the API | P3.4, P3.5 |
 | Soiling forecast | — (plan §2.2) | `trusttwin.gateway` | Gateway laptop, gateway process | Digital twin and CUSUM (in); Decisions: cleaning (out) | Soiling rate and days until cleaning pays off (C11) | P3.7 |
 | Decisions: cleaning | — (plan §2.2) | `trusttwin.gateway` | Gateway laptop, gateway process | Soiling forecast; Trust score + gate; Open-Meteo; Reading store | In-process; HTTPS to Open-Meteo; prices from the experiment config (C14) | P4.1 |
 | Decisions: energy scheduler | — (plan §2.2) | `trusttwin.gateway` | Gateway laptop, gateway process | Trust score + gate; battery and load model; Reading store | In-process; acts on trusted forecasts only (hard rule 9) | P4.2 |
 | Federated learning | — (plan §2.2) | `trusttwin.federated` | Gateway laptop: one Flower server process and one client process per site | Reading store (each client reads only its own site's feature windows); server and clients with each other; Classifier (global model) | Flower over localhost; model weights, `site_id` and round only (C15); median and trust-weighted aggregation | P4.3, P4.4 |
-| API | API + dashboard | `trusttwin.api` | Gateway laptop, API process (FastAPI) | Reading store; Frontend; Chat panel; Assistant; Autonomous response (approvals) | HTTP/JSON with login and roles (C12); reads SQLite | P1.7, P2.7 |
+| API | API + dashboard | `trusttwin.api` | Gateway laptop, API process (FastAPI) | Reading store (reads; writes approval decisions); Frontend; Chat panel; Assistant | HTTP/JSON with login and roles (C12, [`design/api.md`](design/api.md)); SQLite through `trusttwin.store` | P1.7, P2.7 |
 | Frontend | API + dashboard | `web/` | Browser on any machine on the LAN | API only | HTTP/JSON (C12); never receives keys | P1.7, P2.7, P4.5, P4.8 |
 | Assistant | — (plan §2.3) | `trusttwin.api` | Gateway laptop, API process | Reading store (builds the snapshot); Gemini; Chat panel through the API | Numbers-only snapshot (C13) over HTTPS to Gemini; key in the server's `.env`; never triggers actions | P4.6 |
 | Chat panel | — (plan §2.3) | `web/` | Browser on any machine on the LAN | Assistant, through the API | HTTP/JSON (C12) | P4.6 |
@@ -246,11 +247,12 @@ flowchart LR
 
 | Component | Package / folder | First built in |
 |---|---|---|
-| Shared contracts: message format, signing, KeyProvider, Sensor, Clock | `trusttwin.common` | P1.1, P1.2 |
+| Shared contracts: message format, signing, KeyProvider, Sensor, Clock, trust state and gate | `trusttwin.common` | P0.7, P1.1, P1.2 |
+| Reading store: schema and connection (C4) | `trusttwin.store` | P0.7, P1.5 |
 | Plant simulator and fault injection | `trusttwin.simulator` | P1.3, P2.4 |
 | Virtual devices | `trusttwin.devices` | P1.4 |
 | Broker config, ACL policy and audit | `broker/` | P2.1 |
-| Verifier, quarantine, reading store, twin, CUSUM, reference check | `trusttwin.gateway` | P1.5, P1.6, P2.2, P2.5, P2.6 |
+| Verifier, quarantine, twin, CUSUM, reference check | `trusttwin.gateway` | P1.5, P1.6, P2.2, P2.5, P2.6 |
 | Diagnosis, uncertainty, XAI, trust score, response, soiling forecast | `trusttwin.gateway` | P3.1–P3.5, P3.7 |
 | Cleaning and energy decisions | `trusttwin.gateway` | P4.1, P4.2 |
 | Federated learning | `trusttwin.federated` | P4.3, P4.4 |
@@ -275,9 +277,10 @@ The arrows of the component diagram, as import rules. A process is wired togethe
 | `trusttwin.common` | Nothing else from `trusttwin` | Any other `trusttwin` package | `test_common_depends_on_no_other_trusttwin_package` |
 | `trusttwin.simulator` | `common` | `gateway`, `api`, `attacker` | Review |
 | `trusttwin.devices` | `common` (gets Sensor and Clock from outside) | `simulator`, `gateway`, `attacker` | Review |
-| `trusttwin.gateway` | `common` | `simulator`, `devices`, `attacker`, `experiments`, anything in `labels/` | `test_gateway_never_imports_ground_truth_or_its_producers`, `test_gateway_source_never_mentions_labels_folder` |
-| `trusttwin.federated` | `common`, `gateway` (feature windows C7, model) | `simulator`, `devices`, `attacker`, `labels/` | Review |
-| `trusttwin.api` | `common`, `gateway` (store read side, response approvals) | `simulator`, `devices`, `attacker`, `labels/` | Review |
+| `trusttwin.store` | `common` | Any other `trusttwin` package | `test_store_depends_only_on_common` |
+| `trusttwin.gateway` | `common`, `store` | `api`, `simulator`, `devices`, `attacker`, `experiments`, anything in `labels/` | `test_gateway_never_imports_ground_truth_or_its_producers`, `test_gateway_source_never_mentions_labels_folder` |
+| `trusttwin.federated` | `common`, `store`, `gateway` (feature windows C7, model) | `simulator`, `devices`, `attacker`, `labels/` | Review |
+| `trusttwin.api` | `common`, `store` (reads; writes approval decisions and users) | `gateway` (a separate process, reached through the store), `simulator`, `devices`, `attacker`, `labels/` | `test_api_reaches_the_gateway_only_through_the_store` |
 | `trusttwin.attacker` | `common` (to build messages) | `gateway`, `api` | — |
 | Any product package | — | `trusttwin.attacker` | `test_nothing_in_the_product_imports_the_attacker` |
 | `experiments/` | Everything; the only place labels meet detector output | — | — |
@@ -309,8 +312,13 @@ hardware/
   `SIM-ONLY` placeholder keys in emulated firmware; a key provisioned per real board in P6.4.
 - **Sensor (C3):** simulated values for the Python devices. The firmware reads the INA226 and DS18B20, emulated
   until P6 and real after, and publishes the same message (C1).
-- **Clock (C3):** simulated or system clock in Python; the firmware's clock follows the timestamp rules in the
-  message spec (C1).
+- **Clock (C3):** simulated or system clock in Python, always `int` milliseconds since the Unix epoch, UTC; the
+  firmware's clock follows the timestamp rules in the message spec (C1).
+- **Trust state and gate (C9):** one `trust_gate` in `trusttwin.common` that every decision and the response call;
+  it passes only `normal`. The score itself is computed in the gateway (P3.4).
+
+Signatures, rules and diagrams: [`design/interfaces.md`](design/interfaces.md) (C2, C3, C9),
+[`design/store.md`](design/store.md) (C4), [`design/api.md`](design/api.md) (C12).
 
 ## Hard rules
 
