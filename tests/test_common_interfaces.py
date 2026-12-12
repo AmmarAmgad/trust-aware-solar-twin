@@ -24,7 +24,7 @@ from trusttwin.common import (
     SensorSample,
 )
 
-INTERFACE_MODULES = ["identity", "keys", "sensing"]
+INTERFACE_MODULES = ["identity", "keys", "sensing", "trust"]
 COMMON = Path(__file__).resolve().parents[1] / "src" / "trusttwin" / "common"
 
 
