@@ -10,11 +10,14 @@ on:
       - "tests/test_firmware_signing.py"
       - "tests/test_esp32sim_sim.py"
       - "tests/test_wokwi_project.py"
+      - "tests/test_experiment_configs.py"
+      - "experiments/configs/p0.8-hil-smoke.yaml"
       - ".github/workflows/hardware.yml"
   push:
     branches: [dev, main]
     paths:
       - "hardware/**"
+      - "experiments/configs/p0.8-hil-smoke.yaml"
       - ".github/workflows/hardware.yml"
 
 permissions:
@@ -90,16 +93,21 @@ jobs:
       - name: Set up esp32sim
         run: uv run python hardware/esp32sim/sim.py setup
 
-      - name: Cairo main node, own key
-        run: uv run python hardware/esp32sim/sim.py run --no-build --site cairo --device main --readings 3
-
-      - name: Aswan reference node, own key
-        run: uv run python hardware/esp32sim/sim.py run --no-build --site aswan --device reference --readings 2
+      - name: Smoke run (experiments/configs/p0.8-hil-smoke.yaml), each node with its own key
+        run: uv run python hardware/esp32sim/sim.py run --no-build
 
       - name: A wrong key is rejected
         run: |
-          if uv run python hardware/esp32sim/sim.py run --no-build --site cairo --device main --readings 2 \
-               --verify-with cairo/reference; then
+          if uv run python hardware/esp32sim/sim.py run --no-build --verify-with cairo/reference; then
             echo "::error::readings verified with another node's key"
             exit 1
           fi
+
+      - name: Keep the run logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hil-run-logs
+          path: experiments/runs/hil/*.json
+          retention-days: 14
+          if-no-files-found: ignore

@@ -97,3 +97,39 @@ def test_windows_paths_become_wsl_paths():
     assert sim._wsl_path("C:\\3abood\\Graduation project\\repo\\x.bin") == (
         "/mnt/c/3abood/Graduation project/repo/x.bin"
     )
+
+
+def _write_config(tmp_path: Path, **changes) -> Path:
+    cfg = sim.yaml.safe_load(sim.DEFAULT_CONFIG.read_text(encoding="utf-8"))
+    for key, value in changes.items():
+        section, _, field = key.partition("__")
+        if field:
+            cfg[section][field] = value
+        else:
+            cfg[section] = value
+    path = tmp_path / "hil.yaml"
+    path.write_text(sim.yaml.safe_dump(cfg), encoding="utf-8")
+    return path
+
+
+def test_the_smoke_config_loads():
+    cfg = sim.load_config(sim.DEFAULT_CONFIG)
+    assert cfg["hil"]["nodes"] == ["cairo/main", "aswan/reference"]
+    assert cfg["timestep_s"] * 1000 == sim.DEFAULT_PERIOD_MS
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        ({"broker__host": "test.mosquitto.org"}, "local broker"),
+        ({"broker__port": 8883}, "local broker"),
+        ({"hil__nodes": ["cairo/inverter"]}, "expected SITE/DEVICE"),
+        ({"hil__nodes": []}, "hil.nodes is empty"),
+        ({"hil__readings": 0}, "hil.readings"),
+        ({"duration_days": 0.0001}, "too short"),
+        ({"run_path": "python"}, "run_path: hil"),
+    ],
+)
+def test_a_config_the_emulated_boards_cannot_follow_is_refused(tmp_path, change, message):
+    with pytest.raises(ValueError, match=message):
+        sim.load_config(_write_config(tmp_path, **change))
