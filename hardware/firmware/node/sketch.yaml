@@ -1,0 +1,11 @@
+# Build profile for the ESP32-S3 node firmware (P0.8). The core version is pinned so every laptop and CI
+# build the same thing; change it only with a note in the handoff of the task that changes it.
+#   arduino-cli compile --profile esp32s3 hardware/firmware/node
+profiles:
+  esp32s3:
+    fqbn: esp32:esp32:esp32s3
+    platforms:
+      - platform: esp32:esp32 (3.3.13)
+        platform_index_url: https://espressif.github.io/arduino-esp32/package_esp32_index.json
+
+default_profile: esp32s3
