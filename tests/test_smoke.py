@@ -4,7 +4,7 @@ import importlib
 
 import pytest
 
-COMPONENTS = ["common", "simulator", "devices", "gateway", "attacker"]
+COMPONENTS = ["common", "simulator", "devices", "gateway", "attacker", "store"]
 
 
 def test_package_has_version():
