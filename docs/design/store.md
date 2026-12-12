@@ -1,0 +1,163 @@
+# Reading store schema (contract C4)
+
+Task P0.7. Version 1, 12 Dec 2026. Status: **draft**. Handoff: [`../handoff/P0/P0.7.md`](../handoff/P0/P0.7.md).
+
+The reading store is one SQLite file on the gateway laptop ([architecture](../architecture.md)). The gateway writes
+it; the API, the federated clients and the experiment runner read it; the API also records human approvals in it.
+The schema is [`src/trusttwin/store/schema.sql`](../../src/trusttwin/store/schema.sql), created by
+`trusttwin.store.create_schema()` and checked by [`tests/test_store_schema.py`](../../tests/test_store_schema.py).
+P1.5 adds the code that writes and reads it.
+
+## Rules for every table
+
+- **Times are integer milliseconds since the Unix epoch, UTC**, named `*_ms`: the same value `Clock.now_ms()`
+  returns (C3). No time zones, no floats, no text dates.
+- **Tables are `STRICT`**: a value of the wrong type is refused, not converted.
+- **Foreign keys are on.** Always open the store with `trusttwin.store.connect()`; SQLite turns them off for every
+  new connection otherwise.
+- **The schema enforces the safety rules itself**, so a bug in one task's code cannot store a row that breaks a hard
+  rule. Each rule has a test.
+- **Version** in `PRAGMA user_version` (now 1). Code refuses a store from a newer schema. A change to a column
+  bumps the version and updates this document and the tests in the same PR.
+
+## Tables
+
+| Table | One row is | Written by | Read by | Rules the schema enforces |
+|---|---|---|---|---|
+| `devices` | a device identity (site, `main` or `reference`) | setup (P1.5) | everyone | `device_id` is `main` or `reference`; main and reference are separate rows (hard rule 3) |
+| `readings` | an accepted, verified reading | Verifier (P1.5) | twin, witness, API, federated, experiments | one row per `(site_id, device_id, seq)`, so a replay cannot be stored twice (FR-VER-02); only verified readings (FR-VER-05/06) |
+| `quarantine` | a rejected message and its cause | Verifier (P1.5, P2.2) | API, experiments | cause from a fixed list; keeps the SHA-256 and size of the payload, **never the payload** (C12 never serves raw signed payloads); site and device may be unknown |
+| `trust_states` | a node's trust at one time (C9) | trust score (P3.4) | response, decisions, API | score 0–100; state `normal`, `suspect` or `isolated` |
+| `diagnoses` | a diagnosis of one window (C8) | classifier (P3.1–P3.3) | decisions, API, assistant | `cause` may be `unknown`; confidence 0–1; conformal set and top SHAP features as valid JSON |
+| `decisions` | a cleaning or energy decision with its inputs | P4.1, P4.2 | API, assistant | **`gate_passed` must be 1**: data the trust gate refused cannot become a decision (hard rule 9, FR-TRS-03); inputs as valid JSON |
+| `response_actions` | an autonomous response step with its reason (C10) | response (P3.5) | API | action from a fixed list; **`rotate_key` needs an approved key-rotation request for the same device** (FR-RSP-04) |
+| `approvals` | a request that waits for a human (key rotation) | gateway requests; API decides | gateway, API | starts `pending`; a decided row records who and when; **only an `admin` may decide** (FR-API-02) |
+| `users` | an API user and their role (C12) | admin through the API (P2.7) | API | role `viewer`, `operator` or `admin`; unique username; only a password hash is stored |
+
+### Columns
+
+The SQL file is the reference for exact types and constraints; this is what each column means.
+
+**`readings`**: `seq` (the device's sequence number), `ts_ms` (the device's timestamp from the message),
+`received_ms` (the gateway's clock when it accepted the reading), `voltage_v`, `current_a`, `temperature_c`
+(as in `SensorSample`, C3).
+
+**`quarantine`**: `received_ms`, `site_id` and `device_id` (null when unknown), `cause`, `detail` (free text for
+humans), `payload_sha256`, `payload_size`. Causes: `malformed`, `unknown_device`, `bad_signature`,
+`old_sequence`, `timestamp_out_of_window`.
+
+**`trust_states`**: `ts_ms`, `score`, `state`.
+
+**`diagnoses`**: `window_start_ms`, `window_end_ms`, `cause`, `confidence`, `prediction_set` (JSON list of causes,
+the conformal set), `top_features` (JSON, top SHAP features), `model_version`, `created_ms`.
+
+**`decisions`**: `site_id`, `kind` (`cleaning` or `energy`), `ts_ms`, `action`, `inputs` (JSON: the trust state,
+soiling forecast, cost and forecast weather it used, so the dashboard and assistant can explain it), `cost_egp`,
+`diagnosis_id` (optional), `gate_passed`.
+
+**`response_actions`**: `ts_ms`, `action` (`down_weight`, `isolate`, `continue_on_twin`, `recover`,
+`propose_key_rotation`, `rotate_key`), `reason`, `approval_id`.
+
+**`approvals`**: `kind` (`key_rotation`), `site_id`, `device_id`, `requested_ms`, `reason`, `status` (`pending`,
+`approved`, `rejected`, `executed`), `decided_by` (a user id), `decided_ms`.
+
+**`users`**: `username`, `password_hash`, `role`, `created_ms`, `disabled`.
+
+## Approvals: how the API reaches the gateway
+
+The API and the gateway are separate processes ([architecture](../architecture.md#deployment)). A key rotation
+goes through the `approvals` table instead of a new network channel:
+
+1. The response (P3.5) decides a key rotation is needed: it writes a `propose_key_rotation` action and a `pending`
+   approval with the reason.
+2. The dashboard shows pending approvals. An admin approves or rejects through the API (P2.7); the API writes the
+   status, the admin's user id and the time. The schema refuses the decision from anyone who is not an admin.
+3. The gateway sees the approved row, rotates the key, writes a `rotate_key` action pointing at the approval and
+   sets the approval to `executed`. The schema refuses `rotate_key` without that approved row.
+
+The table is the record of every rotation and who allowed it. The state diagram is in
+[`interfaces.md`](interfaces.md#key-rotation-approval).
+
+## Diagram
+
+```mermaid
+erDiagram
+    devices ||--o{ readings : "has"
+    devices ||--o{ trust_states : "has"
+    devices ||--o{ diagnoses : "has"
+    devices ||--o{ response_actions : "has"
+    devices ||--o{ approvals : "has"
+    diagnoses |o--o{ decisions : "may justify"
+    approvals |o--o{ response_actions : "allows rotate_key"
+    users |o--o{ approvals : "decides"
+
+    devices {
+        TEXT site_id PK
+        TEXT device_id PK "main or reference"
+    }
+    readings {
+        INTEGER id PK
+        INTEGER seq "unique per device"
+        INTEGER ts_ms
+        INTEGER received_ms
+        REAL voltage_v
+        REAL current_a
+        REAL temperature_c
+    }
+    quarantine {
+        INTEGER id PK
+        INTEGER received_ms
+        TEXT cause
+        TEXT payload_sha256 "no raw payload"
+    }
+    trust_states {
+        INTEGER id PK
+        INTEGER ts_ms
+        REAL score "0 to 100"
+        TEXT state "normal, suspect, isolated"
+    }
+    diagnoses {
+        INTEGER id PK
+        TEXT cause "may be unknown"
+        REAL confidence
+        TEXT prediction_set "JSON"
+        TEXT top_features "JSON"
+    }
+    decisions {
+        INTEGER id PK
+        TEXT kind "cleaning or energy"
+        TEXT inputs "JSON"
+        INTEGER gate_passed "must be 1"
+    }
+    response_actions {
+        INTEGER id PK
+        TEXT action
+        TEXT reason
+    }
+    approvals {
+        INTEGER id PK
+        TEXT kind "key_rotation"
+        TEXT status "pending, approved, rejected, executed"
+        INTEGER decided_ms
+    }
+    users {
+        INTEGER id PK
+        TEXT username "unique"
+        TEXT role "viewer, operator, admin"
+    }
+```
+
+`quarantine` has no foreign key: a rejected message may come from a device the store does not know.
+
+## Provisional parts and their owners
+
+These columns store other contracts' data. They follow the current drafts and change when the owner decides; the
+owner updates the schema, this document and the tests in the same PR, and bumps the version.
+
+| Part | Depends on | Owner |
+|---|---|---|
+| `readings` measurement columns; the `UNIQUE (site_id, device_id, seq)` rule | C1 measurement fields and what a device restart does to `seq` | P0.3 (draft), P1.1 |
+| `quarantine.cause` values | the Verifier's reject causes | P1.5, P2.2 |
+| `diagnoses` columns | C8 diagnosis result | P3.1–P3.3 |
+| `response_actions.action` values | C10 response and approval API | P3.5 |
+| `decisions.inputs` content | what the decisions record | P4.1, P4.2 |
