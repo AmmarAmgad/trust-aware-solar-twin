@@ -17,12 +17,16 @@
 #define TT_WIFI_PASSWORD "esp32sim-pass"
 // esp32sim's NAT gateway; our patch hardware/esp32sim/patches/0001 maps it to the laptop's localhost broker.
 #define TT_BROKER_HOST "10.0.2.2"
+// esp32sim's own SNTP server on the gateway (patch 0002): the clock is the run's `--net nat,epoch=S`, so a
+// scripted run needs no internet and gives the same timestamps every time.
+#define TT_NTP_SERVER "10.0.2.2"
 #elif TT_TARGET == 2
 #define TT_TARGET_NAME "wokwi"
 #define TT_WIFI_SSID "Wokwi-GUEST"
 #define TT_WIFI_PASSWORD ""
 // Wokwi for VS Code's built-in gateway reaches the laptop's localhost broker by this name (spike 2a).
 #define TT_BROKER_HOST "host.wokwi.internal"
+#define TT_NTP_SERVER "pool.ntp.org"  // Wokwi's gateway reaches the internet
 #else
 // Real boards get their key, Wi-Fi and broker by provisioning (P6.4), never from source or simulator settings.
 #error "Unknown TT_TARGET: only the emulated boards (1 = esp32sim, 2 = Wokwi) can be built before P6.4"
@@ -47,7 +51,6 @@
 #endif
 
 #define TT_BROKER_PORT 1883  // plain MQTT on localhost until TLS in P2.1 / P2.8
-#define TT_NTP_SERVER "pool.ntp.org"
 #ifndef TT_PERIOD_MS
 #define TT_PERIOD_MS 5000  // one reading every 5 s; scripted runs may set another period
 #endif
