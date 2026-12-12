@@ -24,7 +24,8 @@ The one "where are we now" note. Keep it under a screen; link rather than copy. 
 - **Architecture (P0.2):** one gateway laptop runs every process; one gateway process serves all three sites
   (state per `site_id`); the gateway may import only `trusttwin.common` (tested). Find your component's package
   and process in [`docs/architecture.md`](../docs/architecture.md); `hardware/` layout awaits P0.8.
-- **Shared contracts (P0.7, PR #37):** KeyProvider (C2), Sensor and Clock (C3, time is int ms UTC) and the trust
+- **Shared contracts (P0.7, PR #37):** KeyProvider (C2), Sensor and Clock (C3, time is int ms UTC; samples carry
+  the INA226's `power_w` since Q12) and the trust
   gate (C9, passes only `normal`) in `trusttwin.common`; the store schema (C4) in `trusttwin.store`, which
   enforces hard rule 9 and admin-approved key rotation itself; API roles viewer < operator < admin (C12). Design
   docs in [`docs/design/`](../docs/design/).

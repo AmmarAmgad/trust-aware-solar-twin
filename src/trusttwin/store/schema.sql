@@ -13,7 +13,8 @@ CREATE TABLE IF NOT EXISTS devices (
 ) STRICT;
 
 -- Accepted readings only (FR-VER-06). A rejected message never lands here (FR-VER-05).
--- Measurement columns follow SensorSample (C3) and are aligned with C1 (P0.3) at the end of P0.
+-- Measurement columns are SensorSample's fields (C3, tested) and are aligned with C1 (P0.3).
+-- power_w is what the sensor reported, kept so the V/I/P check (physics spec §8.4) can run.
 CREATE TABLE IF NOT EXISTS readings (
     id            INTEGER PRIMARY KEY,
     site_id       TEXT    NOT NULL,
@@ -23,6 +24,7 @@ CREATE TABLE IF NOT EXISTS readings (
     received_ms   INTEGER NOT NULL,          -- the gateway's clock when it was accepted
     voltage_v     REAL    NOT NULL,
     current_a     REAL    NOT NULL,
+    power_w       REAL    NOT NULL,          -- the sensor's own power reading (Q12)
     temperature_c REAL    NOT NULL,
     UNIQUE (site_id, device_id, seq),        -- a replay cannot be stored twice (FR-VER-02)
     FOREIGN KEY (site_id, device_id) REFERENCES devices (site_id, device_id)

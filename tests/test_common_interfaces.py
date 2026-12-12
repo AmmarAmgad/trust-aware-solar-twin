@@ -62,7 +62,7 @@ class LeakyKeyProvider(FakeKeyProvider):
 
 class FakeSensor:
     def read(self) -> SensorSample:
-        return SensorSample(voltage_v=18.2, current_a=5.1, temperature_c=41.5)
+        return SensorSample(voltage_v=18.2, current_a=5.1, power_w=92.82, temperature_c=41.5)
 
 
 class FakeClock:
@@ -176,11 +176,26 @@ def test_fake_sensor_meets_the_contract() -> None:
     check_sensor(FakeSensor())
 
 
+def test_sensor_sample_needs_power() -> None:
+    # Q12 (physics spec §8.4, §9.4): the INA226's own power reading travels with V and I, so the
+    # V/I/P check can tell a sensor fault (still consistent) from a forged field (inconsistent).
+    with pytest.raises(TypeError):
+        SensorSample(voltage_v=18.2, current_a=5.1, temperature_c=41.5)  # type: ignore[call-arg]
+
+
+def test_sensor_sample_does_not_recompute_power() -> None:
+    # Power is what the sensor reported, not V x I: an inconsistent sample must survive so the
+    # detectors can see it.
+    sample = SensorSample(voltage_v=18.2, current_a=5.1, power_w=50.0, temperature_c=41.5)
+    assert sample.power_w == 50.0
+
+
 def test_sensor_sample_is_immutable_with_units_in_the_names() -> None:
-    sample = SensorSample(voltage_v=18.2, current_a=5.1, temperature_c=41.5)
+    sample = SensorSample(voltage_v=18.2, current_a=5.1, power_w=92.82, temperature_c=41.5)
     assert [f.name for f in dataclasses.fields(sample)] == [
         "voltage_v",
         "current_a",
+        "power_w",
         "temperature_c",
     ]
     with pytest.raises(dataclasses.FrozenInstanceError):
