@@ -39,8 +39,9 @@ P1.5 adds the code that writes and reads it.
 The SQL file is the reference for exact types and constraints; this is what each column means.
 
 **`readings`**: `seq` (the device's sequence number), `ts_ms` (the device's timestamp from the message),
-`received_ms` (the gateway's clock when it accepted the reading), `voltage_v`, `current_a`, `temperature_c`
-(as in `SensorSample`, C3).
+`received_ms` (the gateway's clock when it accepted the reading), `voltage_v`, `current_a`, `power_w` (the
+sensor's own power reading, for the V/I/P check), `temperature_c`: exactly `SensorSample`'s fields (C3; a test
+keeps the two in step).
 
 **`quarantine`**: `received_ms`, `site_id` and `device_id` (null when unknown), `cause`, `detail` (free text for
 humans), `payload_sha256`, `payload_size`. Causes: `malformed`, `unknown_device`, `bad_signature`,
@@ -102,6 +103,7 @@ erDiagram
         INTEGER received_ms
         REAL voltage_v
         REAL current_a
+        REAL power_w
         REAL temperature_c
     }
     quarantine {

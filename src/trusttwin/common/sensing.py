@@ -12,15 +12,21 @@ from typing import Protocol, runtime_checkable
 
 @dataclass(frozen=True, slots=True)
 class SensorSample:
-    """One panel reading: voltage, current and panel temperature, with the unit in each name.
+    """One panel reading: voltage, current, power and panel temperature, units in the names.
 
-    No range checks here on purpose: a broken or attacked sensor produces odd values, and those
-    must reach the detectors to be diagnosed, not vanish at construction. The field names are
-    aligned with the measurement fields of message format v1 (C1, P0.3) at the end of P0.
+    `power_w` is the power the sensor itself reports (the INA226's power register), not V x I
+    computed here. A real sensor fault happens before the INA226 multiplies, so V, I and P stay
+    consistent; a forged or corrupted field does not. That consistency check (physics spec §8.4,
+    §9.4, open question Q12) only works if the reported power travels with the reading.
+
+    No range or consistency checks here on purpose: a broken or attacked sensor produces odd
+    values, and those must reach the detectors to be diagnosed, not vanish at construction. The
+    field names are aligned with the measurement fields of message format v1 (C1, P0.3).
     """
 
     voltage_v: float
     current_a: float
+    power_w: float
     temperature_c: float
 
 

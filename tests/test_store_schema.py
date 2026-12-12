@@ -12,12 +12,13 @@ or P4.x cannot store them either:
 Every test uses a fresh in-memory database (tests instructions: no files, no network).
 """
 
+import dataclasses
 import sqlite3
 from collections.abc import Iterator
 
 import pytest
 
-from trusttwin.common import DEVICE_IDS, TrustState
+from trusttwin.common import DEVICE_IDS, SensorSample, TrustState
 from trusttwin.store import ROLES, SCHEMA_VERSION, connect, create_schema
 
 T0 = 1_765_500_000_000
@@ -62,7 +63,7 @@ def user_id(conn: sqlite3.Connection, name: str) -> int:
 def add_reading(conn: sqlite3.Connection, seq: int, device: str = "main") -> None:
     conn.execute(
         "INSERT INTO readings (site_id, device_id, seq, ts_ms, received_ms, voltage_v, current_a,"
-        " temperature_c) VALUES ('cairo', ?, ?, ?, ?, 18.2, 5.1, 41.5)",
+        " power_w, temperature_c) VALUES ('cairo', ?, ?, ?, ?, 18.2, 5.1, 92.82, 41.5)",
         (device, seq, T0 + seq, T0 + seq + 20),
     )
 
@@ -124,7 +125,7 @@ def test_tables_are_strict(db: sqlite3.Connection) -> None:
     with pytest.raises(sqlite3.IntegrityError):
         db.execute(
             "INSERT INTO readings (site_id, device_id, seq, ts_ms, received_ms, voltage_v,"
-            " current_a, temperature_c) VALUES ('cairo', 'main', 1, 'noon', 0, 1, 1, 1)"
+            " current_a, power_w, temperature_c) VALUES ('cairo', 'main', 1, 'noon', 0, 1, 1, 1, 1)"
         )
 
 
@@ -179,6 +180,23 @@ def test_usernames_are_unique(db: sqlite3.Connection) -> None:
             "INSERT INTO users (username, password_hash, role, created_ms)"
             " VALUES ('ada', 'h', 'viewer', ?)",
             (T0,),
+        )
+
+
+def test_readings_columns_match_the_sensor_sample(db: sqlite3.Connection) -> None:
+    # The stored measurements are exactly SensorSample's fields (C3), power included (Q12).
+    columns = {row[1]: row for row in db.execute("PRAGMA table_info(readings)")}
+    for field in dataclasses.fields(SensorSample):
+        assert field.name in columns, f"readings has no {field.name} column"
+        assert columns[field.name][2] == "REAL" and columns[field.name][3] == 1  # type, NOT NULL
+
+
+def test_a_reading_without_power_is_refused(db: sqlite3.Connection) -> None:
+    with pytest.raises(sqlite3.IntegrityError):
+        db.execute(
+            "INSERT INTO readings (site_id, device_id, seq, ts_ms, received_ms, voltage_v,"
+            " current_a, temperature_c) VALUES ('cairo', 'main', 1, ?, ?, 18.2, 5.1, 41.5)",
+            (T0, T0),
         )
 
 

@@ -18,6 +18,7 @@ devices, the emulated ESP32 boards and the real boards in P6 can replace each ot
 | The KeyProvider computes MACs; it never hands out the key | Code that never holds the key cannot log it, print it or put it in an exception (hard rule 2). The rule is enforced by the interface's shape, not by every caller remembering it. |
 | Time is `int` milliseconds since the Unix epoch, UTC | Exact (a signed timestamp must not round), cheap on an ESP32, sorts and stores as an SQLite INTEGER. One basis for messages, the store and the labels. |
 | `SensorSample` has no range checks | A broken or attacked sensor gives odd values; they must reach the detectors and be diagnosed, not vanish when the sample is made. |
+| `SensorSample` carries the sensor's own `power_w`, not V × I | A sensor fault happens before the INA226 multiplies, so V, I and P stay consistent; a forged or corrupted field does not. Keeping the reported power makes that check possible (physics spec §8.4, §9.4, Q12). |
 | The trust state is stored with the score | P3.4 may hold a node in a state for a while (hysteresis), so the state is not always what the score alone gives. |
 | One `trust_gate` for the whole system, passing only `normal` | There is one definition of "trusted"; decisions and the response all call it (hard rule 9). It fails closed. |
 | Trust cut-offs are a config value (`TrustThresholds`) | Experiments can vary them and P3.4 can tune them without code changes. |
@@ -47,6 +48,7 @@ class KeyProvider(Protocol):
 class SensorSample:
     voltage_v: float
     current_a: float
+    power_w: float  # the sensor's own power reading
     temperature_c: float
 
 
@@ -60,6 +62,11 @@ class Clock(Protocol):
 
 - Devices and the gateway never call `time.time()`, `datetime.now()` or hardware directly; they are given a Sensor
   and a Clock (hard rule 4). A simulated clock may run faster than real time or be shifted by a clock attack.
+- `power_w` is the power the sensor reports (the INA226's power register, §11.1 of the physics spec), never
+  recomputed as V × I in code: P2.5 compares the two (|P − V × I| within the sensor resolutions, §8.4). It is
+  required, because every node has an INA226. It catches broken firmware and a field edited without the key's help;
+  an attacker who holds a device key can still send consistent values, so the signature remains the defence
+  against forgery.
 - `SensorSample`'s fields are aligned with the measurement fields of C1 (P0.3) at the end of P0.
 - `DeviceIdentity.device_id` is `main` or `reference` (from the C1 draft); `site_id` is a lowercase name such as
   `cairo` (the C14 config names).
@@ -120,6 +127,7 @@ classDiagram
         <<frozen dataclass, C3>>
         +float voltage_v
         +float current_a
+        +float power_w
         +float temperature_c
     }
     class Sensor {
