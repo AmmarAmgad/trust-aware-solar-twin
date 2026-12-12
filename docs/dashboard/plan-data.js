@@ -438,7 +438,27 @@ window.PLAN = {
       "owns": [],
       "uses": [],
       "issue": 11,
-      "owner": "Tuqa"
+      "owner": "Tuqa",
+      "status": "done",
+      "handoff": "docs/handoff/P0/P0.6.md",
+      "affects": [
+        "P0.3",
+        "P0.7",
+        "P0.8",
+        "P1.3",
+        "P1.6",
+        "P2.4",
+        "P2.5",
+        "P2.6",
+        "P3.1",
+        "P4.2",
+        "P4.8",
+        "P5.8",
+        "C1",
+        "C3",
+        "C6",
+        "C14"
+      ]
     },
     {
       "id": "P0.7",
