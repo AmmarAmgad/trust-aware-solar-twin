@@ -104,16 +104,26 @@ def _broker_is_up() -> bool:
         return False
 
 
-def run(site: str, device: str, readings: int, epoch: int, verify_with: tuple[str, str]) -> int:
+def run(
+    site: str,
+    device: str,
+    readings: int,
+    epoch: int,
+    verify_with: tuple[str, str],
+    build_firmware: bool = True,
+) -> int:
     if not _broker_is_up():
         print(f"no MQTT broker on {BROKER[0]}:{BROKER[1]}: start Mosquitto (hardware/README.md)")
         return 2
-    build = [sys.executable, str(BUILD_PY), "--target", "esp32sim", "--site", site]
-    if _run([*build, "--device", device], capture_output=True, text=True).returncode != 0:
-        print("firmware build failed: run hardware/firmware/build.py on its own to see why")
-        return 2
-
     fw = BUILD_ROOT / f"esp32sim-{site}-{device}"
+    if build_firmware:
+        build = [sys.executable, str(BUILD_PY), "--target", "esp32sim", "--site", site]
+        if _run([*build, "--device", device], capture_output=True, text=True).returncode != 0:
+            print("firmware build failed: run hardware/firmware/build.py on its own to see why")
+            return 2
+    elif not (fw / "node.ino.bin").is_file():
+        print(f"--no-build, but {fw.relative_to(REPO)} has no firmware: build it first")
+        return 2
     args = ["--chip", "s3", "--board", "custom", "--device", "0:0x40:ina226"]
     args += ["--boot", "rom", "--rom", "roms/esp32s3_rev0_rom.elf"]
     args += ["--bootloader", str(fw / "node.ino.bootloader.bin")]
@@ -170,13 +180,14 @@ def main() -> int:
     r.add_argument("--readings", type=int, default=3)
     r.add_argument("--epoch", type=int, default=DEFAULT_EPOCH, help="emulated clock, Unix seconds")
     r.add_argument("--verify-with", type=_identity, help="check with this node's key instead")
+    r.add_argument("--no-build", action="store_true", help="use the firmware already built (CI)")
     args = parser.parse_args()
     if args.command == "setup":
         return setup()
     if args.readings < 1:
         parser.error("--readings must be at least 1")
     verify_with = args.verify_with or (args.site, args.device)
-    return run(args.site, args.device, args.readings, args.epoch, verify_with)
+    return run(args.site, args.device, args.readings, args.epoch, verify_with, not args.no_build)
 
 
 if __name__ == "__main__":

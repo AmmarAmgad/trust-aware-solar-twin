@@ -1,0 +1,105 @@
+name: Hardware
+
+# P0.8: CI builds the node firmware for every emulated node and runs the scripted simulation (esp32sim, a local
+# Mosquitto) end to end. The firmware's signing tests run in CI's `check` job with the rest of pytest.
+# Only the local broker on the runner is ever used (hard rule 6); the keys are SIM-ONLY placeholders.
+on:
+  pull_request:
+    paths:
+      - "hardware/**"
+      - "tests/test_firmware_signing.py"
+      - "tests/test_esp32sim_sim.py"
+      - "tests/test_wokwi_project.py"
+      - ".github/workflows/hardware.yml"
+  push:
+    branches: [dev, main]
+    paths:
+      - "hardware/**"
+      - ".github/workflows/hardware.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hardware-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  firmware:
+    name: Build firmware (every target, site and node)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: arduino/setup-arduino-cli@v2
+        with:
+          version: 1.6.0
+
+      # The ESP32 core and libraries pinned in hardware/firmware/node/sketch.yaml; arduino-cli installs them
+      # for the profile on the first build.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.arduino15
+            ~/Arduino
+          key: arduino-${{ runner.os }}-${{ hashFiles('hardware/firmware/node/sketch.yaml') }}
+
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Build all 12 variants
+        run: uv run python hardware/firmware/build.py --all
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware-esp32sim
+          path: hardware/firmware/build/esp32sim-*/node.ino*.bin
+          retention-days: 3
+          if-no-files-found: error
+
+  esp32sim:
+    name: Scripted simulation (esp32sim)
+    needs: firmware
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      ESP32SIM_JOBS: "4"
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: firmware-esp32sim
+          path: hardware/firmware/build
+
+      - name: Local Mosquitto (127.0.0.1:1883)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq mosquitto mosquitto-clients
+          sudo systemctl start mosquitto
+          timeout 10 mosquitto_pub -h 127.0.0.1 -t trusttwin/ci -m up
+
+      # esp32sim at the pinned commit with our patches; rebuilt only when setup.sh or a patch changes.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/trusttwin/esp32sim
+          key: esp32sim-${{ runner.os }}-${{ hashFiles('hardware/esp32sim/setup.sh', 'hardware/esp32sim/patches/*.patch') }}
+
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Set up esp32sim
+        run: uv run python hardware/esp32sim/sim.py setup
+
+      - name: Cairo main node, own key
+        run: uv run python hardware/esp32sim/sim.py run --no-build --site cairo --device main --readings 3
+
+      - name: Aswan reference node, own key
+        run: uv run python hardware/esp32sim/sim.py run --no-build --site aswan --device reference --readings 2
+
+      - name: A wrong key is rejected
+        run: |
+          if uv run python hardware/esp32sim/sim.py run --no-build --site cairo --device main --readings 2 \
+               --verify-with cairo/reference; then
+            echo "::error::readings verified with another node's key"
+            exit 1
+          fi
