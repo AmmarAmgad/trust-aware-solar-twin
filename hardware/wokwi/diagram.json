@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "author": "trusttwin P0.8",
+  "editor": "wokwi",
+  "parts": [
+    { "type": "board-esp32-s3-devkitc-1", "id": "esp", "top": 0, "left": 0, "attrs": {} },
+    {
+      "type": "chip-ina226",
+      "id": "ina",
+      "top": -10,
+      "left": 230,
+      "attrs": { "shuntOhms": "0.01", "busVoltage": "18", "current": "5" }
+    },
+    { "type": "wokwi-ds18b20", "id": "temp", "top": 150, "left": 250, "attrs": { "temperature": "41.5" } },
+    {
+      "type": "wokwi-resistor",
+      "id": "pullup",
+      "top": 110,
+      "left": 200,
+      "rotate": 90,
+      "attrs": { "value": "4700" }
+    }
+  ],
+  "connections": [
+    [ "esp:TX", "$serialMonitor:RX", "", [] ],
+    [ "esp:RX", "$serialMonitor:TX", "", [] ],
+    [ "ina:SDA", "esp:8", "blue", [] ],
+    [ "ina:SCL", "esp:9", "gold", [] ],
+    [ "ina:VCC", "esp:3V3.1", "red", [] ],
+    [ "ina:GND", "esp:GND.1", "black", [] ],
+    [ "temp:DQ", "esp:4", "green", [] ],
+    [ "temp:VCC", "esp:3V3.2", "red", [] ],
+    [ "temp:GND", "esp:GND.2", "black", [] ],
+    [ "pullup:1", "temp:DQ", "green", [] ],
+    [ "pullup:2", "temp:VCC", "red", [] ]
+  ]
+}
