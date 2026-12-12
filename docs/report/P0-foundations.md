@@ -135,3 +135,31 @@ the gateway. The main safety rules (the trust-gate check on decisions, the admin
 rotation check, the admin-only approve endpoint, the no-wall-clock rule and the store's import rule) were each
 removed once to confirm their test fails without them. Details:
 [handoff](../handoff/P0/P0.7.md).
+## Physics spec (P0.6)
+
+**What was built.** `docs/design/physics.md` is the single physics reference for the plant simulator, the digital
+twin, the reference-panel check and the hardware choices. It fixes how PVGIS's horizontal weather becomes sunlight
+on a south-facing panel tilted at the site's latitude, the parameters of the 100 W main and 10 W reference panels
+(typical 12 V, 36-cell values, marked as placeholders until the real panels are chosen), two cell-temperature models,
+the simulator's single-diode panel model, the twin's simpler PVWatts model, the four fault models with their
+parameters, a lead-acid battery with a PWM charge controller and a small DC load, and how the INA226 and DS18B20
+sensors are simulated. Twelve open questions are handed to the tasks that own them.
+
+**Why.** The project tells faults from attacks by checking each reading against physics, so the simulator, the
+twin and the reference check must share one set of models and numbers. The simulator is deliberately more detailed
+than the twin (anisotropic sky, glass reflection, wind cooling, an I–V curve solve), so the twin is never checked
+against itself. The reference panel is short-circuited through its current shunt, which makes its current
+proportional to the sunlight reaching it: dividing each panel's current by its own rated short-circuit current puts
+a 10 W and a 100 W panel on one scale, as hard rule 8 requires, while their raw powers cannot be compared at all.
+Writing the models down early also surfaced consequences of the design: under a PWM controller the main panel gives
+about 13 % less than its maximum power, so the twin must predict current rather than power; when the battery is
+full the controller limits the panel and no comparison is possible; a small added series resistance is almost
+invisible under PWM; and partial shading that trips a bypass diode can make the current collapse.
+
+**Evidence.** The spec contains a worked example of the 10 W ↔ 100 W normalisation together with the Python code
+that recomputes it with pvlib; extracted from the document and run, it gives an irradiance fraction of 0.800 from
+the reference panel and an agreement ratio of 1.001 for a clean main panel and 0.951 with 5 % dust. The other
+derived numbers (fitted single-diode parameters, temperature-model values, series-resistance effects, clear-sky
+daily energy) were recomputed with pvlib while writing; the details are in the [handoff](../handoff/P0/P0.6.md).
+These are design numbers on placeholder parts, not experimental results: P5 replaces them with measured and
+simulated results from `experiments/`.
