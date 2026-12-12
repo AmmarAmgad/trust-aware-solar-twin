@@ -118,8 +118,8 @@ assistant and the experiment runner (§5) have theirs too. "Runs on" names the m
 | Plant simulator | Plant simulator | `trusttwin.simulator` | Gateway laptop, plant process | device-main, device-reference (gives them values); Bridge; `labels/` (writes) | In-process Sensor and Clock (C3); label files (C5); reads the PVGIS files | P1.3, P2.4 |
 | device-main | Devices | `trusttwin.devices` | Gateway laptop, plant process; one per site | Mosquitto broker | MQTT publish of signed message v1 (C1) with its own key (C2), certificate and topic scope | P1.4 |
 | device-reference | Devices | `trusttwin.devices` | Gateway laptop, plant process; one per site | Mosquitto broker | Same as device-main with a separate key, certificate and topic scope (hard rule 3) | P1.4 |
-| Firmware | Virtual hardware | `hardware/firmware/` (proposed) | Emulated ESP32-S3 in Wokwi or esp32sim; real boards from P6 | Mosquitto broker; reads the emulated or real INA226 and DS18B20 | MQTT publish of the same message v1 (C1); `SIM-ONLY` keys in emulation, provisioned keys on real boards (P6.4) | P0.8, P1.8, P2.8, P6.2–P6.5 |
-| Emulators | Virtual hardware | `hardware/wokwi/`, `hardware/esp32sim/` (proposed) | Gateway laptop until P2.1; any developer PC on the LAN once the broker has TLS | Firmware (runs it); Bridge (sensor values in); Mosquitto broker (network out) | Emulated I2C and 1-Wire sensors; emulated Wi-Fi to the broker | P0.8, P1.8 |
+| Firmware | Virtual hardware | `hardware/firmware/` | Emulated ESP32-S3 in Wokwi or esp32sim; real boards from P6 | Mosquitto broker; reads the emulated or real INA226 and DS18B20 | MQTT publish of the same message v1 (C1); `SIM-ONLY` keys in emulation, provisioned keys on real boards (P6.4) | P0.8, P1.8, P2.8, P6.2–P6.5 |
+| Emulators | Virtual hardware | `hardware/wokwi/`, `hardware/esp32sim/` | Gateway laptop until P2.1; any developer PC on the LAN once the broker has TLS | Firmware (runs it); Bridge (sensor values in); Mosquitto broker (network out) | Emulated I2C and 1-Wire sensors; emulated Wi-Fi to the broker | P0.8, P1.8 |
 | Bridge | Virtual hardware | `hardware/bridge/` (proposed) | Gateway laptop, bridge process | Plant simulator (values and simulated time in); Emulators (sensor values out) | Hardware bridge feed (C17) | P1.8, P3.8 |
 | Mosquitto broker | Broker | `broker/` | Gateway laptop, mosquitto process | Every device and firmware node, the Verifier, the Attacker client, Autonomous response | MQTT; localhost only until P2.1, then a self-signed CA, mutual TLS and per-topic ACLs (C16) | P2.1 |
 | Verifier | Verifier + quarantine | `trusttwin.gateway` | Gateway laptop, gateway process | Mosquitto broker (subscribes); Quarantine log; Reading store; Trust score + gate | MQTT in; one KeyProvider (C2) per device identity; in-process calls out | P1.5, P2.2 |
@@ -289,22 +289,30 @@ Why the gateway may not import the simulator: the twin must be a simpler, separa
 (plan §2.1), so the twin is never checked against itself; and the simulator is the side that knows the injected
 faults.
 
-### `hardware/` (proposed, for P0.8 to confirm)
+### `hardware/` (confirmed by P0.8)
 
-A proposal from P0.2 so the code map has something to point at. P0.8 owns the hardware approach
-([decision 0011](decisions/0011-hardware-approach-left-to-the-task-owners.md)) and confirms or renames these
-folders; whatever it decides, update this section.
+P0.2's proposed layout, kept. P0.8 owns the hardware approach
+([decision 0011](decisions/0011-hardware-approach-left-to-the-task-owners.md)); setup, versions and how to run each
+simulator are in [`hardware/README.md`](../hardware/README.md).
 
 ```
 hardware/
-  README.md     setup, tool versions, how to run each emulator
-  firmware/     one ESP32-S3 firmware for both nodes; role (main or reference), broker host and
-                SIM-ONLY key are build-time config, never in shared source paths
-  wokwi/        Wokwi for VS Code project and any custom chip (INA226)
-  esp32sim/     esp32sim setup and scripted, seeded runs (CI)
-  bridge/       simulator → emulated sensor feed (C17), Python
-  parts/        parts lists, datasheet notes, schematics
+  README.md     setup on Windows (WSL 2 for esp32sim) and Linux, pinned versions, problems met
+  firmware/     one ESP32-S3 firmware for both nodes. node/src/trusttwin/: SHA-256, HMAC, canonical string,
+                message, INA226 maths (no hardware calls, tested on the PC); node/src/config/: target, site,
+                node and the SIM-ONLY key are build-time settings set by build.py; node.ino: the hardware glue
+  wokwi/        Wokwi for VS Code project and the INA226 custom chip (source, build script, built .wasm)
+  esp32sim/     setup.sh (pinned esp32sim + patches/) and sim.py: scripted runs from a C14 `hil` config,
+                one log per run in experiments/runs/hil/
+  bridge/       simulator → emulated sensor feed (C17), Python (P1.8; not created yet)
+  parts/        parts lists (v0 now), datasheet notes, schematics (P5.8)
 ```
+
+How an emulated node reaches the gateway: the firmware publishes to the Mosquitto broker on the laptop, the same
+broker the Python devices use. Wokwi reaches it as `host.wokwi.internal` through its built-in gateway; esp32sim as
+`10.0.2.2`, which our patch 0001 maps to the laptop's `127.0.0.1` (on Windows through WSL's mirrored networking).
+Only the Wi-Fi name, broker host and time server differ between the two; the signing, message and sensor code is
+the same build. The message format is provisional until P0.3 freezes C1.
 
 ## Interfaces that must not leak hardware details
 
