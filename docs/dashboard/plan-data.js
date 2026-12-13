@@ -379,7 +379,6 @@ window.PLAN = {
       "uses": [],
       "issue": 8,
       "owner": "Bondok",
-      "status": "done",
       "handoff": "docs/handoff/P0/P0.3.md",
       "affects": [
         "P0.4",
@@ -401,7 +400,8 @@ window.PLAN = {
         "C4",
         "C5",
         "C16"
-      ]
+      ],
+      "status": "done"
     },
     {
       "id": "P0.4",
