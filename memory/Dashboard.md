@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-12
+updated: 2026-12-14
 ---
 
 # Dashboard
@@ -32,6 +32,11 @@ The one "where are we now" note. Keep it under a screen; link rather than copy. 
 - **Physics (P0.6):** [`docs/design/physics.md`](../docs/design/physics.md). The 10 W reference panel is
   short-circuited through its shunt (current ≈ Isc); PWM charge controller by default, so the twin compares
   **current**, not power, and skips steps when the battery is full. All part values are placeholders until P4.8 / P5.8.
+- **Message format (P0.3):** C1 [`docs/message-spec.md`](../docs/message-spec.md) and C16
+  [`broker/acl-policy.md`](../broker/acl-policy.md) are drafted: topic `twin/v1/{site_id}/{device_id}/reading`,
+  HMAC-SHA256 over fixed-order lines, a per-boot `boot_id` with `seq` from 1, a 5 s `ts` window, and two test
+  vectors recomputed by [`scripts/message_vector.py`](../scripts/message_vector.py). Follow-up: the `readings`
+  unique key must gain `boot_id` (P0.7/P1.5).
 - GitHub: repo `AmmarAmgad/trust-aware-solar-twin`, MIT license, going public (decision 0010); working branch `dev`
   ([[2026-11-30-dev-working-branch]]). Reviews optional ([0005](../docs/decisions/0005-no-required-pr-review.md)).
 
@@ -50,6 +55,7 @@ The one "where are we now" note. Keep it under a screen; link rather than copy. 
 
 ## Recent notes
 
+- [[2026-12-14-p0.3-message-format]]
 - [[2026-12-12-p0.7-interfaces]]
 - [[2026-12-12-p0.6-physics-spec]]
 - [[2026-12-11-p0.2-architecture]]
