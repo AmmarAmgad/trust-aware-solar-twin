@@ -163,3 +163,34 @@ derived numbers (fitted single-diode parameters, temperature-model values, serie
 daily energy) were recomputed with pvlib while writing; the details are in the [handoff](../handoff/P0/P0.6.md).
 These are design numbers on placeholder parts, not experimental results: P5 replaces them with measured and
 simulated results from `experiments/`.
+
+## Message format and MQTT topics (P0.3)
+
+**What was built.** Contract C1, the signed reading on the wire (`docs/message-spec.md`), and contract C16, the
+topic and ACL policy (`broker/acl-policy.md`). A reading is a short block of `name=value` lines in a fixed order
+— format version, `site_id`, `device_id`, a per-boot `boot_id`, `seq`, `ts`, the four measured values, then an
+HMAC-SHA256 signature line. The signed bytes are the ten lines before the signature, joined by line feeds. The spec
+also fixes the restart-safe sequence rule, the five-second timestamp window, the checks the Verifier runs and the
+reason for each rejection, a sequence diagram of one reading, and two known-answer test vectors (main and
+reference panels). The ACL policy fixes one publish topic per site and panel,
+`twin/v1/{site_id}/{device_id}/reading`, the publish/subscribe matrix for the six devices, the gateway and the
+dashboard, and the rules that keep the two panels apart. A standard-library script (`scripts/message_vector.py`)
+recomputes the vectors.
+
+**Why.** The simulated devices, the emulated boards and, in P6, the real boards must be interchangeable, which only
+works if all three produce the same bytes and the same signature. A line-oriented format of integers and fixed
+decimals was chosen over JSON because floating-point formatting and key order differ between Python and C, and the
+P0 gate needs the ESP32 firmware to reproduce the vector exactly. The signature uses each device's own key, and the
+two panels have separate keys and topics, so stealing the main panel's key does not let an attacker forge the
+reference witness (decision 0003). The sequence rule resolves the restart problem: a reboot gets a new `boot_id` and
+starts `seq` at 1, while a fresh timestamp plus the remembered last `(boot_id, seq)` rejects a replay across the
+reboot. That decision has a consequence for the store, whose unique key must gain `boot_id`; it is handed to the
+schema and store tasks rather than changed here. The format carries the current sensor's own `power_w` so the
+current/voltage/power consistency check (physics spec §8.4) can run; the charge-controller state is left out of v1
+and handed on.
+
+**Evidence.** `tests/test_message_spec_vector.py` pins the field order, the canonical bytes, both signatures and the
+topic tree, checks that the spec and the ACL agree on the topics and that devices may publish only their own panel,
+and shows that a flipped byte or the other panel's key changes the signature. It also checks that the signatures in
+the spec equal the script's output. `scripts/message_vector.py` reproduces the two vectors on a fresh clone. The
+firmware reproducing them is the P0 gate and is P0.8's check. Details: [handoff](../handoff/P0/P0.3.md).
