@@ -33,7 +33,7 @@ import socket
 import subprocess
 import sys
 from datetime import UTC, datetime
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 import yaml
 
@@ -119,7 +119,9 @@ def _linux_command(script: list[str]) -> list[str]:
 
 
 def _wsl_path(arg: str) -> str:
-    p = Path(arg)
+    """A Windows path as WSL sees it (C:\\x -> /mnt/c/x). PureWindowsPath, so it means the same
+    on any OS: the tests run it on Linux in CI."""
+    p = PureWindowsPath(arg)
     return f"/mnt/{p.drive.rstrip(':').lower()}{p.as_posix()[len(p.drive) :]}"
 
 
