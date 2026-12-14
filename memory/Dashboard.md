@@ -40,7 +40,7 @@ The one "where are we now" note. Keep it under a screen; link rather than copy. 
 - **Hardware simulation (P0.8, PR #44, draft):** firmware, Wokwi and esp32sim in [`hardware/`](../hardware/README.md);
   the firmware reproduces both C1 vectors. Rules decided there for C1: a reading with a missing sensor is
   **skipped**, decimals round **half away from zero** (P1.1, P1.4 must match). Waiting on a teammate's fresh-clone
-  check and green CI before `done`.
+  check: P0.8 marked done before it (15 Dec), the check is still owed.
 - GitHub: repo `AmmarAmgad/trust-aware-solar-twin`, MIT license, going public (decision 0010); working branch `dev`
   ([[2026-11-30-dev-working-branch]]). Reviews optional ([0005](../docs/decisions/0005-no-required-pr-review.md)).
 
