@@ -194,3 +194,39 @@ topic tree, checks that the spec and the ACL agree on the topics and that device
 and shows that a flipped byte or the other panel's key changes the signature. It also checks that the signatures in
 the spec equal the script's output. `scripts/message_vector.py` reproduces the two vectors on a fresh clone. The
 firmware reproducing them is the P0 gate and is P0.8's check. Details: [handoff](../handoff/P0/P0.3.md).
+
+## Hardware-simulation baseline (P0.8)
+
+**What was built.** One firmware for the ESP32-S3 boards that will sit on every panel, and two simulators that
+run it before any part is bought. The firmware reads the INA226 current/voltage/power sensor and the DS18B20
+temperature sensor, writes the reading in message format v1, signs it with HMAC-SHA256 under the node's own key and
+publishes it over MQTT to the local broker. Its signing code (SHA-256, HMAC, the canonical string) is plain C++ with
+no hardware calls, so the same source runs on the board and in the PC tests. Wokwi for VS Code gives a live view:
+a wired board whose INA226 — a custom chip written for this project and compiled to WebAssembly — has sliders for
+panel voltage and current. esp32sim gives scripted runs: one command boots the emulated nodes, collects their
+readings and checks every signature in Python. Three small patches were needed in esp32sim: one lets the emulated
+board reach the laptop's broker, one gives it a fixed local clock so runs need no internet, and one adds a model of
+the DS18B20, which esp32sim did not have. Scripted runs take a seeded configuration from `experiments/configs/` and
+log every run. A GitHub Actions job builds the firmware for all three sites and both panels on both simulators and
+runs the scripted simulation, with a wrong-key run that must fail. `hardware/README.md` lists the setup, the pinned
+versions and the problems met; parts list v0 names the circuit the simulators model.
+
+**Why.** The project is software first, but the gateway must accept the emulated boards, and later the real ones, in
+place of the Python devices without change (hard rule 4). That only holds if the firmware produces exactly the bytes
+the Verifier expects, so the firmware is tested against the message specification's own test vectors rather than
+against itself. Running the real firmware early also tests the parts: the sensor settings, the shunt values and the
+wiring are exercised in simulation before they are bought. Two rules the message format left open were decided here
+and handed to its owner: a reading with a sensor that did not answer is skipped rather than sent with an invented
+value, since v1 has no way to mark a value missing; and values are rounded half away from zero, after a test showed
+that rounding the floating-point value directly gave 4.210 A instead of 4.211 A for a reading of exactly 4.2105 A.
+Each node keeps its own placeholder key, and main and reference never share one, so the split-key design (decision
+0003) holds on the boards too.
+
+**Evidence.** `tests/test_firmware_signing.py` compiles the firmware's own C++ and shows that its payloads for both
+test vectors in `docs/message-spec.md` equal the reference script's and the signatures in the specification, byte
+for byte; its HMAC also matches Python's on 180 generated cases. The emulated board repeats the first vector check
+at every boot and refuses to sign if it fails. A scripted run of `experiments/configs/p0.8-hil-smoke.yaml` verified
+6 of 6 readings from two nodes, and the same readings checked with the other panel's key verified 0 of 6; a live
+Wokwi reading verified with its own key only. `tests/test_esp32sim_sim.py` keeps real recorded messages from both
+simulators and shows that changing any value, or any byte of the format, is rejected. Details:
+[handoff](../handoff/P0/P0.8.md).

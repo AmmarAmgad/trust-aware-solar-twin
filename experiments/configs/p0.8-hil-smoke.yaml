@@ -1,0 +1,20 @@
+# P0.8: the scripted simulation's smoke run. Two emulated nodes (split keys, different shunts) publish signed
+# readings to the local broker; hardware/esp32sim/sim.py verifies each one with the node's own key.
+#   uv run python hardware/esp32sim/sim.py run --config experiments/configs/p0.8-hil-smoke.yaml
+experiment: p0.8-hil-smoke
+seed: 8                        # recorded in the run log; esp32sim has no random input to seed yet
+systems: [E]                   # the emulated boards feed the full system; no detector runs in this smoke run
+sites: [cairo, aswan]
+duration_days: 0.001           # 86.4 s of emulated time at most; the run stops once every reading is in
+timestep_s: 5                  # one reading every 5 s: the firmware's TT_PERIOD_MS
+run_path: hil
+description: Emulated ESP32-S3 nodes publish signed readings; each is verified with its node's key.
+broker:
+  host: 127.0.0.1
+  port: 1883
+  isolated_network: false
+hil:
+  nodes: [cairo/main, aswan/reference]
+  readings: 3
+  epoch_s: 1782864000          # 2026-07-01 00:00:00 UTC
+  temperature_c: 31.5          # the emulated DS18B20 (esp32sim patch 0003)
