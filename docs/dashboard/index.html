@@ -203,6 +203,26 @@ tr.is-done td{background:rgba(61,220,132,.03)}
 .toast.err{border-color:rgba(255,92,108,.6);color:#ffb3ba}
 .toast.ok{border-color:rgba(61,220,132,.5)}
 :focus-visible{outline:2px solid var(--doing);outline-offset:2px}
+
+/* ---------- motion ---------- */
+/* Animated numbers keep a fixed width per digit, so the layout does not shake while they count. */
+.num{display:inline-block;font-variant-numeric:tabular-nums}
+.nav{position:relative}
+.nav a{position:relative;z-index:1}
+.nav a.on{background:transparent;border-color:transparent}
+.nav-mark{position:absolute;left:8px;right:8px;top:0;height:0;border-radius:8px;background:var(--panel2);border:1px solid var(--line2);opacity:0;z-index:0;pointer-events:none;transition:transform .35s cubic-bezier(.2,.8,.2,1),height .35s cubic-bezier(.2,.8,.2,1),opacity .2s}
+.nav-mark::before{content:"";position:absolute;left:-1px;top:8px;bottom:8px;width:2px;border-radius:2px;background:var(--ok)}
+.nav-mark.still{transition:none}
+#overview{border-radius:14px}
+.kpi,.ph,.feat,.gate{transition:transform .2s cubic-bezier(.2,.8,.2,1),border-color .2s,box-shadow .2s}
+.kpi::after{transition:box-shadow .2s,width .2s}
+.kpi:hover{transform:translateY(-3px);border-color:var(--line2);box-shadow:0 10px 26px -14px var(--c)}
+.kpi:hover::after{width:4px;box-shadow:0 0 14px var(--c)}
+.ph:hover{transform:translateY(-3px);box-shadow:0 10px 26px -16px var(--ok)}
+.feat:hover,.gate:hover{transform:translateY(-2px);border-color:var(--line2)}
+.card{transition:border-color .2s,transform .2s cubic-bezier(.2,.8,.2,1),opacity .15s,box-shadow .2s}
+.card:hover{transform:translateY(-2px);border-left-color:color-mix(in srgb,var(--tc) 65%,#fff);box-shadow:0 8px 22px -14px var(--tc)}
+.card.hl{transform:none}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}html{scroll-behavior:auto}}
 </style>
 </head>
@@ -272,6 +292,160 @@ const ownerSelect = (t, cls = "sm") => `<select class="${cls}" data-owner="${t.i
   <option value="">— unassigned —</option>${PLAN.meta.team.map((m) => `<option ${t.owner === m ? "selected" : ""}>${esc(m)}</option>`).join("")}</select>`;
 const phaseStats = (p) => { const ts = PLAN.tasks.filter((t) => phaseOf(t.id) === p.id); const done = ts.filter((t) => t.status === "done").length; return { ts, done, pct: ts.length ? Math.round((done / ts.length) * 100) : 0 }; };
 const currentPhase = () => PLAN.phases.find((p) => phaseStats(p).done < phaseStats(p).ts.length) || PLAN.phases.at(-1);
+
+/* ---------------- motion ----------------
+   The page is redrawn from scratch on every change (and every 4 s poll that brings one), so the animations
+   cannot live on DOM nodes. They live here, keyed by name and by time, and every redraw picks them up where
+   they were: a count-up halfway through keeps counting, a card that moved glides from where it was. */
+const RM = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const T0 = performance.now();               // page load: the intro is timed from here
+const INTRO = 1600;                         // ms after load during which the intro still plays
+const EASE = "cubic-bezier(.2,.8,.2,1)";
+const easeOut = (p) => 1 - Math.pow(1 - p, 3);
+const vals = new Map();                     // key -> { from, to, t0, dur, seen }
+let seenFlow = false, flowDrawT = -Infinity, lastStatus = null, navLock = null, curNav = "overview";
+let markTop = 0, markH = 0;
+
+// Markup helpers: a counted number, and a progress-bar fill.
+const num = (k, v) => `<span class="num" data-k="${k}" data-v="${v}">${v}</span>`;
+const fill = (k, v) => `<i data-k="${k}" data-v="${v}" data-bar style="width:${v}%"></i>`;
+
+const valueAt = (s, now) => now <= s.t0 ? s.from : s.from + (s.to - s.from) * easeOut(Math.min(1, (now - s.t0) / s.dur));
+function paint(now = performance.now()) {
+  let busy = false;
+  document.querySelectorAll("[data-k]").forEach((el) => {
+    const s = vals.get(el.dataset.k);
+    if (!s) return;
+    const v = valueAt(s, now);
+    if (now < s.t0 + s.dur) busy = true;
+    if (el.hasAttribute("data-bar")) el.style.width = `${v}%`; else el.textContent = Math.round(v);
+  });
+  return busy;
+}
+let rafOn = false;
+function loop() {
+  if (rafOn) return;
+  rafOn = true;
+  const step = (now) => { if (paint(now)) requestAnimationFrame(step); else rafOn = false; };
+  requestAnimationFrame(step);
+}
+// Run an animation that started at `start`: a negative delay joins it part-way, so a redraw does not restart it.
+const join = (el, kf, dur, start, opts = {}) => el.animate(kf, { duration: dur, delay: start - performance.now(), easing: EASE, fill: "backwards", ...opts });
+const introDelay = (el) => { const r = el.closest("[data-rise]"); return r ? +r.dataset.rise * 70 + 120 : 0; };
+
+// Values count up the first time they scroll into view (at load, that is everything on screen).
+const revealObs = new IntersectionObserver((es) => es.forEach((e) => {
+  if (!e.isIntersecting) return;
+  revealObs.unobserve(e.target);
+  if (e.target.id === "flowGrid") { if (!seenFlow) { seenFlow = true; flowDrawT = performance.now(); drawEdges(); } return; }
+  const s = vals.get(e.target.dataset.k);
+  if (!s || s.seen) return;
+  const now = performance.now();
+  s.seen = true; s.t0 = now + (now - T0 < INTRO ? Math.max(0, introDelay(e.target) - (now - T0)) : 0);
+  loop();
+}), { threshold: 0.2 });
+
+function pulse(el) {
+  el.animate([{ transform: "scale(1.35)", color: "#3ddc84", textShadow: "0 0 14px rgba(61,220,132,.8)" }, {}], { duration: 900, easing: EASE });
+}
+
+// Before a redraw: where every task card is, so moved cards can glide from there.
+function snap() {
+  if (RM) return null;
+  const at = new Map();
+  ["mine", "team", "ready"].forEach((sec) => document.querySelectorAll(`#${sec} .card[data-open]`).forEach((c) => {
+    const r = c.getBoundingClientRect();
+    at.set(`${sec}:${c.dataset.open}`, [r.left + scrollX, r.top + scrollY]);
+  }));
+  return document.getElementById("team") ? at : null;
+}
+
+// After a redraw: numbers, bars, the intro, gliding cards and the done celebration.
+function play(before) {
+  const now = performance.now();
+  revealObs.disconnect();                   // the old nodes are gone; the ones still waiting are observed again below
+  document.querySelectorAll("[data-k]").forEach((el) => {
+    const k = el.dataset.k, v = +el.dataset.v, s = vals.get(k);
+    if (RM) { vals.set(k, { from: v, to: v, t0: 0, dur: 1, seen: true }); return; }
+    if (!s) { vals.set(k, { from: 0, to: v, t0: Infinity, dur: 1300, seen: false }); revealObs.observe(el); return; }
+    if (!s.seen) { s.to = v; revealObs.observe(el); return; }
+    if (s.to !== v) { const cur = valueAt(s, now); Object.assign(s, { from: cur, to: v, t0: now, dur: 700 }); if (!el.hasAttribute("data-bar")) pulse(el); }
+  });
+  paint(now); loop();
+  if (RM) return;
+
+  // Intro: cards rise in one after another. Timed from page load, so the first live redraw does not restart it.
+  if (now - T0 < INTRO) document.querySelectorAll("[data-rise]").forEach((el) => {
+    join(el, [{ opacity: 0, transform: "translateY(14px) scale(.98)" }, { opacity: 1, transform: "none" }], 560, T0 + +el.dataset.rise * 70);
+  });
+  if (!seenFlow) revealObs.observe($("#flowGrid"));
+
+  // Moved task cards glide from where they were; new ones fade in.
+  if (before) ["mine", "team", "ready"].forEach((sec) => document.querySelectorAll(`#${sec} .card[data-open]`).forEach((c) => {
+    const was = before.get(`${sec}:${c.dataset.open}`), r = c.getBoundingClientRect();
+    if (!was) { c.animate([{ opacity: 0, transform: "scale(.94)" }, { opacity: 1, transform: "none" }], { duration: 420, easing: EASE }); return; }
+    const dx = was[0] - (r.left + scrollX), dy = was[1] - (r.top + scrollY);
+    if (Math.abs(dx) > 1 || Math.abs(dy) > 1) c.animate([{ transform: `translate(${dx}px,${dy}px)` }, { transform: "none" }], { duration: 520, easing: EASE });
+  }));
+
+  // A task that just became done flashes green once and its ✓ DONE chip pops.
+  const status = Object.fromEntries(PLAN.tasks.map((t) => [t.id, t.status]));
+  if (lastStatus) PLAN.tasks.filter((t) => t.status === "done" && lastStatus[t.id] !== "done").forEach((t) => {
+    document.querySelectorAll(`.card[data-open="${t.id}"], tr[data-open="${t.id}"]`).forEach((c) => {
+      c.animate([{ boxShadow: "0 0 0 2px #3ddc84, 0 0 28px rgba(61,220,132,.55)", backgroundColor: "rgba(61,220,132,.14)" }, {}], { duration: 1400, easing: "ease-out" });
+      c.querySelectorAll(".st-done, .chk.on").forEach((x) => x.animate([{ transform: "scale(.3)", opacity: 0 }, { transform: "scale(1.3)", opacity: 1, offset: .55 }, { transform: "none" }], { duration: 650, easing: EASE }));
+    });
+  });
+  lastStatus = status;
+}
+
+// Sidebar: one marker that glides to the active section.
+function moveMark(instant = false) {
+  const nav = $("#side .nav"), mark = $("#side .nav-mark"), a = nav && nav.querySelector(`[data-nav="${curNav}"]`);
+  if (!mark || !a) return;
+  markTop = a.offsetTop; markH = a.offsetHeight;
+  mark.classList.toggle("still", instant || RM);
+  mark.style.transform = `translateY(${markTop}px)`; mark.style.height = `${markH}px`; mark.style.opacity = 1;
+  if (instant) requestAnimationFrame(() => mark.classList.remove("still"));
+}
+function setNav(id, instant = false) {
+  curNav = id;
+  document.querySelectorAll("[data-nav]").forEach((a) => a.classList.toggle("on", a.dataset.nav === id));
+  moveMark(instant);
+}
+// Clicked a sidebar link: the marker goes straight there, then the section glows once the scroll stops.
+function goTo(id) {
+  const sec = document.getElementById(id);
+  setNav(id);
+  navLock = id;
+  sec.scrollIntoView({ behavior: RM ? "auto" : "smooth", block: "start" });
+  let done = false;
+  const arrive = () => {
+    if (done) return;
+    done = true; navLock = null;
+    if (!RM) document.getElementById(id)?.animate([{ boxShadow: "0 0 0 1px rgba(61,220,132,.9), 0 0 36px -4px rgba(61,220,132,.45)" }, {}], { duration: 1500, easing: "ease-out" });
+  };
+  addEventListener("scrollend", arrive, { once: true });
+  setTimeout(arrive, 1100);
+}
+
+// Switching phase: the flow fades out, swaps, fades back in and its lines draw again.
+let switching = false;
+function switchPhase(id) {
+  const fromOverview = !$("#flow").contains(document.activeElement);
+  const swap = () => {
+    switching = false;
+    // From the overview the page first scrolls down to the flow, so the lines wait for it to arrive.
+    flowPhase = id; flowDrawT = performance.now() + (fromOverview && !RM ? 450 : 0); seenFlow = true;
+    render();
+    if (!RM) $("#flowGrid").animate([{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: 320, easing: EASE });
+    if (fromOverview) goTo("flow");
+  };
+  if (switching) return;
+  if (RM || id === flowPhase) { swap(); return; }
+  switching = true;
+  $("#flowGrid").animate([{ opacity: 1 }, { opacity: 0 }], { duration: 150, easing: "ease-in", fill: "forwards" }).onfinish = swap;
+}
 
 let flowPhase = currentPhase().id;
 const filters = { q: "", phase: "", track: "", status: "", owner: "" };
@@ -352,17 +526,19 @@ function renderSide() {
       <select id="meSel"><option value="">— pick your name —</option>${PLAN.meta.team.map((m) => `<option ${m === me ? "selected" : ""}>${esc(m)}</option>`).join("")}</select>
       <div class="mode ${LIVE ? "live" : "ro"}" title="${LIVE ? "Changes are written to docs/dashboard/plan-data.js" : "Read-only copy: run the board server on your laptop to edit"}"><i></i>${LIVE ? "LIVE · editing on" : `READ-ONLY · ${location.protocol === "file:" ? "file" : "online"} view`}</div>
     </div>
-    <nav class="nav">${NAV.map(([g, items]) => `<div class="grp">${g}</div>` + items.map(([id, label]) => `<a href="#${id}" data-nav="${id}"><span class="n">${NUM[id]}</span>${label}<span class="c">${counts[id] ?? ""}</span></a>`).join("")).join("")}</nav>
+    <nav class="nav"><span class="nav-mark still" aria-hidden="true" style="transform:translateY(${markTop}px);height:${markH}px;opacity:${markH ? 1 : 0}"></span>${NAV.map(([g, items]) => `<div class="grp">${g}</div>` + items.map(([id, label]) => `<a href="#${id}" data-nav="${id}" class="${id === curNav ? "on" : ""}"><span class="n">${NUM[id]}</span>${label}<span class="c">${counts[id] ?? ""}</span></a>`).join("")).join("")}</nav>
     <div class="foot">
       ${LINKS.map(([label, path]) => `<a class="btn sm" href="${esc(url(path))}" target="_blank" rel="noopener">${label} ↗</a>`).join("")}
       <a class="btn sm" href="${esc(PLAN.meta.repo)}" target="_blank" rel="noopener">Repo ↗</a>
       <a class="btn sm" href="${esc(PLAN.meta.repo)}/issues" target="_blank" rel="noopener">Issues ↗</a>
       <a class="btn sm" href="${esc(PLAN.meta.repo)}/pulls" target="_blank" rel="noopener">PRs ↗</a>
     </div>`;
+  moveMark(true);
 }
 
 /* ---------------- main ---------------- */
 function render() {
+  const before = snap();
   const all = PLAN.tasks;
   const counts = { done: 0, doing: 0, ready: 0, blocked: 0 };
   all.forEach((t) => counts[state(t)]++);
@@ -382,22 +558,22 @@ function render() {
       ${me ? "" : `<span class="tag" style="color:var(--ready)">← pick your name in the sidebar</span>`}
     </div>
     <div class="kpis">
-      <div class="kpi" style="--c:var(--ok)"><div class="tag">Overall</div><div class="v">${pct}%</div><div class="bar" style="margin-top:8px"><i style="width:${pct}%"></i></div></div>
-      <div class="kpi" style="--c:var(--ok)"><div class="tag">Current phase</div><div class="v">${cur.id}</div><div class="s">${esc(cur.name)}</div></div>
-      <div class="kpi" style="--c:var(--ok)"><div class="tag">Done</div><div class="v">${counts.done}<span class="s"> / ${all.length}</span></div><div class="s">tasks finished</div></div>
-      <div class="kpi" style="--c:var(--doing)"><div class="tag">In progress</div><div class="v">${counts.doing}</div><div class="s">being worked on</div></div>
-      <div class="kpi" style="--c:var(--ready)"><div class="tag">Ready</div><div class="v">${counts.ready}</div><div class="s">all inputs done</div></div>
-      <div class="kpi" style="--c:var(--blocked)"><div class="tag">Blocked</div><div class="v">${counts.blocked}</div><div class="s">waiting on inputs</div></div>
-      <div class="kpi" style="--c:var(--cyan)"><div class="tag">Assigned</div><div class="v">${assigned}<span class="s"> / ${all.length}</span></div><div class="s">contracts frozen ${frozen}/${PLAN.contracts.length} · gates ${gatesPassed}/${PLAN.phases.length}</div></div>
+      <div class="kpi" data-rise="0" style="--c:var(--ok)"><div class="tag">Overall</div><div class="v">${num("kpi-pct", pct)}%</div><div class="bar" style="margin-top:8px">${fill("kpi-pct-bar", pct)}</div></div>
+      <div class="kpi" data-rise="1" style="--c:var(--ok)"><div class="tag">Current phase</div><div class="v">${cur.id}</div><div class="s">${esc(cur.name)}</div></div>
+      <div class="kpi" data-rise="2" style="--c:var(--ok)"><div class="tag">Done</div><div class="v">${num("kpi-done", counts.done)}<span class="s"> / ${all.length}</span></div><div class="s">tasks finished</div></div>
+      <div class="kpi" data-rise="3" style="--c:var(--doing)"><div class="tag">In progress</div><div class="v">${num("kpi-doing", counts.doing)}</div><div class="s">being worked on</div></div>
+      <div class="kpi" data-rise="4" style="--c:var(--ready)"><div class="tag">Ready</div><div class="v">${num("kpi-ready", counts.ready)}</div><div class="s">all inputs done</div></div>
+      <div class="kpi" data-rise="5" style="--c:var(--blocked)"><div class="tag">Blocked</div><div class="v">${num("kpi-blocked", counts.blocked)}</div><div class="s">waiting on inputs</div></div>
+      <div class="kpi" data-rise="6" style="--c:var(--cyan)"><div class="tag">Assigned</div><div class="v">${num("kpi-assigned", assigned)}<span class="s"> / ${all.length}</span></div><div class="s">contracts frozen ${frozen}/${PLAN.contracts.length} · gates ${gatesPassed}/${PLAN.phases.length}</div></div>
     </div>
     ${renderNow()}
     <div class="panel">
       <div class="sec-head"><h2><span>P0–P6</span>Phases</h2><span class="tag">Click a phase to open its flow</span></div>
-      <div class="phases">${PLAN.phases.map((p) => { const s = phaseStats(p); return `
-        <button type="button" class="ph ${p.id === flowPhase ? "on" : ""}" data-phase="${p.id}">
+      <div class="phases">${PLAN.phases.map((p, i) => { const s = phaseStats(p); return `
+        <button type="button" class="ph ${p.id === flowPhase ? "on" : ""}" data-phase="${p.id}" data-rise="${i + 3}">
           <span class="id">${p.id}</span><span class="nm">${esc(p.name)}</span>
-          <span class="bar"><i style="width:${s.pct}%"></i></span>
-          <span class="meta"><span>${s.done}/${s.ts.length} tasks</span><span>${p.gate.every((g) => g.done) ? "GATE ✓" : "gate open"}</span></span>
+          <span class="bar">${fill(`ph-${p.id}-bar`, s.pct)}</span>
+          <span class="meta"><span>${num(`ph-${p.id}`, s.done)}/${s.ts.length} tasks</span><span>${p.gate.every((g) => g.done) ? "GATE ✓" : "gate open"}</span></span>
         </button>`; }).join("")}</div>
     </div>
   </section>
@@ -426,9 +602,9 @@ function render() {
 
   <section class="panel" id="features">
     <div class="sec-head"><h2><span>${NUM.features}</span>Required features</h2><span class="tag">The supervisor's 7 features · all mandatory</span></div>
-    <div class="feats">${PLAN.features.map((f) => { const d = f.tasks.filter(isDone).length; const p = Math.round((d / f.tasks.length) * 100); return `
-      <div class="feat"><div style="display:flex;justify-content:space-between;gap:8px"><span class="nm">${esc(f.name)}</span><span class="mono" style="color:var(--muted);font-size:12px">${d}/${f.tasks.length}</span></div>
-      <div class="bar"><i style="width:${p}%"></i></div><div class="deps">${f.tasks.map(depChip).join("")}</div></div>`; }).join("")}</div>
+    <div class="feats">${PLAN.features.map((f, i) => { const d = f.tasks.filter(isDone).length; const p = Math.round((d / f.tasks.length) * 100); return `
+      <div class="feat"><div style="display:flex;justify-content:space-between;gap:8px"><span class="nm">${esc(f.name)}</span><span class="mono" style="color:var(--muted);font-size:12px">${num(`ft-${i}`, d)}/${f.tasks.length}</span></div>
+      <div class="bar">${fill(`ft-${i}-bar`, p)}</div><div class="deps">${f.tasks.map(depChip).join("")}</div></div>`; }).join("")}</div>
   </section>
 
   <section class="panel" id="table">
@@ -466,7 +642,7 @@ function render() {
   <section class="panel" id="gates">
     <div class="sec-head"><h2><span>${NUM.gates}</span>Phase gates</h2><span class="tag">A phase is done when its gate passes with evidence${LIVE ? " · click a box to tick it" : ""}</span></div>
     <div class="gates">${PLAN.phases.map((p) => `
-      <div class="gate"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="mono" style="font-weight:700;color:var(--ok)">${p.id}</span><span class="chip ${p.gate.every((g) => g.done) ? "st-done" : "st-open"}">${p.gate.every((g) => g.done) ? "✓ PASSED" : `${p.gate.filter((g) => g.done).length}/${p.gate.length}`}</span></div>
+      <div class="gate"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="mono" style="font-weight:700;color:var(--ok)">${p.id}</span><span class="chip ${p.gate.every((g) => g.done) ? "st-done" : "st-open"}">${p.gate.every((g) => g.done) ? "✓ PASSED" : `${num(`gate-${p.id}`, p.gate.filter((g) => g.done).length)}/${p.gate.length}`}</span></div>
       <div style="font-family:var(--head);font-weight:600;margin-top:4px">${esc(p.name)}</div>
       <ul>${p.gate.map((g, i) => `<li class="${g.done ? "ok" : ""}">${LIVE ? `<button type="button" class="chk ${g.done ? "on" : ""}" data-gate="${p.id}" data-i="${i}" aria-pressed="${!!g.done}" aria-label="${p.id} gate item ${i + 1}">${g.done ? "✓" : ""}</button>` : `<span class="chk ${g.done ? "on" : ""}">${g.done ? "✓" : ""}</span>`}<span>${esc(g.text)}</span></li>`).join("")}</ul></div>`).join("")}</div>
   </section>
@@ -510,6 +686,7 @@ function render() {
   renderTable();
   renderFlow();
   spy();
+  play(before);
 }
 
 // One line under the KPIs: who is working on what right now, or what can start.
@@ -548,7 +725,7 @@ function renderMine() {
   const busy = new Set(mine.map((t) => phaseOf(t.id)));
   const next = PLAN.tasks.filter((t) => !t.owner && state(t) === "ready" && !busy.has(phaseOf(t.id)));
   return head + `
-    <div class="mine-head">${avatar(me)}<span class="chip st-doing">${mine.filter((t) => state(t) === "doing").length} in progress</span><span class="chip st-done">${mine.filter((t) => t.status === "done").length} done</span></div>
+    <div class="mine-head">${avatar(me)}<span class="chip st-doing">${num("mine-doing", mine.filter((t) => state(t) === "doing").length)} in progress</span><span class="chip st-done">${num("mine-done", mine.filter((t) => t.status === "done").length)} done</span></div>
     <div class="grid-cards">${mine.map((t) => taskCard(t)).join("") || `<div class="empty">You have no tasks yet. Take one from the list below.</div>`}</div>
     <div class="tag" style="margin:18px 0 10px">Free and ready: take one</div>
     <div class="grid-cards">${next.map((t) => `<div class="card" style="--tc:${tc(t)}" data-open="${t.id}" tabindex="0" role="button" aria-label="${t.id} ${esc(t.title)}">
@@ -558,7 +735,7 @@ function renderMine() {
 
 function renderLanes() {
   const lane = (name, tasks, extra) => `<div class="lane ${name && name === me ? "me-lane" : ""}" style="--mc:${mColor(name)}">
-    <div class="lh">${name ? avatar(name) : `<span class="who" style="color:var(--muted)">Unassigned · ready</span>`}<span class="cnt">${tasks.filter((t) => t.status !== "done").length} open</span></div>
+    <div class="lh">${name ? avatar(name) : `<span class="who" style="color:var(--muted)">Unassigned · ready</span>`}<span class="cnt">${num(`lane-${name || "-"}`, tasks.filter((t) => t.status !== "done").length)} open</span></div>
     ${tasks.map((t) => taskCard(t, { acts: false })).join("") || `<div class="empty" style="padding:10px">${extra}</div>`}</div>`;
   const sorted = (xs) => xs.sort((a, b) => ORDER[state(a)] - ORDER[state(b)] || a.id.localeCompare(b.id, undefined, { numeric: true }));
   return PLAN.meta.team.map((m) => lane(m, sorted(PLAN.tasks.filter((t) => t.owner === m)), "free: take a ready task")).join("")
@@ -639,6 +816,16 @@ function drawEdges() {
     return `<path class="edge inner" data-from="${from}" data-to="${to}" stroke="${tc(byId[to])}" marker-end="url(#arrow)" d="M${x1} ${y1} C${x1 - bulge} ${y1},${x2 - bulge} ${y2},${x2} ${y2}"/>`;
   });
   svg.innerHTML = `<defs><marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="context-stroke"/></marker></defs>` + across.join("") + within.join("");
+  // Lines draw themselves from start to end when the flow first comes into view or the phase changes.
+  // Timed from that moment, so a redraw (resize, font load, live update) joins the drawing instead of restarting it.
+  if (RM || performance.now() - flowDrawT > 1800 || getComputedStyle(svg).display === "none") return;
+  svg.querySelectorAll(".edge").forEach((e, i) => {
+    const start = flowDrawT + 120 + Math.min(i, 24) * 30;
+    if (e.classList.contains("inner")) { join(e, [{ opacity: 0 }], 500, start + 350); return; }
+    const len = e.getTotalLength();
+    e.style.strokeDasharray = len;
+    join(e, [{ strokeDashoffset: len }, { strokeDashoffset: 0 }], 750, start);
+  });
 }
 
 function highlight(id) {
@@ -743,7 +930,9 @@ let spyObs;
 function spy() {
   spyObs?.disconnect();
   spyObs = new IntersectionObserver((es) => {
-    es.filter((e) => e.isIntersecting).forEach((e) => document.querySelectorAll("[data-nav]").forEach((a) => a.classList.toggle("on", a.dataset.nav === e.target.id)));
+    // While a sidebar click is scrolling, the marker already sits on the target: do not drag it through every section passed.
+    if (navLock) return;
+    es.filter((e) => e.isIntersecting).forEach((e) => { if (e.target.id !== curNav) setNav(e.target.id); });
   }, { rootMargin: "-15% 0px -75% 0px" });
   document.querySelectorAll("main > section[id]").forEach((s) => spyObs.observe(s));
 }
@@ -751,7 +940,7 @@ function spy() {
 /* ---------------- events ---------------- */
 document.addEventListener("click", (e) => {
   const nav = e.target.closest("[data-nav]");
-  if (nav) { e.preventDefault(); document.getElementById(nav.dataset.nav).scrollIntoView({ behavior: "smooth", block: "start" }); $("#side").classList.remove("open"); return; }
+  if (nav) { e.preventDefault(); goTo(nav.dataset.nav); $("#side").classList.remove("open"); return; }
   if (e.target.closest("#menuBtn")) { $("#side").classList.toggle("open"); return; }
   if (e.target.closest("select,input")) return;
   const pr = e.target.closest("[data-prompt]");
@@ -761,7 +950,7 @@ document.addEventListener("click", (e) => {
   const g = e.target.closest("[data-gate]");
   if (g) { send({ kind: "gate", phase: g.dataset.gate, index: +g.dataset.i, done: g.getAttribute("aria-pressed") !== "true" }, `Gate ${g.dataset.gate} updated`); return; }
   const ph = e.target.closest("[data-phase]");
-  if (ph) { flowPhase = ph.dataset.phase; render(); document.getElementById("flow").scrollIntoView({ behavior: "smooth", block: "start" }); return; }
+  if (ph) { switchPhase(ph.dataset.phase); return; }
   if (e.target.closest("#closeDrawer") || e.target.id === "drawerBg") { closeDrawer(); return; }
   const op = e.target.closest("[data-open]");
   if (op) openTask(op.dataset.open);
