@@ -1,4 +1,4 @@
-// Host tests for the node firmware's signing code (P0.8 step 3). Plain C++17, no Arduino, no hardware: the same
+// Host tests for the node firmware's signing code and message format v1 (P0.8). Plain C++17, no Arduino, no hardware: the same
 // sources the ESP32 build compiles are compiled here with g++ and checked against published test vectors.
 //
 //   g++ -std=c++17 -Wall -Wextra -Werror -I hardware/firmware/node/src
@@ -9,6 +9,8 @@
 //                                       ("-" stands for empty); tests/test_firmware_signing.py compares them with
 //                                       Python's hmac on random inputs
 //   ./test_signing canonical            print the canonical string of a fixed reading
+//   ./test_signing c1-vectors           print the payloads of message format v1's two test vectors, built by the
+//                                       firmware; tests/test_firmware_signing.py compares them with the spec
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -106,7 +108,7 @@ static void test_hmac_rfc4231() {
 // A different key or a one-byte change in the message must change the MAC.
 static void test_hmac_negative() {
   const auto k1 = repeat(0x11, 32), k2 = repeat(0x22, 32);
-  const auto m = bytes("tt1|cairo|main|1|1|1797000000000|18.250|5.4200|98.912|41.50");
+  const auto m = bytes("v=1\nsite_id=cairo\ndevice_id=main\nboot_id=0000000000000001\nseq=1\nts=1797000000000");
   auto m2 = m;
   m2.back() = '1';
   check_true(hmac_hex(k1, m) != hmac_hex(k2, m), "hmac differs for a different key");
@@ -117,7 +119,7 @@ static Reading sample() {
   Reading r;
   r.site_id = "cairo";
   r.device_id = "main";
-  r.boot_id = 3735928559u;
+  r.boot_id = 0xdeadbeef00c0ffeeULL;
   r.seq = 42;
   r.ts_ms = 1797087987123LL;
   r.voltage_v = 18.25;
@@ -127,41 +129,104 @@ static Reading sample() {
   return r;
 }
 
-// Pins the PROVISIONAL canonical string (until P0.3 writes C1) so any change to it is deliberate.
-static void test_canonical_known_answer() {
-  check_eq(trusttwin::canonical_string(sample()), "tt1|cairo|main|3735928559|42|1797087987123|18.250|5.4200|98.912|41.50",
-           "canonical sample");
+static const char kSampleCanonical[] =
+    "v=1\nsite_id=cairo\ndevice_id=main\nboot_id=deadbeef00c0ffee\nseq=42\nts=1797087987123\n"
+    "voltage_v=18.250\ncurrent_a=5.420\npower_w=98.912\ntemperature_c=41.50";
+
+// Message format v1's test vectors (docs/message-spec.md, P0.3). The spec's public test keys are used only here.
+struct C1Vector {
+  const char* key;
+  Reading reading;
+  const char* sig;
+};
+
+static std::vector<C1Vector> c1_vectors() {
+  Reading main;
+  main.site_id = "cairo";
+  main.device_id = "main";
+  main.boot_id = 0x0123456789abcdefULL;
+  main.seq = 42;
+  main.ts_ms = 1700000000000LL;
+  main.voltage_v = 13.5;
+  main.current_a = 4.21;
+  main.power_w = 56.835;
+  main.temperature_c = 31.2;
+  Reading ref = main;
+  ref.device_id = "reference";
+  ref.boot_id = 0xfedcba9876543210ULL;
+  ref.seq = 7;
+  ref.current_a = 0.503;
+  ref.power_w = 6.791;
+  ref.temperature_c = 34.7;
+  return {{"SIM-ONLY-NOT-A-REAL-KEY-main-0001", main,
+           "0f92767eaf7b16b5380541d2dec860d40841c2beb566638a552006e2627a9b89"},
+          {"SIM-ONLY-NOT-A-REAL-KEY-reference-0001", ref,
+           "066258c7899d80dacfb14464ac4a684e76de3dc2bbbbabef67c8493a26e6f39f"}};
 }
 
-static void test_canonical_missing_and_odd_values() {
+static std::string c1_sign(const C1Vector& v) {
+  return trusttwin::sign_hex(reinterpret_cast<const uint8_t*>(v.key), std::strlen(v.key),
+                             trusttwin::canonical_string(v.reading));
+}
+
+// The "done when" of P0.8: the firmware reproduces the spec's vectors byte for byte.
+static void test_c1_vectors() {
+  const auto vectors = c1_vectors();
+  check_eq(trusttwin::canonical_string(vectors[0].reading),
+           "v=1\nsite_id=cairo\ndevice_id=main\nboot_id=0123456789abcdef\nseq=42\nts=1700000000000\n"
+           "voltage_v=13.500\ncurrent_a=4.210\npower_w=56.835\ntemperature_c=31.20",
+           "c1 vector 1 canonical");
+  for (const auto& v : vectors) check_eq(c1_sign(v), v.sig, "c1 vector signature");
+  // Negative: the other panel's key, or one changed byte, must not give the spec's signature.
+  C1Vector swapped = vectors[0];
+  swapped.key = vectors[1].key;
+  check_true(c1_sign(swapped) != vectors[0].sig, "c1 vector 1 under the reference key differs");
+  C1Vector tampered = vectors[0];
+  tampered.reading.power_w = 56.836;
+  check_true(c1_sign(tampered) != vectors[0].sig, "c1 vector 1 with a changed power differs");
+}
+
+static void test_canonical_known_answer() {
+  check_eq(trusttwin::canonical_string(sample()), kSampleCanonical, "canonical sample");
+}
+
+static void test_canonical_missing_values() {
+  // v1 has no missing value: such a reading has no canonical string, and the node skips it.
   Reading r = sample();
-  r.temperature_c.reset();  // DS18B20 did not answer: reported as missing, never made up
-  check_eq(trusttwin::canonical_string(r), "tt1|cairo|main|3735928559|42|1797087987123|18.250|5.4200|98.912|",
-           "canonical missing temperature");
+  r.temperature_c.reset();
+  check_eq(trusttwin::canonical_string(r), "", "no canonical string with a missing temperature");
+  check_eq(trusttwin::missing_measurements(r), "temperature_c", "missing temperature is named");
   r.voltage_v = std::numeric_limits<double>::quiet_NaN();
   r.current_a = std::numeric_limits<double>::infinity();
-  check_eq(trusttwin::canonical_string(r), "tt1|cairo|main|3735928559|42|1797087987123|||98.912|",
-           "canonical non-finite values are missing");
-  r = sample();
-  r.current_a = -0.00004;  // rounds to zero: no "-0.0000"
-  r.temperature_c = -5.125;  // half away from zero
-  r.power_w = 0.0005;
-  check_eq(trusttwin::canonical_string(r), "tt1|cairo|main|3735928559|42|1797087987123|18.250|0.0000|0.001|-5.13",
-           "canonical rounding and signs");
-  r = sample();
-  r.current_a = -1.23456;  // a reverse current is a real reading and keeps its sign
-  check_eq(trusttwin::canonical_string(r), "tt1|cairo|main|3735928559|42|1797087987123|18.250|-1.2346|98.912|41.50",
-           "canonical negative current");
+  check_eq(trusttwin::missing_measurements(r), "voltage_v,current_a,temperature_c", "non-finite values are missing");
+  check_eq(trusttwin::missing_measurements(sample()), "", "nothing missing in a complete reading");
 }
 
-// Identity fields that could break the '|' framing are refused instead of signed ambiguously.
-static void test_canonical_rejects_bad_identity() {
+static void test_fixed_decimal_rounding() {
+  using trusttwin::fixed_decimal;
+  // Half away from zero, including halves a double cannot hold exactly (16842 x 0.25 mA = 4.2105 A).
+  check_eq(fixed_decimal(16842 * 0.00025, 3), "4.211", "4.2105 rounds up");
+  check_eq(fixed_decimal(-16842 * 0.00025, 3), "-4.211", "-4.2105 rounds away from zero");
+  check_eq(fixed_decimal(4.2104999, 3), "4.210", "just below a half rounds down");
+  check_eq(fixed_decimal(0.0005, 3), "0.001", "0.0005 rounds up");
+  check_eq(fixed_decimal(-5.125, 2), "-5.13", "temperature half away from zero");
+  check_eq(fixed_decimal(-0.0004, 3), "0.000", "rounds to zero: no minus sign");
+  check_eq(fixed_decimal(-0.25, 3), "-0.250", "a negative value keeps its sign");
+  check_eq(fixed_decimal(13.5, 3), "13.500", "trailing zeros are written");
+  check_eq(fixed_decimal(31.2, 2), "31.20", "temperature with 2 places");
+  check_eq(fixed_decimal(std::nullopt, 3), "", "missing gives no text");
+}
+
+// Identity fields that could break a line are refused instead of signed.
+static void test_canonical_rejects_bad_fields() {
+  for (const char* bad : {"", "Cairo", "cai ro", "cai=ro", "cai\nro"}) {
+    Reading r = sample();
+    r.site_id = bad;
+    check_eq(trusttwin::canonical_string(r), "", "canonical refuses a bad site_id");
+  }
   Reading r = sample();
-  r.site_id = "cai|ro";
-  check_eq(trusttwin::canonical_string(r), "", "canonical refuses '|' in site_id");
-  r = sample();
-  r.device_id = "";
-  check_eq(trusttwin::canonical_string(r), "", "canonical refuses empty device_id");
+  r.seq = 0;
+  check_eq(trusttwin::canonical_string(r), "", "canonical refuses seq 0 (seq starts at 1)");
 }
 
 static void test_sign_hex() {
@@ -177,9 +242,11 @@ static int run_all() {
   test_sha256_incremental();
   test_hmac_rfc4231();
   test_hmac_negative();
+  test_c1_vectors();
   test_canonical_known_answer();
-  test_canonical_missing_and_odd_values();
-  test_canonical_rejects_bad_identity();
+  test_canonical_missing_values();
+  test_fixed_decimal_rounding();
+  test_canonical_rejects_bad_fields();
   test_sign_hex();
   std::printf("%d checks, %d failed\n", g_checks, g_failures);
   return g_failures == 0 ? 0 : 1;
@@ -204,6 +271,15 @@ int main(int argc, char** argv) {
   if (argc == 2 && std::strcmp(argv[1], "hmac-batch") == 0) return hmac_batch();
   if (argc == 2 && std::strcmp(argv[1], "canonical") == 0) {
     std::printf("%s\n", trusttwin::canonical_string(sample()).c_str());
+    return 0;
+  }
+  if (argc == 2 && std::strcmp(argv[1], "c1-vectors") == 0) {
+    // Each payload on one line, LF shown as a space (v1 values contain no whitespace).
+    for (const auto& v : c1_vectors()) {
+      std::string line = trusttwin::canonical_string(v.reading) + "\nsig=" + c1_sign(v);
+      for (char& c : line) c = c == '\n' ? ' ' : c;
+      std::printf("%s\n", line.c_str());
+    }
     return 0;
   }
   return run_all();

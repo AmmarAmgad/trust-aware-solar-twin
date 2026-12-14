@@ -312,7 +312,8 @@ How an emulated node reaches the gateway: the firmware publishes to the Mosquitt
 broker the Python devices use. Wokwi reaches it as `host.wokwi.internal` through its built-in gateway; esp32sim as
 `10.0.2.2`, which our patch 0001 maps to the laptop's `127.0.0.1` (on Windows through WSL's mirrored networking).
 Only the Wi-Fi name, broker host and time server differ between the two; the signing, message and sensor code is
-the same build. The message format is provisional until P0.3 freezes C1.
+the same build. It speaks message format v1 (C1, [`message-spec.md`](message-spec.md)) on `twin/v1/{site_id}/{device_id}/reading`
+(C16), and reproduces the spec's test vectors.
 
 ## Interfaces that must not leak hardware details
 

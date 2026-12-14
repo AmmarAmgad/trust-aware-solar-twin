@@ -17,3 +17,4 @@ hil:
   nodes: [cairo/main, aswan/reference]
   readings: 3
   epoch_s: 1782864000          # 2026-07-01 00:00:00 UTC
+  temperature_c: 31.5          # the emulated DS18B20 (esp32sim patch 0003)

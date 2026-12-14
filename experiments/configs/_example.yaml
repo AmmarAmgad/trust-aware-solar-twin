@@ -61,3 +61,4 @@ hil:                           # run_path: hil only: the emulated ESP32 firmware
   nodes: [cairo/main, aswan/reference]   # site/device, sites from `sites`
   readings: 3                  # signed readings collected and verified per node
   epoch_s: 1782864000          # emulated network clock at power-on, Unix seconds (2026-07-01 UTC)
+  temperature_c: 25.0          # optional, default 25.0: what the emulated DS18B20 reads (-55..125)

@@ -1,0 +1,588 @@
+From 2a649043516da42784f53a26bbb54b60c8d3d05d Mon Sep 17 00:00:00 2001
+From: trusttwin <trusttwin@localhost>
+Date: Mon, 14 Dec 2026 23:08:09 +0200
+Subject: [PATCH] devices: DS18B20 1-Wire thermometer on a GPIO (--device
+ PIN[:CENTI_C]:ds18b20)
+
+Decodes the guests bit-banged 1-Wire (reset, write and read slots by low time) and answers by holding the line low at scheduled cycles: presence, ROM search/read/match/skip, convert T, read/write/copy scratchpad, recall, read power supply. Power-up register 85 C; 9-12 bit resolution; Dallas CRC-8. Unit tests drive it as the OneWire library does.
+---
+ cli/src/lib.rs                 |   1 +
+ esp-soc/src/board.rs           |  56 ++++-
+ esp-soc/src/devices/ds18b20.rs | 413 +++++++++++++++++++++++++++++++++
+ esp-soc/src/devices/mod.rs     |   1 +
+ 4 files changed, 466 insertions(+), 5 deletions(-)
+ create mode 100755 esp-soc/src/devices/ds18b20.rs
+
+diff --git a/cli/src/lib.rs b/cli/src/lib.rs
+index 31a06507..584a41f8 100644
+--- a/cli/src/lib.rs
++++ b/cli/src/lib.rs
+@@ -35,6 +35,7 @@ fn help(chip: &str, code: i32) -> ! {
+     eprintln!("                        mpu9250 includes an AK8963 at 0x0c, enabled by INT_PIN_CFG.BYPASS_EN");
+     eprintln!("                                                 (e.g. 0:0x76:bmp280, 0:0x38:aht20, 0:0x3c:sh1106)");
+     eprintln!("                        WS2812  PIN:LEDS:ws2812  an addressable strip on an RMT data pin");
++    eprintln!("                        1-Wire  PIN[:CENTI_C]:ds18b20  a DS18B20 thermometer (default 2500 = 25.00 C)");
+     eprintln!("                        SPI     SCLK:MOSI:CS:DC:st7735|ili9341|ili9486|ili9488  a bit-banged DCS panel");
+     eprintln!("                        SPI     SCLK:MOSI:CS:RS:nt7534|st7565  a 128x64 monochrome panel");
+     eprintln!("                        QSPI    HOST:WIDTH:HEIGHT:XOFF:co5300  a panel on a GP-SPI host");
+diff --git a/esp-soc/src/board.rs b/esp-soc/src/board.rs
+index d267cdd9..a647f297 100644
+--- a/esp-soc/src/board.rs
++++ b/esp-soc/src/board.rs
+@@ -191,11 +191,13 @@ impl BoardModel for NoBoard {
+ ///
+ /// Parsed from `--device SPEC`, where the trailing field is always the model:
+ /// `BUS:ADDR:MODEL` (I2C, addr `0x76` or decimal `118`), `PIN:LEDS:ws2812`,
+-/// `SCLK:MOSI:CS:DC:st7735`, `HOST:WIDTH:HEIGHT:XOFF:co5300`.
++/// `SCLK:MOSI:CS:DC:st7735`, `HOST:WIDTH:HEIGHT:XOFF:co5300`, `PIN[:CENTI_C]:ds18b20`.
+ #[derive(Clone, Debug, Eq, PartialEq)]
+ pub enum DeviceSpec {
+     I2c { bus: u8, addr: u8, model: String },
+     Ws2812 { pin: u8, leds: usize },
++    /// A DS18B20 1-Wire thermometer on a GPIO, reading `temp_centi` hundredths of a degree C.
++    Ds18b20 { pin: u8, temp_centi: i32 },
+     /// A 160×80 ST7735 module (132×162 of GRAM, of which the glass shows 160×80) behind
+     /// bit-banged SPI — the same panel atech14 carries.
+     St7735 { sclk: u8, mosi: u8, cs: u8, dc: u8 },
+@@ -258,6 +260,22 @@ impl DeviceSpec {
+                 }
+                 Ok(DeviceSpec::Ws2812 { pin: byte(n[0], "pin")?, leds: n[1] as usize })
+             }
++            "ds18b20" => {
++                if fields.is_empty() || fields.len() > 2 {
++                    return Err(format!("--device: ds18b20 needs PIN:ds18b20 or PIN:CENTI_C:ds18b20, got {s:?}"));
++                }
++                let pin = fields[0].parse::<u32>()
++                    .map_err(|_| format!("--device: pin {:?} is not a number in {s:?}", fields[0]))?;
++                let temp_centi = match fields.get(1) {
++                    None => 2500,
++                    Some(t) => t.parse::<i32>()
++                        .map_err(|_| format!("--device: temperature {t:?} is not hundredths of a degree in {s:?}"))?,
++                };
++                if !(-5500..=12500).contains(&temp_centi) {
++                    return Err(format!("--device: ds18b20 temperature {temp_centi} outside -5500..12500 (-55..125 C)"));
++                }
++                Ok(DeviceSpec::Ds18b20 { pin: byte(pin, "pin")?, temp_centi })
++            }
+             "st7735" | "dcs-panel" | "lcd" | "ili9341" | "ili9486" | "ili9488" | "nt7534" | "st7565" => {
+                 let n = numbers(4)?;
+                 let (sclk, mosi, cs, fourth) =
+@@ -278,7 +296,7 @@ impl DeviceSpec {
+                 let x_offset = u16::try_from(n[3]).map_err(|_| format!("--device: x offset {} too large", n[3]))?;
+                 Ok(DeviceSpec::Co5300 { host: byte(n[0], "host")?, width: n[1] as usize, height: n[2] as usize, x_offset })
+             }
+-            _ => Err(format!("--device: unknown model {kind:?} (tmp102, max30205, adxl345, ina226, amg8833, ms5611, ms5837, max30100, bmp180, bmp280, bmp388, bmp390, bma400, bmi160, bmi270, bmm150, qmc5883l, qmc5883p, lis2mdl, lsm303dlhc-accel, lsm303dlhc-mag, ft5x06, aht10, aht20, aht21, lsm6ds3, mpu6500, mpu6886, mpu9250, lis3dh, lis2dw12, sh1106, tcs34725, htu21d, sht21, si7021, max30102, vl6180x, cardkb2, pn532, serlcd, pcf8523, pcf8574, pcf8574a, mcp23008, mcp23017, drv2605l, rda5807m, ws2812, st7735, ili9341, ili9486, ili9488, nt7534, co5300)")),
++            _ => Err(format!("--device: unknown model {kind:?} (tmp102, max30205, adxl345, ina226, amg8833, ms5611, ms5837, max30100, bmp180, bmp280, bmp388, bmp390, bma400, bmi160, bmi270, bmm150, qmc5883l, qmc5883p, lis2mdl, lsm303dlhc-accel, lsm303dlhc-mag, ft5x06, aht10, aht20, aht21, lsm6ds3, mpu6500, mpu6886, mpu9250, lis3dh, lis2dw12, sh1106, tcs34725, htu21d, sht21, si7021, max30102, vl6180x, cardkb2, pn532, serlcd, pcf8523, pcf8574, pcf8574a, mcp23008, mcp23017, drv2605l, rda5807m, ws2812, ds18b20, st7735, ili9341, ili9486, ili9488, nt7534, co5300)")),
+         }
+     }
+ }
+@@ -294,7 +312,7 @@ pub fn validate_specs(specs: &[DeviceSpec]) -> Result<(), String> {
+             DeviceSpec::St7735 { .. } | DeviceSpec::Ili9341 { .. } | DeviceSpec::Ili9486 { .. } | DeviceSpec::Ili9488 { .. } => Some("a DCS panel (st7735/ili9341/ili9486/ili9488)"),
+             DeviceSpec::Nt7534 { .. } => Some("an nt7534 panel"),
+             DeviceSpec::Co5300 { .. } => Some("a co5300 panel"),
+-            DeviceSpec::Ws2812 { .. } => None,
++            DeviceSpec::Ws2812 { .. } | DeviceSpec::Ds18b20 { .. } => None,
+             DeviceSpec::I2c { bus, addr, model } => {
+                 if addrs.contains(&(*bus, *addr)) {
+                     return Err(format!("--device: another device already answers on bus {bus} at address {addr:#04x}"));
+@@ -328,6 +346,8 @@ pub struct ConfigurableBoard {
+     specs: Vec<DeviceSpec>,
+     motion: std::sync::Arc<crate::devices::imu_motion::ImuMotion>,
+     pn532_tags: std::collections::HashMap<(u8, u8), crate::devices::pn532::SharedTag>,
++    /// DS18B20s on GPIOs: they watch the guest's drive and hold the line low themselves.
++    thermometers: Vec<crate::devices::ds18b20::Ds18b20>,
+     /// A DCS panel on SPI, with its D/C line kept out of the SPI model.
+     tft: Option<crate::devices::DcsPanel>,
+     /// What that panel is, for the page's caption: ST7735 and ILI9341 share the pixel path.
+@@ -410,7 +430,7 @@ impl ConfigurableBoard {
+     /// seconds, so a sensor on this board moves on guest time like a preset board's does.
+     pub fn new(specs: Vec<DeviceSpec>, clock_hz: u64) -> Self {
+         let mut board = ConfigurableBoard {
+-            specs, motion: std::sync::Arc::new(crate::devices::imu_motion::ImuMotion::default()), pn532_tags: Default::default(),
++            specs, motion: std::sync::Arc::new(crate::devices::imu_motion::ImuMotion::default()), pn532_tags: Default::default(), thermometers: Vec::new(),
+             tft: None, tft_label: "ST7735 (SPI)", bitbang: None, dc_pin: None, panel: None, panel_host: None,
+             sh1106: None, serlcd: Vec::new(), nt7534: None, nt7534_driver: None, nt7534_spi: None, nt7534_rs: None,
+             strips: Vec::new(), ft5x06: None, gpio_events: 0, spi_tx_log: Vec::new(), clock_hz, buslog: false,
+@@ -454,6 +474,9 @@ impl ConfigurableBoard {
+                     board.nt7534_spi = Some(crate::devices::SpiBitBang::new(sclk, mosi, cs));
+                     board.nt7534_rs = Some(rs);
+                 }
++                DeviceSpec::Ds18b20 { pin, temp_centi } => {
++                    board.thermometers.push(crate::devices::ds18b20::Ds18b20::new(pin, temp_centi, clock_hz));
++                }
+                 DeviceSpec::Ws2812 { pin, leds } => {
+                     board.strips.push((pin, crate::devices::Ws2812Chain::new(leds)));
+                 }
+@@ -545,7 +568,7 @@ impl BoardModel for ConfigurableBoard {
+     /// attach. A board whose only sensor sits on I2C therefore still needs it, or `--imu-motion`
+     /// never leaves the first frame — the clock stays at 0 for the whole run.
+     fn uses_gpio_edges(&self) -> bool {
+-        self.bitbang.is_some() || self.nt7534_spi.is_some() || self.has_motion_sensor()
++        self.bitbang.is_some() || self.nt7534_spi.is_some() || self.has_motion_sensor() || !self.thermometers.is_empty()
+             || self.specs.iter().any(|s| matches!(s, DeviceSpec::I2c { model, .. } if model == "drv2605l"))
+             || self.specs.iter().any(|s| matches!(s, DeviceSpec::I2c { model, .. } if model == "pcf8523"))
+     }
+@@ -555,6 +578,29 @@ impl BoardModel for ConfigurableBoard {
+         // I2C sensor on a bare board move like the same part on a preset board; without it the
+         // clock stayed at 0 and mode 1 never left its first frame.
+         self.motion.cycle.store(cycle, std::sync::atomic::Ordering::Relaxed);
++        for t in &mut self.thermometers { t.advance_to(cycle); }
++    }
++    /// A DS18B20 needs the guest's drive with its cycle, including output-enable changes that
++    /// leave `out & enable` unchanged (1-Wire releases the line by disabling the output).
++    fn gpio_output_at(&mut self, cycle: VirtualCycle, changes: &[(u8, bool)], enabled: u64, output: u64) {
++        for t in &mut self.thermometers { t.guest_drive(cycle, enabled, output); }
++        if !changes.is_empty() { self.gpio_changes(changes); }
++    }
++    fn next_deadline(&self) -> Option<VirtualCycle> {
++        self.thermometers.iter().filter_map(|t| t.next_deadline()).min()
++    }
++    fn take_edges(&mut self) -> Vec<BoardEdge> {
++        let mut edges = Vec::new();
++        for t in &mut self.thermometers {
++            if t.take_hold() { edges.push(BoardEdge { cycle: t.now(), pin: t.pin(), level: false }); }
++        }
++        edges
++    }
++    fn released_inputs(&mut self) -> Vec<u8> {
++        self.thermometers.iter_mut().filter_map(|t| t.take_release().then(|| t.pin())).collect()
++    }
++    fn guest_reset(&mut self, _cycle: VirtualCycle, _cause: u32) {
++        for t in &mut self.thermometers { t.guest_reset(); }
+     }
+ 
+     fn gpio_changes(&mut self, changes: &[(u8, bool)]) {
+diff --git a/esp-soc/src/devices/ds18b20.rs b/esp-soc/src/devices/ds18b20.rs
+new file mode 100755
+index 00000000..f1452b4e
+--- /dev/null
++++ b/esp-soc/src/devices/ds18b20.rs
+@@ -0,0 +1,413 @@
++//! DS18B20 1-Wire digital thermometer on one GPIO pin (Analog Devices/Maxim DS18B20 datasheet,
++//! 19-7487 Rev 6).
++//!
++//! The guest bit-bangs 1-Wire the way the OneWire library does: it pulls the line low by enabling
++//! the pin's output with a low level, and lets it go by disabling the output (the pull-up, or a
++//! floating pin, which this emulator resolves high, brings it back). The model watches the
++//! guest's own drive with its cycle and decodes each low pulse by its length:
++//!
++//! - 480 us or more is a **reset**: the device answers with a presence pulse, low from 20 us to
++//!   140 us after the guest lets go (datasheet: wait 15-60 us, then low for 60-240 us);
++//! - a short pulse is a **write 1** or a **read slot**, a long one (60 us or so) a **write 0**;
++//! - in a read slot where the device sends a 0, it holds the line low from the guest's falling
++//!   edge until 30 us later, so the guest's sample (13-15 us in) sees 0; a 1 needs nothing.
++//!
++//! The device's own drive is an external level on the pin (`Gpio::set_input`), held and released
++//! at scheduled cycles; the bus delivers it before the guest reads `GPIO_IN`. Only the level at
++//! the guest's sample matters, so the model reports the net state at each delivery.
++//!
++//! Commands: ROM search (F0), read ROM (33), match ROM (55), skip ROM (CC), alarm search (EC, never
++//! answered), convert T (44, done at once), read scratchpad (BE), write scratchpad (4E), copy
++//! scratchpad (48), recall E2 (B8), read power supply (B4, external power: reads 1). Before the
++//! first convert the temperature register holds the power-up 85 C, as on the part.
++use std::collections::VecDeque;
++
++use crate::board::VirtualCycle;
++
++/// Low time from which a pulse is a reset (datasheet: master holds >= 480 us).
++const RESET_MIN_US: u64 = 400;
++/// Low time up to which a pulse is a write 1 or a read slot (datasheet: write 1 releases within
++/// 15 us, write 0 holds 60-120 us).
++const ONE_MAX_US: u64 = 30;
++const PRESENCE_DELAY_US: u64 = 20;
++const PRESENCE_LOW_US: u64 = 120;
++const ZERO_HOLD_US: u64 = 30;
++const POWER_UP_RAW: i16 = 0x0550; // 85 C
++
++/// Dallas/Maxim CRC-8 (x^8 + x^5 + x^4 + 1, reflected), as the ROM code and scratchpad carry it.
++pub fn crc8(bytes: &[u8]) -> u8 {
++    let mut crc = 0u8;
++    for &b in bytes {
++        let mut v = b;
++        for _ in 0..8 {
++            let mix = (crc ^ v) & 1;
++            crc >>= 1;
++            if mix != 0 { crc ^= 0x8c; }
++            v >>= 1;
++        }
++    }
++    crc
++}
++
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++enum State {
++    /// Ignores slots until the next reset (not selected, or a command needs nothing more).
++    Idle,
++    RomCommand,
++    MatchRom,
++    /// ROM search: bit index, and phase 0 (send bit), 1 (send complement), 2 (read direction).
++    Search { bit: u8, phase: u8 },
++    Function,
++    WriteScratchpad,
++}
++
++pub struct Ds18b20 {
++    pin: u8,
++    cycles_per_us: u64,
++    rom: [u8; 8],
++    scratchpad: [u8; 9],
++    /// The temperature the next convert reports, in hundredths of a degree Celsius.
++    temp_centi: i32,
++    master_low: bool,
++    fell_at: VirtualCycle,
++    state: State,
++    rx: Vec<u8>,
++    rx_byte: u8,
++    rx_bits: u8,
++    tx: VecDeque<bool>,
++    after_tx: State,
++    /// Scheduled drives of the device: (cycle, hold low).
++    events: VecDeque<(VirtualCycle, bool)>,
++    want_low: bool,
++    held_low: bool,
++    now: VirtualCycle,
++}
++
++impl Ds18b20 {
++    /// A DS18B20 on `pin` reading `temp_centi` hundredths of a degree, for a guest clocked at
++    /// `clock_hz`. Its ROM code is family 28h, a serial number made from the pin, and the CRC.
++    pub fn new(pin: u8, temp_centi: i32, clock_hz: u64) -> Self {
++        let mut rom = [0x28, pin, 0x18, 0xb2, 0x0e, 0x00, 0x00, 0x00];
++        rom[7] = crc8(&rom[..7]);
++        let mut d = Ds18b20 {
++            pin, cycles_per_us: (clock_hz / 1_000_000).max(1), rom, scratchpad: [0; 9], temp_centi,
++            master_low: false, fell_at: 0, state: State::Idle, rx: Vec::new(), rx_byte: 0, rx_bits: 0,
++            tx: VecDeque::new(), after_tx: State::Idle, events: VecDeque::new(), want_low: false,
++            held_low: false, now: 0,
++        };
++        d.scratchpad = [0, 0, 0x4b, 0x46, 0x7f, 0xff, 0x0c, 0x10, 0];
++        d.set_temperature_register(POWER_UP_RAW);
++        d
++    }
++
++    pub fn pin(&self) -> u8 { self.pin }
++    pub fn rom(&self) -> [u8; 8] { self.rom }
++
++    fn us(&self, us: u64) -> u64 { us * self.cycles_per_us }
++
++    fn set_temperature_register(&mut self, raw: i16) {
++        let [lsb, msb] = raw.to_le_bytes();
++        self.scratchpad[0] = lsb;
++        self.scratchpad[1] = msb;
++        self.scratchpad[8] = crc8(&self.scratchpad[..8]);
++    }
++
++    /// Convert T: the configured temperature at the configured resolution (config bits 6:5), the
++    /// undefined low bits of 9-11 bit results cleared.
++    fn convert(&mut self) {
++        let sixteenths = (i64::from(self.temp_centi) * 16 + if self.temp_centi < 0 { -50 } else { 50 }) / 100;
++        let raw = sixteenths.clamp(-55 * 16, 125 * 16) as i16;
++        let bits = 9 + ((self.scratchpad[4] >> 5) & 3);
++        let mask = !((1i16 << (12 - bits)) - 1);
++        self.set_temperature_register(raw & mask);
++    }
++
++    fn send_bytes(&mut self, bytes: &[u8], then: State) {
++        self.tx.clear();
++        for &b in bytes {
++            for i in 0..8 { self.tx.push_back(b >> i & 1 != 0); }
++        }
++        self.after_tx = then;
++        self.state = State::Idle; // `tx` decides the slots until it is empty
++    }
++
++    fn expect(&mut self, state: State) {
++        self.state = state;
++        self.rx.clear();
++        self.rx_byte = 0;
++        self.rx_bits = 0;
++    }
++
++    fn byte_received(&mut self, b: u8) {
++        match self.state {
++            State::RomCommand => match b {
++                0xf0 => self.state = State::Search { bit: 0, phase: 0 },
++                0x33 => { let rom = self.rom; self.send_bytes(&rom, State::Function); }
++                0x55 => self.expect(State::MatchRom),
++                0xcc => self.expect(State::Function),
++                _ => self.state = State::Idle, // alarm search (EC) and unknown: not answered
++            },
++            State::MatchRom => {
++                self.rx.push(b);
++                if self.rx.len() == 8 {
++                    if self.rx == self.rom { self.expect(State::Function); } else { self.state = State::Idle; }
++                }
++            }
++            State::Function => match b {
++                0x44 => { self.convert(); self.state = State::Idle; } // done at once: read slots see 1
++                0xbe => { let sp = self.scratchpad; self.send_bytes(&sp, State::Idle); }
++                0x4e => self.expect(State::WriteScratchpad),
++                _ => self.state = State::Idle, // 48 copy, B8 recall, B4 power (reads 1): nothing to send
++            },
++            State::WriteScratchpad => {
++                self.rx.push(b);
++                if self.rx.len() == 3 {
++                    self.scratchpad[2] = self.rx[0];
++                    self.scratchpad[3] = self.rx[1];
++                    self.scratchpad[4] = (self.rx[2] & 0x60) | 0x1f;
++                    self.scratchpad[8] = crc8(&self.scratchpad[..8]);
++                    self.state = State::Idle;
++                }
++            }
++            State::Idle | State::Search { .. } => {}
++        }
++    }
++
++    fn rom_bit(&self, i: u8) -> bool { self.rom[usize::from(i / 8)] >> (i % 8) & 1 != 0 }
++
++    /// The bit the device sends in the read slot starting now, if it sends one.
++    fn slot_bit(&self) -> Option<bool> {
++        if let Some(&b) = self.tx.front() { return Some(b); }
++        match self.state {
++            State::Search { bit, phase: 0 } => Some(self.rom_bit(bit)),
++            State::Search { bit, phase: 1 } => Some(!self.rom_bit(bit)),
++            _ => None,
++        }
++    }
++
++    fn schedule_low(&mut self, from: VirtualCycle, until: VirtualCycle) {
++        self.events.push_back((from, true));
++        self.events.push_back((until, false));
++    }
++
++    /// The guest's drive on the pin at `cycle`: `enabled` and `output` are the GPIO words.
++    pub fn guest_drive(&mut self, cycle: VirtualCycle, enabled: u64, output: u64) {
++        let bit = 1u64 << self.pin;
++        let low = enabled & bit != 0 && output & bit == 0;
++        if low == self.master_low { return; }
++        self.master_low = low;
++        if low {
++            self.fell_at = cycle;
++            if self.slot_bit() == Some(false) {
++                let until = cycle + self.us(ZERO_HOLD_US);
++                self.schedule_low(cycle, until);
++            }
++            return;
++        }
++        let held = cycle.saturating_sub(self.fell_at);
++        if held >= self.us(RESET_MIN_US) {
++            self.tx.clear();
++            self.expect(State::RomCommand);
++            let at = cycle + self.us(PRESENCE_DELAY_US);
++            self.schedule_low(at, at + self.us(PRESENCE_LOW_US));
++            return;
++        }
++        let one = held <= self.us(ONE_MAX_US);
++        if self.tx.pop_front().is_some() {
++            if self.tx.is_empty() {
++                let next = self.after_tx;
++                self.expect(next);
++            }
++            return;
++        }
++        match self.state {
++            State::Search { bit, phase } if phase < 2 => self.state = State::Search { bit, phase: phase + 1 },
++            State::Search { bit, .. } => {
++                self.state = if one != self.rom_bit(bit) {
++                    State::Idle // the master chose the other branch: this device drops out
++                } else if bit == 63 {
++                    State::Function
++                } else {
++                    State::Search { bit: bit + 1, phase: 0 }
++                };
++                if self.state == State::Function { self.expect(State::Function); }
++            }
++            State::Idle => {}
++            _ => {
++                self.rx_byte |= u8::from(one) << self.rx_bits;
++                self.rx_bits += 1;
++                if self.rx_bits == 8 {
++                    let b = self.rx_byte;
++                    self.rx_byte = 0;
++                    self.rx_bits = 0;
++                    self.byte_received(b);
++                }
++            }
++        }
++    }
++
++    /// Apply every scheduled drive due by `cycle`.
++    pub fn advance_to(&mut self, cycle: VirtualCycle) {
++        self.now = cycle;
++        while let Some(&(at, low)) = self.events.front() {
++            if at > cycle { break; }
++            self.want_low = low;
++            self.events.pop_front();
++        }
++    }
++
++    pub fn next_deadline(&self) -> Option<VirtualCycle> { self.events.front().map(|&(at, _)| at) }
++
++    /// The cycle the device was last advanced to.
++    pub fn now(&self) -> VirtualCycle { self.now }
++
++    /// True once when the device starts holding the line low (deliver it as a low input edge).
++    pub fn take_hold(&mut self) -> bool {
++        if !self.want_low || self.held_low { return false; }
++        self.held_low = true;
++        true
++    }
++
++    /// True once when the device lets the line go (deliver it as a released input).
++    pub fn take_release(&mut self) -> bool {
++        if self.want_low || !self.held_low { return false; }
++        self.held_low = false;
++        true
++    }
++
++    /// The guest restarted: the device keeps its scratchpad (it is not reset by the guest) but
++    /// waits for the next 1-Wire reset, and lets go of the line at once.
++    pub fn guest_reset(&mut self) {
++        self.state = State::Idle;
++        self.tx.clear();
++        self.events.clear();
++        self.events.push_back((self.now, false));
++        self.master_low = false;
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    const HZ: u64 = 240_000_000;
++    const PIN: u8 = 4;
++
++    /// A 1-Wire master as the OneWire library drives it, sampling the line as the pin resolves it:
++    /// low when the master or the device holds it, otherwise high.
++    struct Master { dev: Ds18b20, cycle: u64, driving_low: bool }
++
++    impl Master {
++        fn new(temp_centi: i32) -> Self { Master { dev: Ds18b20::new(PIN, temp_centi, HZ), cycle: 1_000, driving_low: false } }
++        fn wait(&mut self, us: u64) { self.cycle += us * (HZ / 1_000_000); self.dev.advance_to(self.cycle); self.dev.take_hold(); self.dev.take_release(); }
++        fn drive(&mut self, low: bool) {
++            self.driving_low = low;
++            let bit = 1u64 << PIN;
++            self.dev.guest_drive(self.cycle, if low { bit } else { 0 }, 0);
++        }
++        fn line(&mut self) -> bool { self.dev.advance_to(self.cycle); self.dev.take_hold(); self.dev.take_release(); !(self.driving_low || self.dev.held_low) }
++        fn reset(&mut self) -> bool {
++            self.drive(true); self.wait(480); self.drive(false); self.wait(70);
++            let present = !self.line(); self.wait(410); present
++        }
++        fn write_bit(&mut self, one: bool) {
++            self.drive(true); self.wait(if one { 10 } else { 65 }); self.drive(false); self.wait(if one { 55 } else { 5 });
++        }
++        fn read_bit(&mut self) -> bool { self.drive(true); self.wait(3); self.drive(false); self.wait(10); let b = self.line(); self.wait(53); b }
++        fn write(&mut self, b: u8) { for i in 0..8 { self.write_bit(b >> i & 1 != 0); } }
++        fn read(&mut self) -> u8 { (0..8).fold(0, |acc, i| acc | (u8::from(self.read_bit()) << i)) }
++        fn scratchpad(&mut self, select: Option<[u8; 8]>) -> [u8; 9] {
++            assert!(self.reset());
++            match select { Some(rom) => { self.write(0x55); for b in rom { self.write(b); } } None => self.write(0xcc) }
++            self.write(0xbe);
++            std::array::from_fn(|_| self.read())
++        }
++    }
++
++    #[test]
++    fn crc8_matches_the_datasheet_example() {
++        // Maxim application note 27's example ROM: 02 1C B8 01 00 00 00, CRC A2.
++        assert_eq!(crc8(&[0x02, 0x1c, 0xb8, 0x01, 0x00, 0x00, 0x00]), 0xa2);
++    }
++
++    #[test]
++    fn presence_only_after_a_reset() {
++        let mut m = Master::new(2500);
++        assert!(m.reset());
++        m.wait(1000);
++        assert!(m.line(), "the line is released after the presence pulse");
++    }
++
++    #[test]
++    fn read_rom_gives_family_28_and_a_valid_crc() {
++        let mut m = Master::new(2500);
++        assert!(m.reset());
++        m.write(0x33);
++        let rom: [u8; 8] = std::array::from_fn(|_| m.read());
++        assert_eq!(rom[0], 0x28);
++        assert_eq!(crc8(&rom[..7]), rom[7]);
++        assert_eq!(rom, m.dev.rom());
++    }
++
++    #[test]
++    fn search_finds_the_rom_code() {
++        let mut m = Master::new(2500);
++        assert!(m.reset());
++        m.write(0xf0);
++        let mut rom = [0u8; 8];
++        for i in 0..64 {
++            let (b, c) = (m.read_bit(), m.read_bit());
++            assert_ne!(b, c, "one device: bit and complement differ (bit {i})");
++            if b { rom[i / 8] |= 1 << (i % 8); }
++            m.write_bit(b);
++        }
++        assert_eq!(rom, m.dev.rom());
++    }
++
++    #[test]
++    fn power_up_scratchpad_holds_85_c() {
++        let mut m = Master::new(4150);
++        let sp = m.scratchpad(None);
++        assert_eq!(crc8(&sp[..8]), sp[8]);
++        assert_eq!(i16::from_le_bytes([sp[0], sp[1]]), 0x0550);
++        assert_eq!(sp[4], 0x7f, "12-bit resolution at power-up");
++    }
++
++    #[test]
++    fn convert_then_read_with_match_rom() {
++        let mut m = Master::new(4150);
++        assert!(m.reset());
++        m.write(0xcc);
++        m.write(0x44);
++        assert!(m.read_bit(), "conversion is complete at once");
++        let rom = m.dev.rom();
++        let sp = m.scratchpad(Some(rom));
++        assert_eq!(crc8(&sp[..8]), sp[8]);
++        assert_eq!(i16::from_le_bytes([sp[0], sp[1]]), 664, "41.50 C is 664 sixteenths");
++    }
++
++    #[test]
++    fn negative_temperature_and_resolution() {
++        let mut m = Master::new(-1025);
++        assert!(m.reset());
++        m.write(0xcc);
++        m.write(0x4e);
++        m.write(0x4b); m.write(0x46); m.write(0x1f); // 9-bit
++        assert!(m.reset());
++        m.write(0xcc);
++        m.write(0x44);
++        let sp = m.scratchpad(None);
++        assert_eq!(sp[4], 0x1f);
++        // -10.25 C = -164 sixteenths; 9 bits keep halves only: -164 & !7 = -168 (-10.5 C).
++        assert_eq!(i16::from_le_bytes([sp[0], sp[1]]), -168);
++    }
++
++    #[test]
++    fn match_rom_with_another_code_is_ignored() {
++        let mut m = Master::new(2500);
++        let mut other = m.dev.rom();
++        other[1] ^= 0xff;
++        let sp = m.scratchpad(Some(other));
++        assert_eq!(sp, [0xff; 9], "a device that was not selected never answers");
++    }
++}
+diff --git a/esp-soc/src/devices/mod.rs b/esp-soc/src/devices/mod.rs
+index dee45829..59c24361 100644
+--- a/esp-soc/src/devices/mod.rs
++++ b/esp-soc/src/devices/mod.rs
+@@ -19,6 +19,7 @@ pub mod cardkb2;
+ pub mod co5300;
+ pub mod cst92xx;
+ pub mod dcs_panel;
++pub mod ds18b20;
+ pub mod rda5807m;
+ pub mod drv2605l;
+ pub mod ft5x06;
+-- 
+2.53.0
+

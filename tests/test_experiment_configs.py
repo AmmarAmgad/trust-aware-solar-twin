@@ -87,7 +87,7 @@ def config_problems(cfg: Any) -> list[str]:
 
 
 def _hil_problems(cfg: dict[str, Any]) -> list[str]:
-    """The `hil` section (P0.8): which emulated nodes run, how many readings, the emulated clock."""
+    """The `hil` section (P0.8): emulated nodes, readings, the emulated clock and temperature."""
     hil = cfg.get("hil")
     if hil is None:
         return ["run_path hil needs a hil section"] if cfg["run_path"] == "hil" else []
@@ -106,6 +106,9 @@ def _hil_problems(cfg: dict[str, Any]) -> list[str]:
         value = hil.get(key)
         if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
             problems.append(f"hil.{key} must be a positive integer")
+    temp = hil.get("temperature_c", 25.0)
+    if isinstance(temp, bool) or not isinstance(temp, int | float) or not -55 <= temp <= 125:
+        problems.append("hil.temperature_c must be a number from -55 to 125")
     return problems
 
 
@@ -217,6 +220,12 @@ def test_hil_config_is_valid() -> None:
     assert config_problems(_hil()) == []
 
 
+def test_hil_temperature_is_optional_and_may_be_negative() -> None:
+    cfg = _hil()
+    cfg["hil"]["temperature_c"] = -10.25
+    assert config_problems(cfg) == []
+
+
 def test_hil_run_without_hil_section_is_rejected() -> None:
     cfg = _hil()
     del cfg["hil"]
@@ -232,6 +241,8 @@ def test_hil_run_without_hil_section_is_rejected() -> None:
         ("readings", 0),
         ("readings", True),
         ("epoch_s", "2026"),
+        ("temperature_c", 126),  # outside the DS18B20's -55..125 C
+        ("temperature_c", "hot"),
     ],
 )
 def test_bad_hil_value_is_rejected(key: str, value: Any) -> None:

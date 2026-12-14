@@ -36,7 +36,7 @@ field adds it to the example, this table and the test, with a note to the tasks 
 | `energy` | no | `battery_wh`, `load_profile`, `trust_gate` (E-16). |
 | `federated` | no | `rounds`, `aggregation` methods, `poisoned_sites` (E-17). |
 | `assistant` | no | `question_set` (`default`, `free`, `injection`), `answerer` (`offline`, `gemini`) (E-18). |
-| `hil` | with `run_path: hil` | `nodes` (`site/device`, sites from `sites`), `readings` per node, `epoch_s` (the emulated network's clock at power-on). Read by `hardware/esp32sim/sim.py` (P0.8). |
+| `hil` | with `run_path: hil` | `nodes` (`site/device`, sites from `sites`), `readings` per node, `epoch_s` (the emulated network's clock at power-on), optional `temperature_c` (what the emulated DS18B20 reads, default 25.0). Read by `hardware/esp32sim/sim.py` (P0.8). |
 
 The parameter names inside `faults` and `attacks` entries are examples: the simulator (P2.4) and attacker (P2.3)
 tasks fix them, and the test checks only `rate_cap_per_s`. The supervising student is recorded in the run log, not

@@ -3,8 +3,10 @@
 The firmware signs every reading with its own HMAC-SHA256 (`hardware/firmware/node/src/trusttwin/`).
 These tests compile those exact C++ sources with g++ and
 
-- run the C++ known-answer tests (FIPS 180 SHA-256, RFC 4231 HMAC-SHA256, the provisional canonical
-  string), and
+- run the C++ known-answer tests (FIPS 180 SHA-256, RFC 4231 HMAC-SHA256, message format v1's
+  canonical string and both of its test vectors),
+- check the firmware's payloads for those vectors against docs/message-spec.md and P0.3's
+  reference (scripts/message_vector.py), byte for byte, and
 - compare the firmware's HMAC with Python's `hmac` on many fixed keys and messages, so a mistake in
   the C++ code or in a hand-copied test vector cannot hide.
 
@@ -14,7 +16,7 @@ either the tests are skipped with the reason shown; CI has g++, so they always r
 
 import hashlib
 import hmac
-import json
+import importlib.util
 import re
 import shutil
 import subprocess
@@ -28,7 +30,17 @@ FW_SRC = REPO / "hardware" / "firmware" / "node" / "src"
 FW_TESTS = REPO / "hardware" / "firmware" / "test"
 SIM_KEYS_H = FW_SRC / "config" / "sim_keys.h"
 GXX_FLAGS = ["-std=c++17", "-O1", "-Wall", "-Wextra", "-Werror"]
-PINNED_CANONICAL = "tt1|cairo|main|3735928559|42|1797087987123|18.250|5.4200|98.912|41.50"
+SPEC = REPO / "docs" / "message-spec.md"
+PINNED_CANONICAL = (
+    "v=1\nsite_id=cairo\ndevice_id=main\nboot_id=deadbeef00c0ffee\nseq=42\nts=1797087987123\n"
+    "voltage_v=18.250\ncurrent_a=5.420\npower_w=98.912\ntemperature_c=41.50"
+)
+
+_mv_spec = importlib.util.spec_from_file_location(
+    "message_vector", REPO / "scripts" / "message_vector.py"
+)
+message_vector = importlib.util.module_from_spec(_mv_spec)
+_mv_spec.loader.exec_module(message_vector)
 
 
 def _run(cmd: list[str], stdin: str | None = None) -> subprocess.CompletedProcess[str]:
@@ -129,17 +141,9 @@ def _sim_keys() -> dict[tuple[str, str], bytes]:
     return {(site, device): key.encode() for site, device, key in found}
 
 
-def _canonical_from_message(payload: str) -> tuple[str, str]:
-    """Rebuilds the provisional canonical string from a message's own text, as the Verifier would.
-
-    Numbers stay the text the firmware wrote (`parse_float=str`), never floats, so no rounding can
-    make the rebuilt string differ from the signed one. `null` becomes an empty field.
-    """
-    msg = json.loads(payload, parse_float=str, parse_int=str)
-    fields = ["site_id", "device_id", "boot_id", "seq", "ts"]
-    fields += ["voltage_v", "current_a", "power_w", "temperature_c"]
-    parts = [msg["v"]] + ["" if msg[f] is None else msg[f] for f in fields]
-    return "|".join(parts), msg["sig"]
+def _fields(one_line: str) -> dict[str, str]:
+    """The fields of a payload the firmware printed on one line (its LFs as spaces)."""
+    return dict(line.split("=", 1) for line in one_line.split(" "))
 
 
 def test_firmware_known_answer_tests_pass(signing_binary: tuple[HostBuild, str]) -> None:
@@ -176,7 +180,7 @@ def test_firmware_detects_a_wrong_key(signing_binary: tuple[HostBuild, str]) -> 
     build, binary = signing_binary
     key, other = _test_bytes("key-main", 32), _test_bytes("key-reference", 32)
     msg = PINNED_CANONICAL.encode()
-    tampered = msg.replace(b"98.912", b"99.912")
+    tampered = msg.replace(b"power_w=98.912", b"power_w=99.912")
     stdin = f"{key.hex()} {msg.hex()}\n{other.hex()} {msg.hex()}\n{key.hex()} {tampered.hex()}\n"
     result = build.run([binary, "hmac-batch"], stdin=stdin)
     assert result.returncode == 0, result.stderr
@@ -187,11 +191,30 @@ def test_firmware_detects_a_wrong_key(signing_binary: tuple[HostBuild, str]) -> 
 
 
 def test_firmware_canonical_string_is_pinned(signing_binary: tuple[HostBuild, str]) -> None:
-    """The provisional canonical string (until P0.3) as the firmware builds it."""
+    """Message format v1's canonical string as the firmware builds it: ten lines, LF-joined."""
     build, binary = signing_binary
     result = build.run([binary, "canonical"])
     assert result.returncode == 0, result.stderr
-    assert result.stdout.strip() == PINNED_CANONICAL
+    assert result.stdout.removesuffix("\n") == PINNED_CANONICAL
+    fields = dict(line.split("=", 1) for line in PINNED_CANONICAL.split("\n"))
+    assert message_vector.canonical_string(fields) == PINNED_CANONICAL
+
+
+def test_firmware_reproduces_the_spec_vectors(signing_binary: tuple[HostBuild, str]) -> None:
+    """P0.8's "done when": the firmware's payloads for the spec's two vectors equal, byte for byte,
+    P0.3's reference and the signatures written in docs/message-spec.md."""
+    build, binary = signing_binary
+    result = build.run([binary, "c1-vectors"])
+    assert result.returncode == 0, result.stderr
+    firmware = [line.replace(" ", "\n") for line in result.stdout.splitlines()]
+    reference = [item["payload"] for item in message_vector.vector_report()]
+    assert firmware == reference
+    spec = SPEC.read_text(encoding="utf-8")
+    vectors = spec[
+        spec.index("## Test vectors") : spec.index("\n## ", spec.index("## Test vectors") + 1)
+    ]
+    spec_sigs = re.findall(r"^sig=([0-9a-f]{64})$", vectors, re.MULTILINE)
+    assert [p.rsplit("sig=", 1)[1] for p in firmware] == spec_sigs
 
 
 def test_firmware_node_logic_tests_pass(node_binary: tuple[HostBuild, str]) -> None:
@@ -219,13 +242,13 @@ def test_python_verifies_a_firmware_message(
     build, binary = node_binary
     result = build.run([binary, "message", site, device])
     assert result.returncode == 0, result.stderr
-    canonical, sig = _canonical_from_message(result.stdout.strip())
-    assert f"|{site}|{device}|" in canonical
-    assert canonical.endswith("|"), "the missing temperature must be an empty field"
+    fields = _fields(result.stdout.strip())
+    assert list(fields) == [*message_vector.FIELDS, "sig"]
+    assert (fields["site_id"], fields["device_id"]) == (site, device)
 
     keys = _sim_keys()
-    own = hmac.new(keys[(site, device)], canonical.encode(), hashlib.sha256).hexdigest()
-    assert hmac.compare_digest(own, sig)
+    own = message_vector.sign(fields, keys[(site, device)])
+    assert hmac.compare_digest(own, fields["sig"])
     other_device = "reference" if device == "main" else "main"
-    other = hmac.new(keys[(site, other_device)], canonical.encode(), hashlib.sha256).hexdigest()
-    assert not hmac.compare_digest(other, sig), "the other node's key must not verify this message"
+    other = message_vector.sign(fields, keys[(site, other_device)])
+    assert not hmac.compare_digest(other, fields["sig"]), "the other node's key must not verify it"

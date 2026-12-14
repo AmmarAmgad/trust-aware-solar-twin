@@ -74,7 +74,7 @@ static Reading sample() {
   Reading r;
   r.site_id = "cairo";
   r.device_id = "main";
-  r.boot_id = 3735928559u;
+  r.boot_id = 0xdeadbeef00c0ffeeULL;
   r.seq = 42;
   r.ts_ms = 1797087987123LL;
   r.voltage_v = 18.25;
@@ -85,27 +85,18 @@ static Reading sample() {
 }
 
 static void test_topic() {
-  check_eq(trusttwin::reading_topic("cairo", "main"), "trusttwin/cairo/main/reading", "topic main");
-  check_eq(trusttwin::reading_topic("aswan", "reference"), "trusttwin/aswan/reference/reading", "topic reference");
+  check_eq(trusttwin::reading_topic("cairo", "main"), "twin/v1/cairo/main/reading", "topic main");
+  check_eq(trusttwin::reading_topic("aswan", "reference"), "twin/v1/aswan/reference/reading", "topic reference");
 }
 
-static void test_message_json() {
+static void test_payload() {
   const std::string sig(64, 'a');
-  check_eq(trusttwin::message_json(sample(), sig),
-           "{\"v\":\"tt1\",\"site_id\":\"cairo\",\"device_id\":\"main\",\"boot_id\":3735928559,\"seq\":42,"
-           "\"ts\":1797087987123,\"voltage_v\":18.250,\"current_a\":5.4200,\"power_w\":98.912,"
-           "\"temperature_c\":41.50,\"sig\":\"" + sig + "\"}",
-           "message json");
-  Reading r = sample();
-  r.temperature_c.reset();
-  r.current_a = std::nan("");
-  const std::string json = trusttwin::message_json(r, sig);
-  check_true(json.find("\"temperature_c\":null") != std::string::npos, "missing temperature is null");
-  check_true(json.find("\"current_a\":null") != std::string::npos, "non-finite current is null");
-  r = sample();
-  r.site_id = "bad|site";
-  check_eq(trusttwin::message_json(r, sig), "", "no message for a bad identity");
-  check_eq(trusttwin::message_json(sample(), "short"), "", "no message without a 64-hex signature");
+  const std::string canonical = trusttwin::canonical_string(sample());
+  check_eq(trusttwin::reading_payload(canonical, sig), canonical + "\nsig=" + sig, "payload is canonical, LF, sig");
+  check_eq(trusttwin::reading_payload(canonical, "short"), "", "no payload without a 64-hex signature");
+  check_eq(trusttwin::reading_payload(canonical, std::string(64, 'A')), "", "no payload with uppercase hex");
+  check_eq(trusttwin::reading_payload("", sig), "", "no payload without a canonical string");
+  check_eq(trusttwin::payload_one_line("v=1\nsite_id=cairo\nsig=ab"), "v=1 site_id=cairo sig=ab", "serial log line");
 }
 
 // Hard rules 2 and 3: placeholder keys only, one per identity, never shared.
@@ -132,25 +123,25 @@ static int run_all() {
   test_ina226_settings();
   test_ina226_conversions();
   test_topic();
-  test_message_json();
+  test_payload();
   test_sim_keys();
   std::printf("%d checks, %d failed\n", g_checks, g_failures);
   return g_failures == 0 ? 0 : 1;
 }
 
 int main(int argc, char** argv) {
-  // `message SITE DEVICE`: one signed message for that identity with its simulator key, as the board would send it.
+  // `message SITE DEVICE`: one signed payload for that identity with its simulator key, as the board would send it,
+  // on one line (LF shown as a space, as in the board's serial log).
   if (argc == 4 && std::strcmp(argv[1], "message") == 0) {
     Reading r = sample();
     r.site_id = argv[2];
     r.device_id = argv[3];
-    r.temperature_c.reset();  // includes a missing value on purpose
     const char* key = trusttwin::sim_key(argv[2], argv[3]);
     if (!key) return 2;
     const std::string canonical = trusttwin::canonical_string(r);
     const std::string sig =
         trusttwin::sign_hex(reinterpret_cast<const uint8_t*>(key), std::strlen(key), canonical);
-    std::printf("%s\n", trusttwin::message_json(r, sig).c_str());
+    std::printf("%s\n", trusttwin::payload_one_line(trusttwin::reading_payload(canonical, sig)).c_str());
     return 0;
   }
   return run_all();

@@ -7,11 +7,13 @@
 `run` reads a C14 config with `run_path: hil` (experiments/README.md): its `hil` section names the
 nodes, the readings per node and the emulated clock. For each node it builds the firmware
 (hardware/firmware/build.py, one reading every `timestep_s`), boots it in esp32sim on an ESP32-S3
-with an emulated INA226, and waits until it has published that many readings to the Mosquitto
-broker on this laptop (127.0.0.1:1883, which must be running). Each reading's signature is then
-checked here, in Python, with the node's own placeholder key, as the gateway's Verifier will. The
-exit status is 0 only if every reading verifies. `--verify-with SITE/DEVICE` checks them all with
-one node's key instead: that run must fail, which shows a wrong key is caught.
+with an emulated INA226 and DS18B20 (patch 0003), and waits until it has published that many
+readings to the Mosquitto broker on this laptop (127.0.0.1:1883, which must be running). Each
+reading's signature is then checked here, in Python, with the node's own placeholder key, as the
+gateway's Verifier will, in message format v1 (docs/message-spec.md) through P0.3's reference,
+scripts/message_vector.py. The exit status is 0 only if every reading verifies.
+`--verify-with SITE/DEVICE` checks them all with one node's key instead: that run must fail, which
+shows a wrong key is caught.
 
 Every run writes a log to experiments/runs/hil/ (gitignored): the config and its SHA-256, the seed,
 the git commit, and every message with its verdict. The clock is the config's `epoch_s`, served by
@@ -24,6 +26,7 @@ this script runs it inside WSL (hardware/README.md).
 import argparse
 import hashlib
 import hmac
+import importlib.util
 import json
 import re
 import socket
@@ -45,9 +48,10 @@ DEFAULT_CONFIG = REPO / "experiments" / "configs" / "p0.8-hil-smoke.yaml"
 DEFAULT_PERIOD_MS = 5000  # the firmware's TT_PERIOD_MS when build.py is not given --period-ms
 RUNS = REPO / "experiments" / "runs" / "hil"  # gitignored: one JSON log per run
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
-PUBLISHED = re.compile(r"publish: ok seq=(\d+) (\{.*\})")
-MESSAGE_FIELDS = ("site_id", "device_id", "boot_id", "seq", "ts")
-MESSAGE_FIELDS += ("voltage_v", "current_a", "power_w", "temperature_c")
+# The firmware logs each payload on one line, its LFs as spaces (v1 values hold no whitespace).
+PUBLISHED = re.compile(r"publish: ok seq=(\d+) (v=\S+(?: \S+)*)")
+ONEWIRE_PIN = 4  # TT_ONEWIRE_PIN in hardware/firmware/node/src/config/node_config.h
+DEFAULT_TEMPERATURE_C = 25.0  # the emulated DS18B20 when the config gives no hil.temperature_c
 
 # Runs esp32sim from its directory, which the Linux side knows (ESP32SIM_DIR or setup.sh's default).
 LAUNCH = (
@@ -62,26 +66,49 @@ def load_sim_keys(path: Path = SIM_KEYS_H) -> dict[tuple[str, str], bytes]:
     return {(site, device): key.encode() for site, device, key in found}
 
 
-def canonical_from_message(payload: str) -> tuple[str, str]:
-    """Rebuilds the provisional canonical string from a message's own text, as the Verifier would.
+def _load_message_vector():
+    """P0.3's reference for message format v1 (scripts/message_vector.py), loaded by path.
 
-    Numbers stay the text the firmware wrote (`parse_float=str`), never floats, so no rounding can
-    make the rebuilt string differ from the signed one. `null` becomes an empty field.
+    One Python copy of the format until P1.1's library exists; then this script should use that.
     """
-    msg = json.loads(payload, parse_float=str, parse_int=str)
-    parts = [msg["v"]] + ["" if msg[f] is None else msg[f] for f in MESSAGE_FIELDS]
-    return "|".join(parts), msg["sig"]
+    path = REPO / "scripts" / "message_vector.py"
+    spec = importlib.util.spec_from_file_location("message_vector", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+message_vector = _load_message_vector()
+
+
+def parse_payload(payload: str) -> dict[str, str]:
+    """The fields of a v1 payload, as text. Raises ValueError unless it is exactly the ten
+    canonical lines in order and a final `sig` line, each `name=value`."""
+    names = [*message_vector.FIELDS, "sig"]
+    lines = payload.split("\n")
+    if len(lines) != len(names):
+        raise ValueError(f"{len(lines)} lines, v1 has {len(names)}")
+    fields = {}
+    for name, line in zip(names, lines, strict=True):
+        key, sep, value = line.partition("=")
+        if key != name or not sep or not value:
+            raise ValueError(f"expected {name}=..., got {line!r}")
+        fields[name] = value
+    return fields
 
 
 def verifies(payload: str, key: bytes) -> bool:
-    canonical, sig = canonical_from_message(payload)
-    expected = hmac.new(key, canonical.encode(), hashlib.sha256).hexdigest()
-    return hmac.compare_digest(expected, sig)
+    """True when `payload` is a well-formed v1 payload whose signature is right under `key`."""
+    try:
+        fields = parse_payload(payload)
+    except ValueError:
+        return False
+    return hmac.compare_digest(message_vector.sign(fields, key), fields["sig"])
 
 
 def published_messages(console: str) -> list[str]:
-    """The JSON of every reading the firmware reports as published, in order."""
-    return [m.group(2) for m in PUBLISHED.finditer(console)]
+    """The payload of every reading the firmware reports as published, in order, with its LFs."""
+    return [m.group(2).replace(" ", "\n") for m in PUBLISHED.finditer(console)]
 
 
 def _linux_command(script: list[str]) -> list[str]:
@@ -135,6 +162,9 @@ def load_config(path: Path) -> dict:
             problems.append(str(err))
     if not hil.get("nodes"):
         problems.append("hil.nodes is empty")
+    temp = hil.get("temperature_c", DEFAULT_TEMPERATURE_C)
+    if isinstance(temp, bool) or not isinstance(temp, int | float) or not -55 <= temp <= 125:
+        problems.append("hil.temperature_c must be a number from -55 to 125 (the DS18B20's range)")
     for key in ("readings", "epoch_s"):
         if not isinstance(hil.get(key), int) or isinstance(hil.get(key), bool) or hil[key] < 1:
             problems.append(f"hil.{key} must be a positive integer")
@@ -151,7 +181,9 @@ def run_node(site: str, device: str, cfg: dict, verify_with: tuple[str, str], ke
     """Boots one node in esp32sim and verifies the readings it published. Returns the log entry."""
     readings, epoch = cfg["hil"]["readings"], cfg["hil"]["epoch_s"]
     fw = BUILD_ROOT / f"esp32sim-{site}-{device}"
+    temp_centi = round(cfg["hil"].get("temperature_c", DEFAULT_TEMPERATURE_C) * 100)
     args = ["--chip", "s3", "--board", "custom", "--device", "0:0x40:ina226"]
+    args += ["--device", f"{ONEWIRE_PIN}:{temp_centi}:ds18b20"]
     args += ["--boot", "rom", "--rom", "roms/esp32s3_rev0_rom.elf"]
     args += ["--bootloader", str(fw / "node.ino.bootloader.bin")]
     args += ["--ptable", str(fw / "node.ino.partitions.bin"), "--app", str(fw / "node.ino.bin")]
@@ -174,7 +206,12 @@ def run_node(site: str, device: str, cfg: dict, verify_with: tuple[str, str], ke
     entry |= {"esp32sim_exit": sim.returncode, "readings": []}
     messages = published_messages(console)[:readings]
     for payload in messages:
-        msg = json.loads(payload, parse_float=str)  # the numbers as the firmware wrote them
+        try:
+            msg = parse_payload(payload)
+        except ValueError as err:
+            entry["readings"].append({"message": payload, "verified": False, "malformed": str(err)})
+            print(f"   malformed payload ({err}): REJECTED")
+            continue
         good = verifies(payload, keys[verify_with]) and (msg["site_id"], msg["device_id"]) == (
             site,
             device,
@@ -182,7 +219,7 @@ def run_node(site: str, device: str, cfg: dict, verify_with: tuple[str, str], ke
         entry["readings"].append({"message": payload, "verified": good})
         print(
             f"   seq {msg['seq']}: {msg['voltage_v']} V {msg['current_a']} A {msg['power_w']} W "
-            f"temp {msg['temperature_c'] or 'none'}  ts {msg['ts']}  "
+            f"{msg['temperature_c']} C  boot {msg['boot_id']}  ts {msg['ts']}  "
             f"{'OK' if good else 'REJECTED'}"
         )
     entry["verified"] = sum(r["verified"] for r in entry["readings"])

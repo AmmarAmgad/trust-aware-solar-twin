@@ -11,19 +11,26 @@ Until real boards arrive in P6 it runs on two simulators, both against the Mosqu
 Set up in P0.8 ([decision 0010](../docs/decisions/0010-public-repo-and-hardware-simulation-tools.md)). The rules
 for this folder are in [`.github/instructions/hardware.instructions.md`](../.github/instructions/hardware.instructions.md).
 
-> **Message format is provisional.** The signed text and the JSON fields follow P0.7's draft fields until P0.3
-> freezes the message spec (C1). They live in `firmware/node/src/trusttwin/canonical.*` and `message.*` and in
-> `esp32sim/sim.py` (`canonical_from_message`), and change there.
+**Message format:** v1 from P0.3 ([`docs/message-spec.md`](../docs/message-spec.md), contract C1, still a draft):
+ten `name=value` lines joined by LF, then `sig=<hex>`, on topic `twin/v1/<site>/<device>/reading`. The firmware
+reproduces the spec's two test vectors byte for byte (a pytest checks it, and the board itself checks vector 1 at
+boot). The format lives in `firmware/node/src/trusttwin/canonical.*` and `message.*`; `esp32sim/sim.py` checks it
+through P0.3's `scripts/message_vector.py` until P1.1's library exists. Two rules the spec leaves open, decided here:
+
+- **A missing sensor:** v1 has no "missing" value, so a reading with a sensor that did not answer is **skipped**
+  (the serial log says `publish: skipped, sensor missing: …`) and `seq` carries on from the last one sent. Never a
+  made-up number.
+- **Rounding:** values are rounded half away from zero to the spec's decimals (4.2105 A → `4.211`).
 
 ## Contents
 
 | Path | What |
 |---|---|
-| `firmware/node/` | The sketch: `node.ino` (Wi-Fi, sensors, clock, MQTT), `src/trusttwin/` (SHA-256, HMAC, canonical string, message, INA226 maths: no hardware calls), `src/config/` (target, site, node; the SIM-ONLY keys), `sketch.yaml` (pinned versions) |
+| `firmware/node/` | The sketch: `node.ino` (Wi-Fi, sensors, clock, MQTT), `src/trusttwin/` (SHA-256, HMAC, v1 canonical string and payload, INA226 maths: no hardware calls), `src/config/` (target, site, node; the SIM-ONLY keys), `sketch.yaml` (pinned versions) |
 | `firmware/build.py` | Builds one node, or all 12 variants (`--all`) |
 | `firmware/test/` | C++ tests of the signing and node logic, run on the PC by `tests/test_firmware_signing.py` |
 | `wokwi/` | Wokwi project (`wokwi.toml`, `diagram.json`) and the INA226 custom chip (`chips/`, rebuilt by `build_chip.py`) |
-| `esp32sim/` | `setup.sh` (esp32sim at a pinned commit + our `patches/`), `sim.py` (the scripted run) |
+| `esp32sim/` | `setup.sh` (esp32sim at a pinned commit + our three `patches/`), `sim.py` (the scripted run) |
 | `parts/` | [Parts list v0](parts/parts-list-v0.md) |
 | `bridge/` | Not yet: simulator values into the emulated sensors (P1.8, C17) |
 
@@ -119,7 +126,7 @@ Targets: `esp32sim` and `wokwi` (they differ only in Wi-Fi name, broker host and
 3. **F1 → Wokwi: Start Simulator.** The board boots, joins `Wokwi-GUEST` and publishes every 5 s to your broker
    through `host.wokwi.internal` (Wokwi's built-in gateway; nothing else to install). The INA226 panel has sliders
    for voltage and current; click the DS18B20 to change the temperature.
-4. Watch the messages: `mosquitto_sub -h 127.0.0.1 -t "trusttwin/+/+/reading" -v` (on Windows the tool is in
+4. Watch the messages: `mosquitto_sub -h 127.0.0.1 -t "twin/v1/+/+/reading" -v` (on Windows the tool is in
    `C:\Program Files\mosquitto\`).
 
 Another node: change the two paths in `wokwi/wokwi.toml` to that node's build, and for a reference node set the
@@ -138,20 +145,23 @@ uv run python hardware/esp32sim/sim.py run --verify-with cairo/reference     # m
 A run reads a C14 config with `run_path: hil` (default
 [`experiments/configs/p0.8-hil-smoke.yaml`](../experiments/configs/p0.8-hil-smoke.yaml): Cairo main and Aswan
 reference, 3 readings each). For every node it builds the firmware, boots it on an emulated ESP32-S3 with
-esp32sim's INA226 model, waits for the readings to reach your broker and verifies each signature in Python with that
+esp32sim's INA226 model and our DS18B20 model (patch 0003), waits for the readings to reach your broker and verifies each signature in Python with that
 node's key. Exit status 0 only if all verify. Every run writes a log to `experiments/runs/hil/` (gitignored): the
 config and its hash, the seed, the git commit and every message with its verdict. One node takes about a minute,
 plus a firmware build when something changed.
 
-In esp32sim the INA226 reads its fixed defaults (5.000 V across 10 mV of shunt: 1.0000 A on main, 0.1000 A on the
-reference), and there is no DS18B20 model, so `temperature_c` is `null` (a missing sensor is never filled in). Real
-values come with the bridge (P1.8).
+In esp32sim the INA226 reads its fixed defaults (5.000 V across 10 mV of shunt: 1.000 A on main, 0.100 A on the
+reference), and the DS18B20 reads the config's `hil.temperature_c` (default 25.0; the smoke config uses 31.5).
+Real values come with the bridge (P1.8). Because the emulator's clock and random generator start the same way,
+two runs of the same config give the same `boot_id`; within one run every boot still gets its own.
 
 How it reaches your laptop: esp32sim's NAT sends the board's traffic out through ordinary sockets. Patch 0001 makes
 its gateway `10.0.2.2` mean your laptop's `127.0.0.1`, which is the broker address the firmware uses there; so the
 emulated firmware can reach any service on your laptop, not only the broker (fine for our own firmware). Patch 0002
 lets esp32sim's own time server answer on the gateway, so the clock is the config's `epoch_s` and no internet is
-needed; timestamps can still differ by a millisecond between runs.
+needed; timestamps can still differ by a millisecond between runs. Patch 0003 adds a DS18B20 model to esp32sim
+(`--device PIN[:CENTI_C]:ds18b20`): it follows the firmware's bit-banged 1-Wire on GPIO 4 by timing (reset and
+presence, read and write slots, ROM search, scratchpad with CRC), with Rust unit tests in the patch.
 
 ## Keys
 
@@ -160,7 +170,8 @@ needed; timestamps can still differ by a millisecond between runs.
   six differ.
 - They exist only for the simulators. Real boards get their own keys by provisioning in P6.4 (tried on a spare board
   first); a real key never goes into Git, a log or a serial print. The firmware never prints its key.
-- The firmware refuses to publish if its HMAC self-test fails at boot or it has no key.
+- The firmware refuses to publish if a self-test fails at boot (RFC 4231 HMAC, and the spec's test vector 1, whose
+  key is the spec's public test key and is used for nothing else) or it has no key.
 
 ## Checks
 
@@ -184,6 +195,7 @@ config with the right key (must pass) and the wrong key (must fail) whenever `ha
 | Firmware in esp32sim cannot reach the broker | Patch 0001 (gateway → laptop's localhost); check `.wslconfig` has mirrored networking |
 | Firmware waits for the clock in esp32sim | It used `pool.ntp.org` over the internet; now patch 0002 and the config's `epoch_s` |
 | Every emulated boot had the same `boot_id` | The emulator's random generator starts the same; `boot_id` now mixes in the boot time |
+| esp32sim had no DS18B20, so every v1 reading was skipped | Patch 0003: our own DS18B20 model in esp32sim |
 | Wokwi does nothing on *Start Simulator* | VS Code's Restricted Mode: trust the folder |
 | `build_chip.py`: HTTP 403 for `wokwi-api.h` | The server refuses Python's default User-Agent; the script sends a generic one |
 | Git Bash: `wsl … /mnt/c/...` says *No such file* | Git Bash rewrites the path; run `wsl` from PowerShell |
