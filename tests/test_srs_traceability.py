@@ -132,3 +132,23 @@ def test_feature_trace_names_only_existing_contracts() -> None:
 def test_every_contract_serves_a_feature() -> None:
     used = set().union(*(contracts_in(cell) for _, cell in FEATURE_TRACE.values()))
     assert sorted(CONTRACTS - used, key=lambda c: int(c[1:])) == []
+
+
+THREAT_MODEL = (ROOT / "docs" / "threat-model.md").read_text(encoding="utf-8")
+# | SR-07 | requirement | built by | NFR-SEC-08 |
+SR_ROW = re.compile(r"^\| (SR-\d\d) \| [^|]+ \| [^|]+ \| ([^|]+) \|$", re.M)
+
+
+def test_every_threat_model_requirement_has_an_srs_requirement() -> None:
+    """The threat model's security requirements are part of the SRS (gate P0: no gaps)."""
+    rows = dict(SR_ROW.findall(THREAT_MODEL))
+    assert rows
+    assert sorted(sr for sr, srs in rows.items() if srs.strip() == "new") == []
+
+
+def test_srs_rows_from_the_threat_model_point_back_to_it() -> None:
+    """An SRS row whose Source is `threat model SR-nn` is the one that SR names, and vice versa."""
+    named = {sr: srs.strip() for sr, srs in SR_ROW.findall(THREAT_MODEL)}
+    for rid, cells in REQS.items():
+        for sr in re.findall(r"threat model (SR-\d\d)", cells[4]):
+            assert rid in named[sr].split(", "), f"{rid} says it is {sr}, which names {named[sr]}"

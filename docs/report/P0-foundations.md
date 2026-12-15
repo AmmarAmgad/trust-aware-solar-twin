@@ -40,7 +40,9 @@ Three choices shape the evaluation:
 has a verification method, a metric and an existing experiment, every experiment answers a requirement, and the
 traceability table matches the requirements. The table also carries each feature's component and the contracts
 (C1–C17) it owns or uses, and the test checks that every contract serves a feature, which closes the gate's
-requirement → component → contract → experiment chain. `tests/test_experiment_configs.py` checks every committed config
+requirement → component → contract → experiment chain. In the gate P0 review (SRS version 2) the threat model's 27
+security requirements that had no SRS requirement became NFR-SEC-08–34, and FR-CLN-03 now keeps its zero target
+for attacks the checks can see while reporting dust imitated with a stolen key on its own line (threat model D-01). `tests/test_experiment_configs.py` checks every committed config
 against C14, including the rate cap and the broker restriction. Details: [handoff](../handoff/P0/P0.1.md).
 
 ## System architecture (P0.2)

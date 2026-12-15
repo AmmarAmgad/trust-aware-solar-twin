@@ -30,7 +30,8 @@ run paths), listed in the "Compares" column.
 
 ## Scenarios
 
-Config names are the files the experiment tasks create in `experiments/configs/` (planned names; none exists yet).
+Config names are the files the experiment tasks create in `experiments/configs/` (planned names; no scenario config
+exists yet; `p0.8-hil-smoke.yaml` and `p1.3-clean-day.yaml` there are task checks, not scenarios).
 
 | # | Scenario | Type | Compares | Run paths | Metrics | Task | Config |
 |---|---|---|---|---|---|---|---|
@@ -61,6 +62,17 @@ Config names are the files the experiment tasks create in `experiments/configs/`
 | 25 | Clean days: twin error, CUSUM false alarms and timing with no fault and no attack, three sites | baseline | C, D, E | Python, HIL | Twin NRMSE · false alarms per clean day · processing time per reading · backlog growth · speed-up over real time · publish-to-browser time | P5.1 | `exp25-clean-days.yaml` |
 | 26 | Explanation check: do the top SHAP features match the signals each cause physically changes? | diagnosis | B, D, E | Python | SHAP agreement | P5.1 | `exp26-explanations.yaml` |
 
+The threat model ([`threat-model.md`](threat-model.md#experiment-variants-to-add)) adds variants to seven scenarios;
+the tasks that build and run the attacks put them in the scenario's config:
+
+- **7:** hold messages during a link loss, then release them.
+- **8:** imitated dust; a false high voltage; a stolen reference key.
+- **11:** client-ID takeover.
+- **14:** framing an honest node; attacking again after recovery.
+- **15:** imitated dust with a stolen main key, reported on its own line (FR-CLN-03).
+- **17:** NaN weights; a fake site.
+- **18:** instructions hidden in data.
+
 ## Metrics
 
 | Metric | Definition | Unit |
@@ -85,7 +97,7 @@ Config names are the files the experiment tasks create in `experiments/configs/`
 | F1 on named causes | F1 per cause over the windows not diagnosed UNKNOWN | 0–1 |
 | EGP recovered | Value of energy recovered by cleaning minus cleaning cost, vs fixed-interval cleaning over the same period | EGP |
 | Litres saved | Cleaning water used by fixed-interval cleaning minus water used by the system | L |
-| Cleanings under attack | Cleanings recommended while the drop came from an attack | count |
+| Cleanings under attack | Cleanings recommended while the drop came from an attack; imitated dust sent with a stolen main key is counted on its own line (FR-CLN-03) | count |
 | Rejected bad decisions | Decisions on untrusted data that the gate rejected ÷ all decisions on untrusted data | % |
 | Energy cost / unserved load | Cost of grid or backup energy; load energy not served | EGP, Wh |
 | Federated F1 per method | Macro F1 of the global model on each site's test days, per aggregation method | 0–1 |
