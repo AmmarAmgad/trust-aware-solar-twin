@@ -166,7 +166,10 @@ classDiagram
     TrustAssessment ..> TrustState : trust_gate passes only normal
 ```
 
-Who implements what: P1.2 provides an environment-variable KeyProvider, a simulated Sensor and a simulated Clock;
+Who implements what: P1.2 provides an environment-variable KeyProvider (`trusttwin.common.env_keys`:
+`EnvKeyProvider`, `load_key_providers`; one variable `TRUSTTWIN_DEV_KEY_<SITE>_<DEVICE>` per identity, the key is
+its text as UTF-8), a simulated Sensor (`sim_sensor.SimulatedSensor`, holds the last step between steps) and a
+stepped and a system Clock (`clocks.SteppedClock`, `clocks.SystemClock`);
 the emulated and real boards implement the same ideas in firmware; P3.4 produces `TrustAssessment`s.
 
 ## State diagrams

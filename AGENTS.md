@@ -34,8 +34,8 @@ uv run python scripts/plan_board.py check    # board valid and docs/plan-tasks.m
 ```
 
 Use `uv run …`; do not use `pip install` or a bare `python`. Before you say a change is done, run pytest, ruff check
-and ruff format --check. CI runs the same three on every PR, plus the board check, the skills-mirror check and a
-check that no key or cert files are tracked.
+and ruff format --check. CI runs the same three on every PR, plus the board check, the skills-mirror check, a
+check that no key or cert files are tracked, and `scripts/check_secrets.py` (no key written into a tracked file).
 
 ## Plan board (who owns which task)
 

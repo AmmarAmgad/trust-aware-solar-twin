@@ -320,12 +320,13 @@ the same build. It speaks message format v1 (C1, [`message-spec.md`](message-spe
 
 ## Interfaces that must not leak hardware details
 
-- **KeyProvider (C2):** one instance per device identity. Development key from an environment variable in Python;
-  `SIM-ONLY` placeholder keys in emulated firmware; a key provisioned per real board in P6.4.
-- **Sensor (C3):** simulated values for the Python devices. The firmware reads the INA226 and DS18B20, emulated
+- **KeyProvider (C2):** one instance per device identity. Development key from an environment variable in Python
+  (`EnvKeyProvider`, `TRUSTTWIN_DEV_KEY_<SITE>_<DEVICE>`, P1.2); `SIM-ONLY` placeholder keys in emulated firmware;
+  a key provisioned per real board in P6.4.
+- **Sensor (C3):** simulated values for the Python devices (`SimulatedSensor` over the plant simulator, P1.2). The firmware reads the INA226 and DS18B20, emulated
   until P6 and real after, and publishes the same message (C1).
-- **Clock (C3):** simulated or system clock in Python, always `int` milliseconds since the Unix epoch, UTC; the
-  firmware's clock follows the timestamp rules in the message spec (C1).
+- **Clock (C3):** simulated (`SteppedClock`) or system (`SystemClock`) clock in Python, always `int` milliseconds
+  since the Unix epoch, UTC; the firmware's clock follows the timestamp rules in the message spec (C1).
 - **Trust state and gate (C9):** one `trust_gate` in `trusttwin.common` that every decision and the response call;
   it passes only `normal`. The score itself is computed in the gateway (P3.4).
 

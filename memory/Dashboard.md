@@ -37,6 +37,9 @@ The one "where are we now" note. Keep it under a screen; link rather than copy. 
   HMAC-SHA256 over fixed-order lines, a per-boot `boot_id` with `seq` from 1, a 5 s `ts` window, and two test
   vectors recomputed by [`scripts/message_vector.py`](../scripts/message_vector.py). The `readings` unique key
   now includes `boot_id` (P1.5).
+- **Keys, clock, sensor (P1.2):** `trusttwin.common` has `EnvKeyProvider` (one variable
+  `TRUSTTWIN_DEV_KEY_<SITE>_<DEVICE>` per device, see `.env.example`), `SteppedClock`, `SystemClock` and
+  `SimulatedSensor`. CI runs `scripts/check_secrets.py`.
 - **Hardware simulation (P0.8, PR #44):** firmware, Wokwi and esp32sim in [`hardware/`](../hardware/README.md);
   the firmware reproduces both C1 vectors. Rules decided there for C1: a reading with a missing sensor is
   **skipped**, decimals round **half away from zero** (P1.1, P1.4 must match). Waiting on a teammate's fresh-clone
@@ -77,6 +80,7 @@ The one "where are we now" note. Keep it under a screen; link rather than copy. 
 ## Recent notes
 
 - [[2026-12-15-p1.4-virtual-devices]]
+- [[2026-12-15-p1.2-keys-clock-sensor]]
 - [[2026-12-15-p1.5-verifier-and-store]]
 - [[2026-12-15-p1.1-message-signing]]
 - [[2026-12-15-p1.3-plant-simulator]]

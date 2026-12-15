@@ -667,7 +667,23 @@ window.PLAN = {
         "C3"
       ],
       "uses": [],
-      "owner": "Megz"
+      "owner": "Megz",
+      "status": "done",
+      "handoff": "docs/handoff/P1/P1.2.md",
+      "affects": [
+        "P1.3",
+        "P1.4",
+        "P1.5",
+        "P1.6",
+        "P1.7",
+        "P1.8",
+        "P2.1",
+        "P2.4",
+        "P2.8",
+        "P6.4",
+        "C2",
+        "C3"
+      ]
     },
     {
       "id": "P1.3",
