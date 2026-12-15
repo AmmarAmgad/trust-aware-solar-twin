@@ -22,7 +22,8 @@ P0.7's, and the threat catalogue is P0.4's.
   the true plant state (`plant-truth.csv`) into the run's folder `experiments/runs/<experiment>/`, apart from the
   readings; only the experiment runner reads them, at evaluation time. The gateway never does.
 - **One actuator:** a load relay on the main node, switched by the energy scheduler through a signed command over
-  the broker (FR-BRK-04). Its topic, message and safe state are still open ([Open design questions](#open-design-questions)).
+  the broker (FR-BRK-04, [decision 0012](decisions/0012-load-relay-on-the-main-node.md)). Its topic, message and safe
+  state are still open ([Open design questions](#open-design-questions)).
 
 ## Component diagram
 
@@ -141,7 +142,7 @@ assistant and the experiment runner (§5) have theirs too. "Runs on" names the m
 | Soiling forecast | — (plan §2.2) | `trusttwin.gateway` | Gateway laptop, gateway process | Digital twin and CUSUM (in); Decisions: cleaning (out) | Soiling rate and days until cleaning pays off (C11) | P3.7 |
 | Decisions: cleaning | — (plan §2.2) | `trusttwin.gateway` | Gateway laptop, gateway process | Soiling forecast; Trust score + gate; Open-Meteo; Reading store | In-process; HTTPS to Open-Meteo; prices from the experiment config (C14) | P4.1 |
 | Decisions: energy scheduler | — (plan §2.2) | `trusttwin.gateway` | Gateway laptop, gateway process | Trust score + gate; battery and load model; Reading store; Mosquitto broker (commands to the Load relay) | In-process; acts on trusted forecasts only (hard rule 9); signed load command over MQTT (format open) | P4.2 |
-| Load relay | — (FR-BRK-04, threat model D-05) | `hardware/firmware/` (switching on the main node); `trusttwin.simulator` (modelled in Python runs) | Main node: emulated ESP32-S3, real board from P6; the plant process in Python runs | Decisions: energy scheduler (commands in, through the broker); the site's load | Signed command from the gateway only (FR-BRK-04) on a command topic; safe state by itself when it loses the gateway (NFR-SEC-22). Topic, format and safe state are open: P0.3 (C1, C16), P4.2, P4.8 | P4.2, P4.8 |
+| Load relay | — (FR-BRK-04, decision 0012) | `hardware/firmware/` (switching on the main node); `trusttwin.simulator` (modelled in Python runs) | Main node: emulated ESP32-S3, real board from P6; the plant process in Python runs | Decisions: energy scheduler (commands in, through the broker); the site's load | Signed command from the gateway only (FR-BRK-04) on a command topic; safe state by itself when it loses the gateway (NFR-SEC-22). Topic, format and safe state are open: P0.3 (C1, C16), P4.2, P4.8 | P4.2, P4.8 |
 | Federated learning | — (plan §2.2) | `trusttwin.federated` | Gateway laptop: one Flower server process and one client process per site | Reading store (each client reads only its own site's feature windows); server and clients with each other; Classifier (global model) | Flower over localhost; model weights, `site_id` and round only (C15); median and trust-weighted aggregation | P4.3, P4.4 |
 | API | API + dashboard | `trusttwin.api` | Gateway laptop, API process (FastAPI) | Reading store (reads; writes approval decisions); Frontend; Chat panel; Assistant | HTTP/JSON with login and roles (C12, [`design/api.md`](design/api.md)); listens on localhost until P2.7 adds HTTPS (NFR-SEC-24); SQLite through `trusttwin.store` | P1.7, P2.7 |
 | Frontend | API + dashboard | `web/` | Browser on the gateway laptop; on other LAN machines over HTTPS from P2.7 | API only | HTTP/JSON (C12); never receives keys | P1.7, P2.7, P4.5, P4.8 |
@@ -333,7 +334,7 @@ Found in the gate P0 review (15 Dec 2026). The architecture fixes where each pie
 
 | Question | Decided so far | Open, for |
 |---|---|---|
-| Load relay (threat model D-05) | One relay on the main node switches the site's load; the energy scheduler commands it through the broker; only the gateway may command it (FR-BRK-04); it goes to a safe state by itself when it loses the gateway (NFR-SEC-22) | Command topic and ACL (P0.3, C16; P2.1), signed command format (P0.3, C1), the safe state and the part (P4.2, P4.8, parts list) |
+| Load relay (threat model D-05, [decision 0012](decisions/0012-load-relay-on-the-main-node.md)) | One relay on the main node switches the site's load; the energy scheduler commands it through the broker; only the gateway may command it (FR-BRK-04); it goes to a safe state by itself when it loses the gateway (NFR-SEC-22) | Command topic and ACL (P0.3, C16; P2.1), signed command format (P0.3, C1), the safe state and the part (P4.2, P4.8, parts list) |
 | Isolation that can recover (D-09) | Isolate means the node's readings are no longer used (FR-RSP-01) | How to block a node at the broker and still see the readings that show recovery (FR-RSP-03, SR-34): P2.1, P3.5 |
 | Rejects and trust (D-03) | A reject lowers a node's trust only if it came over that node's own connection (NFR-SEC-17) | How the Verifier learns the connection's identity from the broker: P2.1, P2.2 |
 
