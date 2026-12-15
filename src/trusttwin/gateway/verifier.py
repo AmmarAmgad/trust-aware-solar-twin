@@ -1,0 +1,146 @@
+"""The Verifier: the gateway's first check on every message (P1.5; completed in P2.2).
+
+A message is stored only if every check passes; anything else is quarantined with its reason and
+never reaches `readings` (fails closed, FR-VER-05). The checks run in the message spec's order
+(C1, "Verifier checks and reject reasons"), and the first failure wins:
+
+1. the payload parses as message v1 (`malformed`; a `device_id` other than main/reference is
+   `unknown_device`, raised by the parser);
+2. the topic, and the publisher when the broker reports one, name the payload's device
+   (`wrong_topic`);
+3. the device is one of this experiment's (`unknown_device`);
+4. the HMAC matches that device's key (`bad_signature`);
+5. `ts` is inside the window around the gateway's Clock (`stale` / `future`);
+6. `boot_id` and `seq` pass the sequence rule (`replay` / `duplicate` / `sequence_gap`).
+
+Steps 1 and 4 are P1.1's stateless `trusttwin.common.message`; the topic, known devices, time window
+and sequence rule are the Verifier's.
+
+**Publisher identity.** Until the broker has TLS (P2.1), the gateway cannot tell which client
+published a message, so `publisher` is optional and the topic alone is checked. Once P2.1 passes the
+TLS identity, a publisher that differs from the payload's device is `wrong_topic`.
+
+Time comes only from the injected Clock (hard rule 4); settings come from `VerifierConfig` (C14).
+Each device is checked with its own KeyProvider and never another's (hard rule 3).
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from collections.abc import Iterable
+from dataclasses import dataclass
+
+from trusttwin.common import Clock, DeviceIdentity, KeyProvider, SensorSample
+from trusttwin.common.message import Message, MessageError, RejectReason, parse, verify
+from trusttwin.gateway.config import VerifierConfig
+from trusttwin.store.records import StoredReading, quarantine, register_device, store_reading
+
+_TOPIC_PREFIX = ("twin", "v1")  # C16: twin/v1/{site_id}/{device_id}/reading
+_TOPIC_SUFFIX = "reading"
+
+
+@dataclass(frozen=True, slots=True)
+class Rejection:
+    """Why a message was not stored, and which device it claimed to come from (None if unknown)."""
+
+    reason: RejectReason
+    identity: DeviceIdentity | None
+
+
+class Verifier:
+    """Checks each incoming message and stores it or quarantines it. One per gateway, all sites."""
+
+    def __init__(
+        self,
+        conn: sqlite3.Connection,
+        config: VerifierConfig,
+        providers: Iterable[KeyProvider],
+        clock: Clock,
+    ) -> None:
+        self._conn = conn
+        self._config = config
+        self._clock = clock
+        self._providers = _one_provider_per_device(providers, config)
+        for identity in sorted(config.known_devices, key=str):
+            register_device(conn, identity)
+
+    def handle(
+        self, topic: str, payload: bytes, publisher: DeviceIdentity | None = None
+    ) -> StoredReading | Rejection:
+        """Verify one message from `topic`; store it, or quarantine it and say why."""
+        received_ms = self._clock.now_ms()
+        claimed = topic_identity(topic)
+        try:
+            message = self._check(topic, payload, publisher)
+        except MessageError as err:
+            # The claim is what the payload says if it parsed far enough, else the topic's.
+            identity = _claimed_identity(payload) or claimed
+            quarantine(self._conn, payload, err.reason, received_ms=received_ms, identity=identity)
+            return Rejection(err.reason, identity)
+        reading = _to_reading(message, received_ms)
+        store_reading(self._conn, reading)
+        return reading
+
+    def _check(self, topic: str, payload: bytes, publisher: DeviceIdentity | None) -> Message:
+        message, _sig = parse(payload)  # 1. malformed / unknown_device (not main or reference)
+        identity = message.identity
+        if topic_identity(topic) != identity or publisher not in (None, identity):
+            raise MessageError("wrong_topic")  # 2.
+        if not self._config.knows(identity):
+            raise MessageError("unknown_device")  # 3.
+        return verify(payload, self._providers[identity])  # 4. bad_signature
+
+
+def topic_identity(topic: str) -> DeviceIdentity | None:
+    """The device a C16 reading topic names, or None if it is not a well-formed reading topic."""
+    parts = topic.split("/")
+    if len(parts) != 5 or tuple(parts[:2]) != _TOPIC_PREFIX or parts[4] != _TOPIC_SUFFIX:
+        return None
+    try:
+        return DeviceIdentity(parts[2], parts[3])
+    except ValueError:
+        return None
+
+
+def _claimed_identity(payload: bytes) -> DeviceIdentity | None:
+    try:
+        return parse(payload)[0].identity
+    except MessageError:
+        return None
+
+
+def _to_reading(message: Message, received_ms: int) -> StoredReading:
+    # The store keeps REAL columns (C4); the Decimal text has at most 3 fractional digits.
+    return StoredReading(
+        identity=message.identity,
+        boot_id=message.boot_id,
+        seq=message.seq,
+        ts_ms=message.ts,
+        received_ms=received_ms,
+        sample=SensorSample(
+            voltage_v=float(message.voltage_v),
+            current_a=float(message.current_a),
+            power_w=float(message.power_w),
+            temperature_c=float(message.temperature_c),
+        ),
+    )
+
+
+def _one_provider_per_device(
+    providers: Iterable[KeyProvider], config: VerifierConfig
+) -> dict[DeviceIdentity, KeyProvider]:
+    by_device: dict[DeviceIdentity, KeyProvider] = {}
+    for provider in providers:
+        identity = provider.identity
+        if identity in by_device:
+            raise ValueError(f"two key providers for {identity}")
+        if not config.knows(identity):
+            raise ValueError(f"a key provider for {identity}, which is not in the config")
+        by_device[identity] = provider
+    missing = sorted(str(d) for d in config.known_devices - by_device.keys())
+    if missing:
+        raise ValueError(f"no key provider for {', '.join(missing)}")
+    return by_device
+
+
+__all__ = ["Rejection", "Verifier", "topic_identity"]
