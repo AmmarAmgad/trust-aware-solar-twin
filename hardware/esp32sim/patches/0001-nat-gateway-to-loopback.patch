@@ -1,0 +1,42 @@
+From cd3ebd4d80858c9af9537836e4719c25ff063cab Mon Sep 17 00:00:00 2001
+From: trusttwin <trusttwin@localhost>
+Date: Sat, 12 Dec 2026 19:25:51 +0200
+Subject: [PATCH] nat: map the gateway 10.0.2.2 to the host loopback
+
+---
+ esp-soc/src/nat.rs | 11 +++++++++--
+ 1 file changed, 9 insertions(+), 2 deletions(-)
+
+diff --git a/esp-soc/src/nat.rs b/esp-soc/src/nat.rs
+index 68c56a72..789ec2ae 100644
+--- a/esp-soc/src/nat.rs
++++ b/esp-soc/src/nat.rs
+@@ -435,7 +435,7 @@ impl Nat {
+             Some(i) => i,
+             None if self.forwards_only => return,
+             None => {
+-                let Ok(id) = self.transport.udp_open(SocketAddrV4::new(ip(dip), dport)) else { return };
++                let Ok(id) = self.transport.udp_open(SocketAddrV4::new(host_dst(dip), dport)) else { return };
+                 self.udp_insert(Udp { guest_mac: *gmac, guest_ip: *gip, guest_port: sport, dst_ip: *dip, dst_port: dport,
+                     reply_src: *reply_src, id, inbound: false, guest_sent: true, last_activity_us: now_us }, now_us);
+                 if self.log { eprintln!("[nat] UDP {}:{} -> {}:{} ({} bytes)", ip(gip), sport, ip(dip), dport, payload.len()); }
+@@ -491,7 +491,7 @@ impl Nat {
+                 let Some(i) = self.tcp.iter().position(|c| matches!(c.state, FlowState::TimeWait | FlowState::Closed)) else { return Vec::new() };
+                 Some(i)
+             } else { None };
+-            let Some(id) = self.transport.tcp_connect(SocketAddrV4::new(ip(dip), dport)) else { return Vec::new() };
++            let Some(id) = self.transport.tcp_connect(SocketAddrV4::new(host_dst(dip), dport)) else { return Vec::new() };
+             if let Some(i) = evict { self.tcp.remove(i); }
+             self.isn = self.isn.wrapping_add(0x10000);
+             self.tcp.push(Tcp { guest_mac: *gmac, guest_ip: *gip, guest_port: sport, dst_ip: *dip, dst_port: dport, our_mac: self.gw_mac,
+@@ -739,3 +739,10 @@ impl Nat {
+ 
+ #[cfg(test)]
+ mod tests;
++
++/// The host address a guest flow goes to. The gateway (10.0.2.2) stands for the host itself, as in QEMU's user-mode
++/// network, so firmware reaches a service bound to the host's loopback only (a local MQTT broker); the guest still
++/// sees 10.0.2.2 as the peer. Every other destination is unchanged.
++fn host_dst(dip: &[u8; 4]) -> Ipv4Addr {
++    if *dip == GATEWAY_IP { Ipv4Addr::LOCALHOST } else { ip(dip) }
++}

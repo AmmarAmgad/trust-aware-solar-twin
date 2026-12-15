@@ -1,0 +1,107 @@
+# Chapter: Walking skeleton (P1)
+
+Implementation of the skeleton and the simulated hardware. Each P1 task adds its section; the P1 gate checks that
+the chapter is complete ([README](README.md)).
+
+## Plant simulator, clean day (P1.3)
+
+**What was built.** A plant simulator (`src/trusttwin/simulator/`) that produces one simulated day at Cairo, Aswan
+and Alexandria from real PVGIS weather: what the 100 W main panel and the 10 W reference panel actually do, what
+the battery, charge controller and load do with that energy, and what each node's sensors report about it. One
+command runs it from a seeded experiment config and writes four files: the readings the devices will sign and
+publish, the true physical state of the plant, a run record, and a separate labels file for the ground truth.
+
+**Why.** Until real panels exist (P6), the simulator stands in for the physical site, so everything downstream
+(signing, verification, the twin, diagnosis) needs readings that behave like real ones. It follows the physics spec
+(P0.6) step by step:
+- Hourly weather on a horizontal plane is turned into light on a tilted panel every minute, by interpolating the
+  clear-sky index so sunrise and sunset follow the sun.
+- Glass reflection and wind cooling are applied.
+- Each panel's current–voltage curve is solved where the PWM controller holds it.
+- Each sensor's calibration error, noise and resolution are added.
+
+This is deliberately more detailed than the twin's model (P1.6), so the twin is never checked against itself.
+
+Two choices matter for later results:
+- **Gaps are refused, not filled.** The weather files contain about 45 hours per site that read zero while the sun
+  is high. They are data gaps, not weather, so a day containing one is refused rather than silently repaired.
+- **Ground truth stays separate.** It is never mixed into the readings, as hard rule 1 requires.
+
+Ten cases the physics spec leaves open, such as what a panel reports in the dark, are filled by named assumptions
+(G1–G10) awaiting review by the physics owner, and in one case by the energy-management task.
+
+**Evidence.**
+- **Same seed, same bytes.** Two runs of the same seed write identical files byte for byte, and a test fails when
+  the sensor noise is deliberately left unseeded.
+- **Matches the spec's known answers.** The panel model reproduces the physics spec's worked example (0.5033 A
+  reference, 4.7156 A main).
+- **The real day is physically sensible** (2023-06-20, three sites, 1440 one-minute steps):
+  - the per-step energy balance closes to within 4.4 × 10⁻¹⁶ (the target is 10⁻⁹);
+  - the 316 Wh daily load is fully served;
+  - roughly 540–590 Wh of panel energy is available per site, against the spec's 541 Wh clear-sky estimate for Cairo;
+  - no current exceeds the sizing margin, the fuses or the sensors' range.
+
+Details and the open assumptions are in the [handoff](../handoff/P1/P1.3.md). These numbers rest on placeholder
+parts; P5 reports the experimental results from `experiments/`.
+
+## Message signing library (P1.1)
+
+**What was built.** The Python implementation of message format v1 (contract C1), `trusttwin.common.message`. It
+turns a sensor reading into the exact bytes a device signs and publishes, signs them with the device's own key
+through the KeyProvider interface, and on the gateway side parses a payload strictly and checks its HMAC-SHA256
+signature. Any bad payload is rejected with one reason code from the spec (`malformed`, `unknown_device`,
+`wrong_topic`, `bad_signature`) and nothing else, so a rejected message can be logged without leaking its content or
+a key.
+
+**Why.** The simulated devices, the gateway's Verifier and the ESP32 firmware must agree on every byte, or a genuine
+reading looks forged. Two choices make that hold:
+- **One rounding rule, written down.** A sensor gives floating-point values, the message carries fixed decimals. The
+  library rounds exactly as the firmware does (half away from zero, after a step that removes floating-point noise),
+  and the rule is now in the spec, so any future implementation can match it.
+- **Strict parsing.** The same number written differently (`31.2` instead of `31.20`), a reordered field or a
+  Windows line ending is rejected outright rather than repaired, because the signature covers the exact text.
+
+The library holds no state: the timestamp window and replay checks need the gateway's clock and memory, so they
+stay in the Verifier (P1.5).
+
+**Evidence.**
+- Both known-answer vectors from the spec are reproduced byte for byte.
+- Each of the 218 single-byte flips of a real payload, every swap of two adjacent fields, a wrong key and the other panel's
+  key are all rejected (tests).
+- Messages recorded from the emulated ESP32 boards (esp32sim and Wokwi) verify through the library and fail under
+  every other node's key, so Python and the firmware agree on real firmware output.
+- The firmware's own rounding table gives the same text in Python.
+
+Details are in the [handoff](../handoff/P1/P1.1.md).
+
+## Verifier and reading storage (P1.5)
+
+**What was built.** The gateway's first line of defence, the Verifier (`trusttwin.gateway.verifier`), and the
+code that writes and reads the reading store (`trusttwin.store.records`). Every incoming message is checked in a
+fixed order: it must parse as message format v1, arrive on its own device's topic, come from a device the
+experiment knows, carry a valid signature under that device's own key, have a timestamp within a configurable
+window of the gateway's clock, and not repeat or go back in its device's sequence. A message that passes is stored
+as a reading; anything else is written to the quarantine log with the reason, and only a SHA-256 fingerprint and
+the size of the payload, never the payload itself.
+
+**Why.** Every later layer (the twin, diagnosis, trust, decisions) works only on stored readings, so nothing
+unverified may reach them; the Verifier therefore fails closed. Four choices matter:
+- **The signature is checked before the time.** A message with a bad signature is rejected as forged even if it is
+  also old, so an attacker learns nothing about the time window from unsigned guesses.
+- **Sequence numbers restart at each boot.** A device draws a new random boot id when it starts, so the store keeps
+  readings unique per device, boot and sequence number, and a reboot is never mistaken for a replay; a message from
+  an earlier boot is.
+- **A gap is reported, not rejected.** When sequence numbers are skipped (a lost packet, or a failed publish on the
+  emulated boards), the next good reading is kept and the gap is reported, because rejecting it would throw away
+  real data. A repeated number is a duplicate; a lower one, a replay.
+- **The time window is a setting.** It comes from the experiment config (5 s by default), because experiment 12
+  compares a 5 s and a 30 s window on the same data.
+
+**Evidence.**
+- One test per reject reason, each checking that exactly one quarantine entry with the right reason is written and
+  no reading is stored: malformed, wrong topic, unknown device, bad signature, stale, future, replay and duplicate.
+- Both known-answer messages from the spec are accepted and stored with exactly their values.
+- Each check was removed in turn and the tests failed every time, so no check is untested.
+- A search of the whole database after a rejection finds no trace of the payload.
+
+Details, the exact sequence rule and the open points are in the [handoff](../handoff/P1/P1.5.md).

@@ -1,0 +1,14 @@
+# Wokwi for VS Code: the live simulation of one node (P0.8 step 5). See hardware/README.md.
+#
+# Runs the Cairo main node's firmware, built for Wokwi first:
+#   uv run python hardware/firmware/build.py --target wokwi --site cairo --device main
+# Open hardware/wokwi in VS Code (or F1 > "Wokwi: Select Config File" and pick this file), then
+# F1 > "Wokwi: Start Simulator". The INA226's sliders set the panel voltage and current.
+[wokwi]
+version = 1
+firmware = '../firmware/build/wokwi-cairo-main/node.ino.merged.bin'
+elf = '../firmware/build/wokwi-cairo-main/node.ino.elf'
+
+[[chip]]
+name = 'ina226'
+binary = 'chips/ina226.chip.wasm'

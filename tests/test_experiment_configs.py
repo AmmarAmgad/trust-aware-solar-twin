@@ -38,7 +38,9 @@ OPTIONAL_SECTIONS = {
     "energy",
     "federated",
     "assistant",
+    "hil",
 }
+DEVICES = {"main", "reference"}
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 
 
@@ -67,6 +69,8 @@ def config_problems(cfg: Any) -> list[str]:
     if cfg["duration_days"] <= 0 or cfg["timestep_s"] <= 0:
         problems.append("duration_days and timestep_s must be positive")
 
+    problems += _hil_problems(cfg)
+
     attacks = cfg.get("attacks") or []
     for i, attack in enumerate(attacks):
         cap = attack.get("rate_cap_per_s") if isinstance(attack, dict) else None
@@ -79,6 +83,32 @@ def config_problems(cfg: Any) -> list[str]:
             problems.append("a config with attacks must name broker.host")
         elif host not in LOCAL_HOSTS and broker.get("isolated_network") is not True:
             problems.append("attacks may target only a local broker or one marked isolated_network")
+    return problems
+
+
+def _hil_problems(cfg: dict[str, Any]) -> list[str]:
+    """The `hil` section (P0.8): emulated nodes, readings, the emulated clock and temperature."""
+    hil = cfg.get("hil")
+    if hil is None:
+        return ["run_path hil needs a hil section"] if cfg["run_path"] == "hil" else []
+    if not isinstance(hil, dict):
+        return ["hil must be a mapping"]
+    problems = []
+    nodes = hil.get("nodes")
+    if not isinstance(nodes, list) or not nodes:
+        problems.append("hil.nodes must be a non-empty list of site/device")
+    else:
+        for node in nodes:
+            site, _, device = str(node).partition("/")
+            if site not in cfg["sites"] or device not in DEVICES:
+                problems.append(f"hil node {node!r} is not site/device from sites")
+    for key in ("readings", "epoch_s"):
+        value = hil.get(key)
+        if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+            problems.append(f"hil.{key} must be a positive integer")
+    temp = hil.get("temperature_c", 25.0)
+    if isinstance(temp, bool) or not isinstance(temp, int | float) or not -55 <= temp <= 125:
+        problems.append("hil.temperature_c must be a number from -55 to 125")
     return problems
 
 
@@ -179,3 +209,43 @@ def test_attack_on_explicitly_isolated_broker_is_allowed() -> None:
         "attacks": [{"type": "replay", "rate_cap_per_s": 1}],
     }
     assert config_problems(cfg) == []
+
+
+def _hil() -> dict[str, Any]:
+    hil = {"nodes": ["cairo/main"], "readings": 3, "epoch_s": 1782864000}
+    return _valid() | {"run_path": "hil", "hil": hil}
+
+
+def test_hil_config_is_valid() -> None:
+    assert config_problems(_hil()) == []
+
+
+def test_hil_temperature_is_optional_and_may_be_negative() -> None:
+    cfg = _hil()
+    cfg["hil"]["temperature_c"] = -10.25
+    assert config_problems(cfg) == []
+
+
+def test_hil_run_without_hil_section_is_rejected() -> None:
+    cfg = _hil()
+    del cfg["hil"]
+    assert "run_path hil needs a hil section" in config_problems(cfg)
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("nodes", []),
+        ("nodes", ["aswan/main"]),  # aswan is not in sites
+        ("nodes", ["cairo/inverter"]),
+        ("readings", 0),
+        ("readings", True),
+        ("epoch_s", "2026"),
+        ("temperature_c", 126),  # outside the DS18B20's -55..125 C
+        ("temperature_c", "hot"),
+    ],
+)
+def test_bad_hil_value_is_rejected(key: str, value: Any) -> None:
+    cfg = _hil()
+    cfg["hil"][key] = value
+    assert config_problems(cfg)

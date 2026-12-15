@@ -1,0 +1,27 @@
+From 5490c8bf26d8d9ec865189685c1c0a4e648f35dd Mon Sep 17 00:00:00 2001
+From: trusttwin <trusttwin@localhost>
+Date: Sat, 12 Dec 2026 21:13:45 +0200
+Subject: [PATCH] net: answer SNTP to the gateway locally, also under NAT
+
+---
+ esp-soc/src/net.rs | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/esp-soc/src/net.rs b/esp-soc/src/net.rs
+index 087fab22..fda8a915 100644
+--- a/esp-soc/src/net.rs
++++ b/esp-soc/src/net.rs
+@@ -111,7 +111,9 @@ impl VirtualNet {
+         let mut dip = [0u8; 4]; dip.copy_from_slice(&p[16..20]);
+         match proto {
+             17 if body.len() >= 8 && be16(&body[2..4]) == 67 => self.dhcp(&body[8..], src),
+-            17 if body.len() >= 8 && self.local_ntp && be16(&body[2..4]) == 123 => self.ntp(&body[8..], src, &sip, &dip, be16(&body[0..2])),
++            // SNTP to the gateway is the virtual network's own server even under NAT, so a run with
++            // `--net nat,epoch=S` gets a fixed clock without the internet (trusttwin P0.8)
++            17 if body.len() >= 8 && (self.local_ntp || dip == self.gw_ip) && be16(&body[2..4]) == 123 => self.ntp(&body[8..], src, &sip, &dip, be16(&body[0..2])),
+             // with NAT the flow goes out through a host socket; DNS is redirected to the host's own
+             // resolver but still looks like it came from the emulated one
+             17 if body.len() >= 8 && self.nat.is_some() => {
+-- 
+2.53.0
+

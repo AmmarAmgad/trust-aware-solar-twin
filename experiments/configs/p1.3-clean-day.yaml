@@ -1,0 +1,12 @@
+# P1.3: one clean simulated day (no faults, no attacks) at all three sites, one reading per minute.
+#   uv run python -m trusttwin.simulator --config experiments/configs/p1.3-clean-day.yaml
+# The calendar day is the simulator's own setting (src/trusttwin/simulator/plant.yaml, simulation.start_date),
+# not part of C14. Output: experiments/runs/p1.3-clean-day/ (gitignored).
+experiment: p1.3-clean-day
+seed: 13
+systems: [E]                   # required by C14; the simulator itself runs no detector
+sites: [cairo, aswan, alexandria]
+duration_days: 1
+timestep_s: 60
+run_path: python
+description: Clean day from PVGIS weather for the 100 W main and 10 W reference panels, battery and load.

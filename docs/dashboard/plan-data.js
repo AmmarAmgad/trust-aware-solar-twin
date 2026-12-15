@@ -7,7 +7,7 @@ window.PLAN = {
     "project": "Trust-Aware Digital Twin for Solar Microgrids",
     "repo": "https://github.com/AmmarAmgad/trust-aware-solar-twin",
     "branch": "dev",
-    "updated": "2026-12-12",
+    "updated": "2026-12-15",
     "team": [
       "Ammar",
       "Megz",
@@ -377,7 +377,31 @@ window.PLAN = {
         "C16"
       ],
       "uses": [],
-      "issue": 8
+      "issue": 8,
+      "owner": "Bondok",
+      "handoff": "docs/handoff/P0/P0.3.md",
+      "affects": [
+        "P0.4",
+        "P0.5",
+        "P0.6",
+        "P0.7",
+        "P0.8",
+        "P1.1",
+        "P1.4",
+        "P1.5",
+        "P1.6",
+        "P1.8",
+        "P2.1",
+        "P2.2",
+        "P2.3",
+        "P3.6",
+        "P5.2",
+        "C1",
+        "C4",
+        "C5",
+        "C16"
+      ],
+      "status": "done"
     },
     {
       "id": "P0.4",
@@ -581,7 +605,22 @@ window.PLAN = {
       ],
       "type": "feat",
       "issue": 20,
-      "owner": "Omar"
+      "owner": "Omar",
+      "status": "done",
+      "handoff": "docs/handoff/P0/P0.8.md",
+      "affects": [
+        "P0.1",
+        "P0.3",
+        "P0.6",
+        "P1.1",
+        "P1.4",
+        "P1.5",
+        "P1.8",
+        "P2.1",
+        "P6.4",
+        "C1",
+        "C14"
+      ]
     },
     {
       "id": "P1.1",
@@ -597,7 +636,19 @@ window.PLAN = {
       "owns": [
         "C1"
       ],
-      "uses": []
+      "uses": [],
+      "owner": "Asseel",
+      "status": "done",
+      "handoff": "docs/handoff/P1/P1.1.md",
+      "affects": [
+        "P0.8",
+        "P1.4",
+        "P1.5",
+        "P1.8",
+        "P2.2",
+        "P2.3",
+        "C1"
+      ]
     },
     {
       "id": "P1.2",
@@ -634,6 +685,27 @@ window.PLAN = {
       ],
       "uses": [
         "C3",
+        "C14"
+      ],
+      "owner": "Mohamed",
+      "status": "done",
+      "handoff": "docs/handoff/P1/P1.3.md",
+      "affects": [
+        "P0.6",
+        "P1.1",
+        "P1.2",
+        "P1.4",
+        "P1.6",
+        "P1.8",
+        "P2.3",
+        "P2.4",
+        "P2.5",
+        "P3.1",
+        "P3.8",
+        "P4.2",
+        "P4.7",
+        "P4.8",
+        "C5",
         "C14"
       ]
     },
@@ -680,6 +752,26 @@ window.PLAN = {
       "uses": [
         "C1",
         "C2"
+      ],
+      "owner": "Tasbih",
+      "status": "done",
+      "handoff": "docs/handoff/P1/P1.5.md",
+      "affects": [
+        "P0.7",
+        "P1.1",
+        "P1.2",
+        "P1.4",
+        "P1.6",
+        "P1.7",
+        "P1.8",
+        "P2.1",
+        "P2.2",
+        "P3.6",
+        "P5.2",
+        "C1",
+        "C2",
+        "C4",
+        "C16"
       ]
     },
     {
@@ -743,7 +835,8 @@ window.PLAN = {
       "uses": [
         "C1",
         "C16"
-      ]
+      ],
+      "owner": "Ammar"
     },
     {
       "id": "P2.1",

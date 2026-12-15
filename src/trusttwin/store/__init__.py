@@ -13,10 +13,18 @@ import sqlite3
 from importlib import resources
 from os import PathLike
 
+from trusttwin.common.message import REJECT_REASONS
+
 SCHEMA_VERSION = 1
 
 # API roles (C12), lowest to highest; each includes the rights of the ones before it.
 ROLES: tuple[str, ...] = ("viewer", "operator", "admin")
+
+# Why a message was quarantined: the Verifier's reject reasons from the message spec (C1), in the
+# spec's check order, taken from P1.1's message library so there is one list. One name per reject
+# from the Verifier through the store to the API, so P2.2 and the experiments can tell a replay
+# from a gap. `schema.sql` allows exactly these, and they match the spec's table (both tested).
+QUARANTINE_CAUSES: tuple[str, ...] = REJECT_REASONS
 
 
 def connect(database: str | PathLike[str]) -> sqlite3.Connection:
@@ -41,4 +49,4 @@ def create_schema(conn: sqlite3.Connection) -> None:
     conn.executescript(sql)
 
 
-__all__ = ["ROLES", "SCHEMA_VERSION", "connect", "create_schema"]
+__all__ = ["QUARANTINE_CAUSES", "ROLES", "SCHEMA_VERSION", "connect", "create_schema"]

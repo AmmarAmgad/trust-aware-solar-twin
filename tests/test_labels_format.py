@@ -66,7 +66,7 @@ def test_first_line_is_the_run_record(records):
     run = records[0]
     assert list(run) == RUN_FIELDS
     assert run["record"] == "run"
-    assert run["c5"] == "draft-1"
+    assert run["c5"] == "draft-2"
     assert isinstance(run["seed"], int)
     assert re.fullmatch(r"[0-9a-f]{40}", run["git_commit"])
     assert all(r["record"] == "event" for r in records[1:])
@@ -82,7 +82,7 @@ def test_events_have_the_documented_fields_and_values(records):
             assert ev["type"] in FAULT_TYPES
         assert ev["site_id"] in SITES
         assert ev["device_id"] in NODES
-        assert isinstance(ev["start"], int | float)
+        assert isinstance(ev["start"], int)  # ms UTC (O1)
         assert ev["end"] is None or ev["end"] >= ev["start"]
         assert isinstance(ev["params"], dict)
     assert len({ev["event_id"] for ev in events}) == len(events)

@@ -15,7 +15,7 @@ fields and timing rules are P0.3's ([`message-spec.md`](message-spec.md)); inter
 - Once the defences are built, 6 attacks still leave a high risk. They are listed in
   [What stays dangerous](#what-stays-dangerous) and belong in the final report.
 - **10 problems in the current design** were found on the way ([Design findings](#design-findings)). The first three
-  let an attacker get around the trust check itself.
+  let an attacker get around the trust check itself. D-07 has since been settled by PR #50; the other nine are open.
 
 How to use it: find your task id in the "Built by" column of [Security requirements](#security-requirements), then read
 the attacks that point to those requirements.
@@ -184,7 +184,7 @@ The boards, their clocks and the panels themselves.
 | T-DEV-01 | Shift the device clock so a replay fits the time window | A2, A7 | X1, X10 | ST | 3 | 2 | High | SR-04, SR-05, SR-25 | E-12, E-20 | Low |
 | T-DEV-02 | Give a device or the gateway a false network time | A2 | X10 | TD | 2 | 2 | Medium | SR-05, SR-25 | E-12 | Medium: honest data is rejected until the time is fixed |
 | T-DEV-03 | Set the clock far ahead, so later honest messages look old | A2, A7 | X10 | D | 2 | 2 | Medium | SR-05, SR-26 | E-12, E-20 | Low |
-| T-DEV-04 | Reboot a device so its sequence restarts, then replay old messages | A2, A7 | X1, X10 | S | 3 | 2 | High | SR-04, SR-26 | E-20 | Low: if P0.3's rule covers restarts |
+| T-DEV-04 | Reboot a device so its sequence restarts, then replay old messages | A2, A7 | X1, X10 | S | 3 | 2 | High | SR-04, SR-26 | E-20 | Low: P0.3's `boot_id` rule covers restarts |
 | T-DEV-05 | Make a device restart again and again | A7 | X10 | D | 2 | 2 | Medium | SR-06, SR-26 | E-20 | Medium: noticed, not prevented |
 | T-DEV-06 | Unplug or short a sensor | A7 | X10 | TD | 2 | 3 | High | SR-23, SR-27 | E-04, E-20 | Low |
 | T-DEV-07 | Cover or dirty the reference panel | A7 | X10 | T | 2 | 3 | High | SR-19, SR-28 | E-02 | Medium: a person has to look |
@@ -439,7 +439,7 @@ check itself, **High** must be settled before P1 and P2 build on it, **Medium** 
 | D-04 | High | **The database's approval rules have gaps.** With write access to the file, a rejected rotation can be set to approved without a new decision, an approved one can be moved to another device or used twice, and a disabled admin can approve. We know no way to do this through the planned API. (Evidence: tested on an in-memory copy of `schema.sql`, 12 Dec 2026.) | T-API-09, T-SUP-01 | Add triggers: status only moves forward, the device is fixed, one use, the admin is not disabled (SR-58). | P0.7, P1.5, P3.5 |
 | D-05 | High | **The relay has no design.** FR-BRK-04 and E-10 need relay commands, but no relay is in the architecture, the ACL policy or the message spec. (Evidence: search of the three files, 12 Dec 2026.) | T-DEC-05, T-DEC-06, T-DEC-07 | Decide who sends and receives a command, its topic and its signed format (SR-48, SR-49). | P0.2, P0.3, P3.6, P4.2 |
 | D-06 | High | **Resent readings would be rejected.** Devices resend buffered readings with their original time, but the default window is 5 s, so a short network cut loses that data for good. (Evidence: `simulator-devices.instructions.md`, `message-spec.md`.) | T-NET-04, T-NET-10 | Write one rule for late readings (SR-07). | P0.3, P1.4, P2.2 |
-| D-07 | High | **A sequence gap has no agreed result.** The message spec lists a gap as a reason to reject, the SRS says to detect it, and the store has no such cause. If a gap is rejected, one lost message could block a node. (Evidence: `message-spec.md`, FR-VER-04, `schema.sql`.) | T-NET-05 | Record the gap and accept the message (SR-06). | P0.3, P1.5, P2.2 |
+| D-07 | High | **Resolved by PR #50 (15 Dec 2026): gaps are now recorded, not rejected.** Kept for the record. **A sequence gap had no agreed result.** The message spec lists a gap as a reason to reject, the SRS says to detect it, and the store has no such cause. If a gap is rejected, one lost message could block a node. (Evidence: `message-spec.md`, FR-VER-04, `schema.sql`.) | T-NET-05 | Record the gap and accept the message (SR-06). | P0.3, P1.5, P2.2 |
 | D-08 | High | **Passwords cross the LAN unencrypted.** The architecture has the browser reach the API over HTTP from any machine, and no document asks for HTTPS. (Evidence: `architecture.md`, Deployment.) | T-API-04 | HTTPS, or localhost only until it exists (SR-53). | P1.7, P2.7 |
 | D-09 | Medium | **Isolation may be permanent.** Blocking a node's topic also stops the readings that would show it has recovered. (Evidence: FR-RSP-01, FR-RSP-03.) | T-TRS-03 | Keep checking an isolated node but use it for nothing (SR-34). | P2.1, P3.5 |
 | D-10 | Medium | **Attacks can be started from the dashboard.** An operator can start any saved run, while `SECURITY.md` asks for a supervising student and a tested kill switch. (Evidence: `api.md`, `SECURITY.md`.) | T-API-10 | SR-59. | P0.7, P4.7 |
