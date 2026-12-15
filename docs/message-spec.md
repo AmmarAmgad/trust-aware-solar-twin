@@ -105,16 +105,27 @@ reference panels use different keys (decision 0003); a key never crosses between
 The store must never confuse a reading from a new boot with a replayed old one, so the sequence is scoped to a boot:
 
 - Each boot draws a fresh random 64-bit `boot_id`. `seq` starts at `1` and increases by at least 1 per reading.
-- The Verifier keeps, per `(site_id, device_id)`, the `boot_id` and `seq` it last accepted:
-  - same `boot_id`: accept only if `seq` is greater than the last accepted `seq`; equal or lower is a **replay**.
-  - new `boot_id`: accept from `seq=1`, provided `ts` is fresh (see timestamp rule). This is a legitimate reboot.
-  - a `boot_id` seen before that is not the current one: **replay**.
+- The Verifier keeps, per `(site_id, device_id)`, the `boot_id` and `seq` of the last message it **stored** (a
+  rejected message never moves this state, so a forged message with a huge `seq` cannot lock the real device out):
+
+| Message | Result |
+|---|---|
+| same `boot_id`, higher `seq` | accepted; any skipped numbers are reported as missed readings |
+| same `boot_id`, equal `seq` | **`duplicate`** |
+| same `boot_id`, lower `seq` | **`replay`** |
+| a `boot_id` seen before that is not the current one | **`replay`** |
+| a new `boot_id` | accepted, provided `ts` is fresh (see timestamp rule): a legitimate reboot; a first `seq` above 1 reports `seq - 1` missed |
+| the first message from a device since the gateway started | accepted; nothing reported (history unknown) |
+
+- **Gaps are detected, not rejected.** `seq` rises "by at least 1", and the firmware uses up a `seq` when a publish
+  fails, so a lost packet must not get the next good reading thrown away. `sequence_gap` stays in the reason list
+  but is **not raised in v1**.
 - `ts` freshness is what stops an old boot's payload from being replayed after a reboot; `seq` stops replays within
   a boot.
+- The state is in memory. After a gateway restart, a reading already in the store is refused by the store's unique
+  key `(site_id, device_id, boot_id, seq)` (C4) and quarantined as `duplicate`.
 
-Consequence for C4: the reading's unique key should become `(site_id, device_id, boot_id, seq)` instead of
-`(site_id, device_id, seq)`. This is flagged to P0.7 (schema owner) and P1.5 (store read/write) in the handoff; the
-schema is not edited in this task.
+These meanings were settled with the P1.5 Verifier (15 Dec 2026), which implements them.
 
 ## Timestamp rule
 
@@ -140,7 +151,7 @@ In order; the first failure wins. The quarantine cause mapping is provisional fo
 | `site_id` and `device_id` are known | `unknown_device` | `INTEGRITY_VIOLATION` |
 | HMAC matches under the device's key (`compare_digest`) | `bad_signature` | `INTEGRITY_VIOLATION` |
 | `ts` inside the window | `stale` / `future` | `COMM_FAULT` |
-| `seq`/`boot_id` accepted by the sequence rule | `replay` / `duplicate` / `sequence_gap` | `COMM_FAULT` |
+| `seq`/`boot_id` accepted by the sequence rule | `replay` / `duplicate` (`sequence_gap` not raised in v1) | `COMM_FAULT` |
 
 `trusttwin.common.message.verify` (P1.1) runs the stateless checks and raises `MessageError` with the reason
 code only: `malformed`, `unknown_device` (a `device_id` other than `main`/`reference`), `wrong_topic` (the payload
@@ -226,7 +237,7 @@ sig=066258c7899d80dacfb14464ac4a684e76de3dc2bbbbabef67c8493a26e6f39f
   integrity and authenticity of the payload via the HMAC.
 - **Controller state (physics Q1) is out of v1.** Detecting the battery-full / controller-limited gap needs an
   additive field later; that changes C1 and C4 and needs a decision record. Handed to P1.6/P4.2.
-- **Store unique key** must change to include `boot_id` (flagged to P0.7/P1.5).
+- **Store unique key** includes `boot_id`: `(site_id, device_id, boot_id, seq)`, done in P1.5.
 - **Clock sync** is assumed within the window; a bad device clock looks like a comm fault.
 - **Retained messages** on reading topics are decided in P2.1 (recommended: not retained).
 - **C5 O1/O2:** the label time basis is `ts` (int ms UTC) and the node field is `device_id`; recorded in the handoff
