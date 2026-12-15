@@ -279,7 +279,7 @@ The arrows of the component diagram, as import rules. A process is wired togethe
 |---|---|---|---|
 | `trusttwin.common` | Nothing else from `trusttwin` | Any other `trusttwin` package | `test_common_depends_on_no_other_trusttwin_package` |
 | `trusttwin.simulator` | `common` | `gateway`, `api`, `attacker` | Review |
-| `trusttwin.devices` | `common` (gets Sensor and Clock from outside) | `simulator`, `gateway`, `attacker` | Review |
+| `trusttwin.devices` | `common` (gets Sensor and Clock from outside) | `simulator`, `gateway`, `attacker` | `test_devices_depend_only_on_common`, `test_devices_have_no_clock_or_signing_code_of_their_own` |
 | `trusttwin.store` | `common` | Any other `trusttwin` package | `test_store_depends_only_on_common` |
 | `trusttwin.gateway` | `common`, `store` | `api`, `simulator`, `devices`, `attacker`, `experiments`, anything in `labels/` | `test_gateway_never_imports_ground_truth_or_its_producers`, `test_gateway_source_never_mentions_labels_folder` |
 | `trusttwin.federated` | `common`, `store`, `gateway` (feature windows C7, model) | `simulator`, `devices`, `attacker`, `labels/` | Review |
