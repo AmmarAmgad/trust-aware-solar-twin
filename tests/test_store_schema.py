@@ -93,7 +93,7 @@ def test_schema_creates_every_table(db: sqlite3.Connection) -> None:
 
 
 def test_schema_records_its_version(db: sqlite3.Connection) -> None:
-    assert db.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 3
+    assert db.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 4
 
 
 def test_creating_twice_is_safe_and_keeps_data(db: sqlite3.Connection) -> None:

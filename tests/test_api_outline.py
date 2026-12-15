@@ -110,6 +110,18 @@ def test_starting_work_needs_at_least_operator() -> None:
         assert all(rank(plain(r["Minimum role"])) >= rank("operator") for r in starts)
 
 
+def test_attack_runs_are_admin_only_and_plain_runs_refuse_attacks() -> None:
+    # Threat model D-10, SR-59: an operator cannot start an attack run from the dashboard.
+    attack = [r for r in ENDPOINTS if plain(r["Path"]) == "/api/v1/experiments/attack-runs"]
+    assert [plain(r["Minimum role"]) for r in attack] == ["admin"]
+    runs = [
+        r
+        for r in ENDPOINTS
+        if (r["Method"], plain(r["Path"])) == ("POST", "/api/v1/experiments/runs")
+    ]
+    assert "attacks" in runs[0]["Purpose"] and "refused" in runs[0]["Purpose"]
+
+
 def test_every_srs_right_has_a_role() -> None:
     mapped = {plain(r["Right (SRS)"]).lower(): plain(r["Minimum role"]) for r in RIGHTS}
     assert set(mapped) == SRS_RIGHTS

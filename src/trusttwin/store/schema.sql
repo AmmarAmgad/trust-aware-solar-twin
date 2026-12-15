@@ -3,7 +3,7 @@
 -- (Clock.now_ms, C3). Tables are STRICT so a wrong type is refused instead of silently stored.
 -- Change this file only together with SCHEMA_VERSION in __init__.py and docs/design/store.md.
 
-PRAGMA user_version = 3;
+PRAGMA user_version = 4;
 
 -- Device identities (C2): one row per (site, device). Main and reference are separate rows.
 CREATE TABLE IF NOT EXISTS devices (
@@ -115,7 +115,10 @@ CREATE TABLE IF NOT EXISTS users (
 
 -- Human approvals (FR-RSP-04). The gateway writes a pending request; the API records the decision
 -- with who and when; the gateway acts only on an approved row. This table is the channel between
--- the two processes and its audit trail.
+-- the two processes and its audit trail. Version 4 (gate P0 review, threat model D-04, SR-58): the
+-- rules below hold even for someone who can write the file or an API with a bug. A row is born
+-- pending, a decision is final and made by an active admin, what was requested and who decided are
+-- fixed, an approval is used once for its own device, and no row is ever deleted.
 CREATE TABLE IF NOT EXISTS approvals (
     id           INTEGER PRIMARY KEY,
     kind         TEXT    NOT NULL CHECK (kind IN ('key_rotation')),
@@ -129,25 +132,57 @@ CREATE TABLE IF NOT EXISTS approvals (
     decided_ms   INTEGER,
     CHECK ((status = 'pending' AND decided_by IS NULL AND decided_ms IS NULL)
         OR (status <> 'pending' AND decided_by IS NOT NULL AND decided_ms IS NOT NULL)),
+    CHECK (decided_ms IS NULL OR decided_ms >= requested_ms),
     FOREIGN KEY (site_id, device_id) REFERENCES devices (site_id, device_id)
 ) STRICT;
 CREATE INDEX IF NOT EXISTS approvals_by_status ON approvals (status, requested_ms);
 
--- Only an admin may decide an approval (FR-API-02), even if the API forgets to check.
-CREATE TRIGGER IF NOT EXISTS approvals_admin_insert
+-- A request is born pending: only the API, through an admin, decides it.
+CREATE TRIGGER IF NOT EXISTS approvals_born_pending
 BEFORE INSERT ON approvals
-WHEN NEW.decided_by IS NOT NULL
- AND (SELECT role FROM users WHERE id = NEW.decided_by) IS NOT 'admin'
+WHEN NEW.status IS NOT 'pending'
 BEGIN
-    SELECT RAISE(ABORT, 'only an admin may decide an approval');
+    SELECT RAISE(ABORT, 'an approval starts pending');
 END;
 
+-- Only an active admin may decide an approval (FR-API-02), even if the API forgets to check. It
+-- fires when the decider is set, so disabling the admin later does not undo their decision.
 CREATE TRIGGER IF NOT EXISTS approvals_admin_update
 BEFORE UPDATE OF decided_by ON approvals
-WHEN NEW.decided_by IS NOT NULL
- AND (SELECT role FROM users WHERE id = NEW.decided_by) IS NOT 'admin'
+WHEN NEW.decided_by IS NOT NULL AND NEW.decided_by IS NOT OLD.decided_by
+ AND NOT EXISTS (
+     SELECT 1 FROM users WHERE id = NEW.decided_by AND role = 'admin' AND disabled = 0)
 BEGIN
-    SELECT RAISE(ABORT, 'only an admin may decide an approval');
+    SELECT RAISE(ABORT, 'only an active admin may decide an approval');
+END;
+
+-- A decision is final: pending -> approved | rejected, approved -> executed, nothing else.
+CREATE TRIGGER IF NOT EXISTS approvals_status_forward
+BEFORE UPDATE OF status ON approvals
+WHEN NEW.status IS NOT OLD.status
+ AND NOT ((OLD.status = 'pending' AND NEW.status IN ('approved', 'rejected'))
+       OR (OLD.status = 'approved' AND NEW.status = 'executed'))
+BEGIN
+    SELECT RAISE(ABORT, 'an approval decision is final');
+END;
+
+-- What was requested never changes, and once decided, neither does who decided or when.
+CREATE TRIGGER IF NOT EXISTS approvals_fixed_fields
+BEFORE UPDATE ON approvals
+WHEN NEW.id IS NOT OLD.id OR NEW.kind IS NOT OLD.kind OR NEW.site_id IS NOT OLD.site_id
+  OR NEW.device_id IS NOT OLD.device_id OR NEW.requested_ms IS NOT OLD.requested_ms
+  OR NEW.reason IS NOT OLD.reason
+  OR (OLD.decided_by IS NOT NULL
+      AND (NEW.decided_by IS NOT OLD.decided_by OR NEW.decided_ms IS NOT OLD.decided_ms))
+BEGIN
+    SELECT RAISE(ABORT, 'an approval request and its decision are fixed');
+END;
+
+-- The table is the audit trail of human decisions: rows are never deleted.
+CREATE TRIGGER IF NOT EXISTS approvals_never_deleted
+BEFORE DELETE ON approvals
+BEGIN
+    SELECT RAISE(ABORT, 'approvals are an audit trail and are never deleted');
 END;
 
 -- Autonomous response actions with their reason (C10 is P3.5's: the action list is provisional).
@@ -165,7 +200,12 @@ CREATE TABLE IF NOT EXISTS response_actions (
 ) STRICT;
 CREATE INDEX IF NOT EXISTS response_by_device_time ON response_actions (site_id, device_id, ts_ms);
 
--- A key rotation needs an approved request for the same device (FR-RSP-04).
+-- An approval is used once: at most one rotate_key per approval (SR-58).
+CREATE UNIQUE INDEX IF NOT EXISTS response_one_rotation_per_approval
+ON response_actions (approval_id) WHERE action = 'rotate_key';
+
+-- A key rotation needs an approved request for the same device (FR-RSP-04). The gateway logs the
+-- rotate_key action first, then sets the approval to executed.
 CREATE TRIGGER IF NOT EXISTS rotate_key_needs_approval
 BEFORE INSERT ON response_actions
 WHEN NEW.action = 'rotate_key'

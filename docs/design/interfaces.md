@@ -1,6 +1,8 @@
 # Shared interfaces: KeyProvider, Sensor, Clock, trust gate (contracts C2, C3, C9)
 
-Task P0.7. Version 1, 12 Dec 2026. Status: **draft**. Handoff: [`../handoff/P0/P0.7.md`](../handoff/P0/P0.7.md).
+Task P0.7. Version 2, 15 Dec 2026 (version 1: 12 Dec 2026). Status: **draft**. Version 2: `SensorSample.power_w`
+(physics Q12), and the gate P0 review's state-diagram notes (an isolated node is still checked, SR-34; the approval
+rules of store version 4, SR-58). Handoff: [`../handoff/P0/P0.7.md`](../handoff/P0/P0.7.md).
 
 These interfaces live in `trusttwin.common` and are what the rest of the system is written against, so the Python
 devices, the emulated ESP32 boards and the real boards in P6 can replace each other without changing the gateway
@@ -189,7 +191,7 @@ stateDiagram-v2
     isolated --> suspect : score 40 or above (P3.4 may hold)
     isolated --> normal : score 70 or above (P3.4 may hold)
     note right of normal : trust_gate passes only here
-    note right of isolated : response blocks the topic and continues on twin estimates (P3.5)
+    note right of isolated : data used for nothing; still checked so it can recover (SR-34, P3.5)
 ```
 
 ### Key-rotation approval
@@ -204,6 +206,6 @@ stateDiagram-v2
     approved --> executed : gateway rotates the key, logs rotate_key
     rejected --> [*]
     executed --> [*]
-    note right of pending : only an admin may decide (schema trigger)
-    note right of executed : rotate_key without an approved row is refused (schema trigger)
+    note right of pending : born pending; only an active admin decides; a decision is final (schema triggers)
+    note right of executed : one rotate_key per approval, same device; rows never deleted (schema)
 ```
