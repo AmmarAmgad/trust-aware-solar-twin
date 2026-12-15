@@ -308,7 +308,7 @@ has none yet.
 | SR-02 | From P2.1 the broker has no plaintext and no anonymous listener, and every device checks the broker's certificate before it sends anything. | P2.1, P2.8 | FR-BRK-01 |
 | SR-03 | A message whose signature does not verify with the key of the device it names is rejected as `bad_signature`, whatever topic or connection it came from. | P1.1, P1.5 | FR-VER-01 |
 | SR-04 | A message that was already accepted, or is older than the last accepted one of that device, is never accepted again, including after the gateway or the device restarts. | P0.3, P2.2 | FR-VER-02 |
-| SR-05 | A message whose timestamp is outside the window, in the past or the future, is rejected as `timestamp_out_of_window` and changes no stored sequence or time. | P0.3, P2.2 | FR-VER-03 |
+| SR-05 | A message whose timestamp is outside the window, in the past or the future, is rejected as `stale` or `future` and changes no stored sequence or time. | P0.3, P2.2 | FR-VER-03 |
 | SR-06 | A gap in a device's sequence numbers, or silence longer than a configured time, is recorded as a communication fault, and the missing period never counts as normal. | P0.3, P2.2 | FR-VER-04 |
 | SR-07 | Readings resent after a link loss follow one written rule (stored as late, or rejected), and never change the current trust state. | P0.3, P2.2 | new |
 | SR-08 | A message that does not match the format exactly (unknown, missing or repeated field, wrong type, NaN or Infinity, over the size limit) is rejected as `malformed`, and the gateway keeps running. | P1.1, P1.5 | FR-VER-05 |

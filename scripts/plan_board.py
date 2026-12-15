@@ -42,6 +42,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import io
 import json
 import re
 import socket
@@ -693,6 +694,11 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("contract")
     c.add_argument("status", choices=("draft", "frozen"))
     args = ap.parse_args(argv)
+    # The board holds non-ASCII text (P0.6's "10 W ↔ 100 W"). A Windows console or pipe defaults to
+    # cp1252, which cannot encode it and made `show` crash; write UTF-8 whatever the default is.
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, io.TextIOWrapper):
+            stream.reconfigure(encoding="utf-8")
 
     if args.cmd == "serve":
         serve(args.port, open_browser=args.open)
