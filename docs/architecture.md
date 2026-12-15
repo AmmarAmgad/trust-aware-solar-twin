@@ -15,10 +15,14 @@ P0.7's, and the threat catalogue is P0.4's.
   Only federated learning runs one client per site, so raw data never leaves its site's client.
 - **Devices are swappable:** Python devices, ESP32-S3 firmware in emulation, and real boards (P6) all publish
   the same signed message (C1) to the same broker. The gateway does not change between them.
-- **The browser** runs the React dashboard on any machine on the LAN and talks only to the API.
-- **Ground truth stays out:** the simulator writes each run's labels file (C5, format in `labels/README.md`) into
-  the run's folder `experiments/runs/<experiment>/`, apart from the readings; only the experiment runner reads it,
-  at evaluation time. The gateway never does.
+- **The browser** runs the React dashboard and talks only to the API. Until P2.7 adds HTTPS the API listens on
+  localhost, so the browser runs on the gateway laptop; after that other machines on the LAN connect over HTTPS only
+  (NFR-SEC-24, threat model D-08).
+- **Ground truth stays out:** the simulator writes each run's labels file (C5, format in `labels/README.md`) and
+  the true plant state (`plant-truth.csv`) into the run's folder `experiments/runs/<experiment>/`, apart from the
+  readings; only the experiment runner reads them, at evaluation time. The gateway never does.
+- **One actuator:** a load relay on the main node, switched by the energy scheduler through a signed command over
+  the broker (FR-BRK-04). Its topic, message and safe state are still open ([Open design questions](#open-design-questions)).
 
 ## Component diagram
 
@@ -45,10 +49,11 @@ flowchart TB
     BRIDGE["Bridge (C17)"]
     FW["Firmware on emulated<br/>or real ESP32-S3"]
     ATK["Attacker client<br/>localhost only"]
+    RELAY["Load relay<br/>on the main node"]
   end
 
   subgraph TRUTH["Ground truth (evaluation only)"]
-    LABELS[("labels file (C5)<br/>experiments/runs/")]
+    LABELS[("labels file (C5), plant-truth.csv<br/>experiments/runs/")]
     RUNNER["Experiment runner"]
   end
 
@@ -98,12 +103,13 @@ flowchart TB
   TRUST -- "gate (C9)" --> RSP & CLEAN & ENERGY
   METEO --> CLEAN
   RSP -. "isolate a topic" .-> BROKER
+  ENERGY -. "signed load command" .-> BROKER -. "gateway commands only" .-> FW -. "switches" .-> RELAY
   STORE -- "feature windows (C7)" --> FED -- "global model" --> CLS
   STORE --> API
   API -. "approval decisions" .-> STORE
   STORE -. "approved rotations (C10)" .-> RSP
   API --> AST -- "snapshot only" --> GEMINI
-  API <-- "HTTP/JSON" --> WEB
+  API <-- "HTTP/JSON, localhost until HTTPS (P2.7)" --> WEB
   RUNNER -. "drives" .-> SIM & ATK
   LABELS --> RUNNER
 ```
@@ -119,11 +125,11 @@ assistant and the experiment runner (§5) have theirs too. "Runs on" names the m
 | Plant simulator | Plant simulator | `trusttwin.simulator` | Gateway laptop, plant process | device-main, device-reference (gives them values); Bridge; the run's labels file in `experiments/runs/` (writes) | In-process Sensor and Clock (C3); label files (C5); reads the PVGIS files | P1.3, P2.4 |
 | device-main | Devices | `trusttwin.devices` | Gateway laptop, plant process; one per site | Mosquitto broker | MQTT publish of signed message v1 (C1) with its own key (C2), certificate and topic scope | P1.4 |
 | device-reference | Devices | `trusttwin.devices` | Gateway laptop, plant process; one per site | Mosquitto broker | Same as device-main with a separate key, certificate and topic scope (hard rule 3) | P1.4 |
-| Firmware | Virtual hardware | `hardware/firmware/` | Emulated ESP32-S3 in Wokwi or esp32sim; real boards from P6 | Mosquitto broker; reads the emulated or real INA226 and DS18B20 | MQTT publish of the same message v1 (C1); `SIM-ONLY` keys in emulation, provisioned keys on real boards (P6.4) | P0.8, P1.8, P2.8, P6.2–P6.5 |
+| Firmware | Virtual hardware | `hardware/firmware/` | Emulated ESP32-S3 in Wokwi or esp32sim; real boards from P6 | Mosquitto broker; reads the emulated or real INA226 and DS18B20; on the main node, switches the Load relay | MQTT publish of the same message v1 (C1); `SIM-ONLY` keys in emulation, provisioned keys on real boards (P6.4) | P0.8, P1.8, P2.8, P6.2–P6.5 |
 | Emulators | Virtual hardware | `hardware/wokwi/`, `hardware/esp32sim/` | Gateway laptop until P2.1; any developer PC on the LAN once the broker has TLS | Firmware (runs it); Bridge (sensor values in); Mosquitto broker (network out) | Emulated I2C and 1-Wire sensors; emulated Wi-Fi to the broker | P0.8, P1.8 |
 | Bridge | Virtual hardware | `hardware/bridge/` (proposed) | Gateway laptop, bridge process | Plant simulator (values and simulated time in); Emulators (sensor values out) | Hardware bridge feed (C17) | P1.8, P3.8 |
-| Mosquitto broker | Broker | `broker/` | Gateway laptop, mosquitto process | Every device and firmware node, the Verifier, the Attacker client, Autonomous response | MQTT; localhost only until P2.1, then a self-signed CA, mutual TLS and per-topic ACLs (C16) | P2.1 |
-| Verifier | Verifier + quarantine | `trusttwin.gateway` | Gateway laptop, gateway process | Mosquitto broker (subscribes); Quarantine log; Reading store; Trust score + gate | MQTT in; one KeyProvider (C2) per device identity; in-process calls out | P1.5, P2.2 |
+| Mosquitto broker | Broker | `broker/` | Gateway laptop, mosquitto process | Every device and firmware node, the Verifier, the Attacker client, Autonomous response, Decisions: energy scheduler (load commands out to the main node) | MQTT; localhost only until P2.1, then a self-signed CA, mutual TLS and per-topic ACLs (C16) | P2.1 |
+| Verifier | Verifier + quarantine | `trusttwin.gateway` | Gateway laptop, gateway process | Mosquitto broker (subscribes); Quarantine log; Reading store; Trust score + gate | MQTT in; one KeyProvider (C2) per device identity; in-process calls out. Notes the connection each message came over, so a reject counts against a node only if it came over that node's own connection (NFR-SEC-17, D-03) | P1.5, P2.2 |
 | Quarantine log | Verifier + quarantine | `trusttwin.gateway` (decides); `trusttwin.store.records` (writes and reads) | Gateway laptop, gateway process; rows in the SQLite file | Verifier (writes); API (reads) | Rejected message with its cause, stored in the reading store (C4) | P1.5, P2.2 |
 | Reading store | API + dashboard | `trusttwin.store` (schema and connection; `records` writes and reads readings and quarantine); file under `data/` | Gateway laptop, one SQLite file | Gateway components (write and read); API (reads; records approvals and users); Federated learning (read); Experiment runner (read) | SQLite tables (C4, [`design/store.md`](design/store.md)); the `approvals` table carries key-rotation approvals from the API to Autonomous response | P0.7, P1.5 |
 | Digital twin | Digital twin + CUSUM | `trusttwin.gateway` | Gateway laptop, gateway process | Reading store; PVGIS weather; CUSUM; Soiling forecast | pvlib model of the main panel; residual per window (C6) | P1.6 |
@@ -131,22 +137,23 @@ assistant and the experiment runner (§5) have theirs too. "Runs on" names the m
 | Reference witness | Reference witness | `trusttwin.gateway` | Gateway laptop, gateway process | Reading store (main and reference readings of one site); Classifier; Trust score + gate | Isc-normalised comparison and V/I/P check (hard rule 8); evidence record (C6) | P2.5 |
 | Classifier | AI diagnosis | `trusttwin.gateway` | Gateway laptop, gateway process | Evidence from CUSUM and Reference witness; Trust score + gate; Reading store; Federated learning (global model in) | Feature window (C7) in; diagnosis with UNKNOWN, conformal set and SHAP (C8) out; model files on disk | P3.1, P3.2, P3.3 |
 | Trust score + gate | Trust score | `trusttwin.gateway` (score); `trusttwin.common` (states and gate) | Gateway laptop, gateway process | Verifier, CUSUM, Reference witness, Classifier (in); Autonomous response, Decisions: cleaning, Decisions: energy scheduler, Reading store (out) | Trust state 0–100, normal / suspect / isolated, and the gate (C9, [`design/interfaces.md`](design/interfaces.md)) | P0.7, P3.4 |
-| Autonomous response | — (plan §2.2) | `trusttwin.gateway` | Gateway laptop, gateway process | Trust score + gate; Mosquitto broker (isolates a topic); Reading store (approvals in, from the API) | Response and approval API (C10); key rotation waits for a human approval from the API | P3.4, P3.5 |
+| Autonomous response | — (plan §2.2) | `trusttwin.gateway` | Gateway laptop, gateway process | Trust score + gate; Mosquitto broker (isolates a topic); Reading store (approvals in, from the API) | Response and approval API (C10); key rotation waits for a human approval from the API. How to isolate without blocking the readings that show recovery is open (D-09) | P3.4, P3.5 |
 | Soiling forecast | — (plan §2.2) | `trusttwin.gateway` | Gateway laptop, gateway process | Digital twin and CUSUM (in); Decisions: cleaning (out) | Soiling rate and days until cleaning pays off (C11) | P3.7 |
 | Decisions: cleaning | — (plan §2.2) | `trusttwin.gateway` | Gateway laptop, gateway process | Soiling forecast; Trust score + gate; Open-Meteo; Reading store | In-process; HTTPS to Open-Meteo; prices from the experiment config (C14) | P4.1 |
-| Decisions: energy scheduler | — (plan §2.2) | `trusttwin.gateway` | Gateway laptop, gateway process | Trust score + gate; battery and load model; Reading store | In-process; acts on trusted forecasts only (hard rule 9) | P4.2 |
+| Decisions: energy scheduler | — (plan §2.2) | `trusttwin.gateway` | Gateway laptop, gateway process | Trust score + gate; battery and load model; Reading store; Mosquitto broker (commands to the Load relay) | In-process; acts on trusted forecasts only (hard rule 9); signed load command over MQTT (format open) | P4.2 |
+| Load relay | — (FR-BRK-04, threat model D-05) | `hardware/firmware/` (switching on the main node); `trusttwin.simulator` (modelled in Python runs) | Main node: emulated ESP32-S3, real board from P6; the plant process in Python runs | Decisions: energy scheduler (commands in, through the broker); the site's load | Signed command from the gateway only (FR-BRK-04) on a command topic; safe state by itself when it loses the gateway (NFR-SEC-22). Topic, format and safe state are open: P0.3 (C1, C16), P4.2, P4.8 | P4.2, P4.8 |
 | Federated learning | — (plan §2.2) | `trusttwin.federated` | Gateway laptop: one Flower server process and one client process per site | Reading store (each client reads only its own site's feature windows); server and clients with each other; Classifier (global model) | Flower over localhost; model weights, `site_id` and round only (C15); median and trust-weighted aggregation | P4.3, P4.4 |
-| API | API + dashboard | `trusttwin.api` | Gateway laptop, API process (FastAPI) | Reading store (reads; writes approval decisions); Frontend; Chat panel; Assistant | HTTP/JSON with login and roles (C12, [`design/api.md`](design/api.md)); SQLite through `trusttwin.store` | P1.7, P2.7 |
-| Frontend | API + dashboard | `web/` | Browser on any machine on the LAN | API only | HTTP/JSON (C12); never receives keys | P1.7, P2.7, P4.5, P4.8 |
+| API | API + dashboard | `trusttwin.api` | Gateway laptop, API process (FastAPI) | Reading store (reads; writes approval decisions); Frontend; Chat panel; Assistant | HTTP/JSON with login and roles (C12, [`design/api.md`](design/api.md)); listens on localhost until P2.7 adds HTTPS (NFR-SEC-24); SQLite through `trusttwin.store` | P1.7, P2.7 |
+| Frontend | API + dashboard | `web/` | Browser on the gateway laptop; on other LAN machines over HTTPS from P2.7 | API only | HTTP/JSON (C12); never receives keys | P1.7, P2.7, P4.5, P4.8 |
 | Assistant | — (plan §2.3) | `trusttwin.api` | Gateway laptop, API process | Reading store (builds the snapshot); Gemini; Chat panel through the API | Numbers-only snapshot (C13) over HTTPS to Gemini; key in the server's `.env`; never triggers actions | P4.6 |
-| Chat panel | — (plan §2.3) | `web/` | Browser on any machine on the LAN | Assistant, through the API | HTTP/JSON (C12) | P4.6 |
+| Chat panel | — (plan §2.3) | `web/` | Browser on the gateway laptop; on other LAN machines over HTTPS from P2.7 | Assistant, through the API | HTTP/JSON (C12) | P4.6 |
 | Attacker client | Attacker client | `trusttwin.attacker` | Gateway laptop, attacker process, only during an experiment | Mosquitto broker on localhost or an isolated broker; emulated boards for device attacks | MQTT with a hard rate cap, kill switch, seeded config (C14) and a log of every run (hard rule 6) | P2.3, P2.8, P3.6 |
-| Experiment runner | — (plan §5) | `experiments/` | Gateway laptop, command line | Plant simulator and Attacker client (drives them); Reading store (results); labels files (joins at evaluation); `experiments/results/` | Seeded configs (C14); runs systems A–E on the same data | P4.7 |
+| Experiment runner | — (plan §5) | `experiments/` | Gateway laptop, command line | Plant simulator and Attacker client (drives them); Reading store (results); labels and plant-truth files (joins at evaluation); `experiments/results/` | Seeded configs (C14); runs systems A–E on the same data | P4.7 |
 
 ## Deployment
 
-Everything runs on **one gateway laptop** as separate processes; only the browser, the emulators after TLS and the
-real boards sit elsewhere on the LAN. The broker listens on localhost only until P2.1 adds TLS, so until then the
+Everything runs on **one gateway laptop** as separate processes; only the emulators after TLS, the real boards and,
+once the API has HTTPS (P2.7), the browser sit elsewhere on the LAN. The broker listens on localhost only until P2.1 adds TLS, so until then the
 emulators run on the gateway laptop too.
 
 ```mermaid
@@ -174,7 +181,7 @@ flowchart TB
     B2["ESP32-S3 reference<br/>10 W panel"]
   end
 
-  BROWSER["Browser on the LAN<br/>React dashboard"]
+  BROWSER["Browser: the laptop until P2.7,<br/>then the LAN over HTTPS<br/>React dashboard"]
   CLOUD["Internet: Gemini, Open-Meteo"]
 
   P_PLANT -- "MQTT" --> P_BROKER
@@ -187,7 +194,8 @@ flowchart TB
   P_GW <--> DB
   DB --> P_API
   DB --> P_FED
-  P_API -- "HTTP/JSON" --> BROWSER
+  P_API -- "HTTP/JSON (HTTPS from P2.7)" --> BROWSER
+  P_GW -- "load commands" --> P_BROKER
   P_API -- "HTTPS, snapshot" --> CLOUD
   P_GW -- "HTTPS, forecast" --> CLOUD
   P_RUN --> P_PLANT
@@ -198,10 +206,10 @@ flowchart TB
 
 | Machine | Processes | Reached by |
 |---|---|---|
-| Gateway laptop | mosquitto, plant (simulator + Python devices), bridge, gateway, API, federated server and clients; attacker and experiment runner during experiments | Browser over HTTP; boards and emulators over MQTT (localhost until P2.1, LAN with mutual TLS after) |
+| Gateway laptop | mosquitto, plant (simulator + Python devices), bridge, gateway, API, federated server and clients; attacker and experiment runner during experiments | Browser over HTTP on localhost until P2.7, then over HTTPS from the LAN; boards and emulators over MQTT (localhost until P2.1, LAN with mutual TLS after) |
 | Developer PC | Wokwi for VS Code or esp32sim running the firmware | Its emulated boards connect out to the broker; the bridge feeds them sensor values |
-| Real boards (P6) | Firmware on two ESP32-S3 boards, one per panel, separate keys | Connect out to the broker over Wi-Fi with mutual TLS |
-| Browser | React dashboard and chat panel | Connects to the API only |
+| Real boards (P6) | Firmware on two ESP32-S3 boards, one per panel, separate keys; the main board switches the load relay | Connect out to the broker over Wi-Fi with mutual TLS |
+| Browser | React dashboard and chat panel | Connects to the API only: on the laptop until P2.7, over HTTPS after |
 | Internet | Gemini (from the API process only), Open-Meteo (from the gateway), PVGIS and GPVS-Faults (download scripts, once) | Outbound HTTPS from the laptop; nothing calls in |
 
 ## Trust boundaries
@@ -211,13 +219,13 @@ the attacks on each crossing.
 
 | Zone | What is in it | Trusted? | Crossing into the trusted side |
 |---|---|---|---|
-| Field side | Plant simulator, device-main, device-reference, Bridge, Firmware, Emulators, real boards, Attacker client | No: any message may be forged, replayed, delayed or shifted in time | Only through the broker and then the Verifier, which checks every message (C1) with the sender's own key (C2) |
+| Field side | Plant simulator, device-main, device-reference, Bridge, Firmware, Emulators, real boards, Load relay, Attacker client | No: any message may be forged, replayed, delayed or shifted in time | Only through the broker and then the Verifier, which checks every message (C1) with the sender's own key (C2) |
 | Broker | Mosquitto | Partly: it enforces who may publish where (C16) but does not check signatures | The Verifier subscribes; Autonomous response may block a topic |
 | Gateway process | Verifier to the decisions, Reading store | Yes | Decisions run only on data the trust gate passed (C9, hard rule 9) |
 | API process | API, Assistant, the Gemini key | Yes | Login and roles on every call (C12); the assistant only reads a numbers-only snapshot (C13) |
-| Browser | Frontend, Chat panel | No: user input is data, never instructions | Only HTTP/JSON to the API; it never receives a key |
+| Browser | Frontend, Chat panel | No: user input is data, never instructions | Only HTTP/JSON to the API, on localhost until HTTPS (P2.7, NFR-SEC-24); it never receives a key |
 | External services | Gemini, Open-Meteo, PVGIS | No | Answers are data; Gemini sees only the snapshot |
-| Ground truth | Labels files (C5) in `experiments/runs/`, Experiment runner | Kept apart from the gateway | Labels are joined with detector output only in `experiments/`, at evaluation (hard rule 1) |
+| Ground truth | Labels files (C5) and `plant-truth.csv` in `experiments/runs/`, Experiment runner | Kept apart from the gateway | Labels are joined with detector output only in `experiments/`, at evaluation (hard rule 1) |
 
 ## Data flow of one reading
 
@@ -236,7 +244,7 @@ flowchart LR
   S --> T["Twin residual + CUSUM<br/>reference witness (C6)"]
   T --> K["Classifier: cause or UNKNOWN,<br/>conformal set, SHAP (C8)"]
   K --> G{"Trust score + gate (C9)"}
-  Q --> G
+  Q -- "only rejects from the node's own connection (NFR-SEC-17)" --> G
   G -- "trusted" --> X["Decisions: cleaning,<br/>energy (EGP)"]
   G -- "suspect / isolated" --> R["Autonomous response<br/>down-weight, isolate,<br/>twin estimates, recover"]
   X --> S
@@ -265,6 +273,7 @@ flowchart LR
 | Experiment runner, configs, results | `experiments/` | P4.7 |
 | ESP32-S3 firmware, simulator setup (Wokwi, esp32sim) | `hardware/` | P0.8, P1.8, P2.8 |
 | Simulator → emulated sensor bridge (C17), HIL runs | `hardware/bridge/` | P1.8, P3.8 |
+| Load relay: command (energy scheduler) and switching (main node firmware) | `trusttwin.gateway`, `hardware/firmware/` | P4.2, P4.8 |
 | Real boards: bring-up, per-board keys, calibration | `hardware/` | P6.2–P6.5 |
 
 Packages that do not exist yet are created by the task that first builds them. How the gateway's modules are split
@@ -278,10 +287,10 @@ The arrows of the component diagram, as import rules. A process is wired togethe
 | Package | May import | Must never import | Checked by |
 |---|---|---|---|
 | `trusttwin.common` | Nothing else from `trusttwin` | Any other `trusttwin` package | `test_common_depends_on_no_other_trusttwin_package` |
-| `trusttwin.simulator` | `common` | `gateway`, `api`, `attacker` | Review |
+| `trusttwin.simulator` | `common` | `gateway`, `api`, `attacker` | `test_simulator_depends_only_on_common` |
 | `trusttwin.devices` | `common` (gets Sensor and Clock from outside) | `simulator`, `gateway`, `attacker` | `test_devices_depend_only_on_common`, `test_devices_have_no_clock_or_signing_code_of_their_own` |
 | `trusttwin.store` | `common` | Any other `trusttwin` package | `test_store_depends_only_on_common` |
-| `trusttwin.gateway` | `common`, `store` | `api`, `simulator`, `devices`, `attacker`, `experiments`, anything in `labels/` | `test_gateway_never_imports_ground_truth_or_its_producers`, `test_gateway_source_never_mentions_labels_folder` |
+| `trusttwin.gateway` | `common`, `store` | `api`, `simulator`, `devices`, `attacker`, `experiments`, anything in `labels/`, `plant-truth.csv` | `test_gateway_never_imports_ground_truth_or_its_producers`, `test_gateway_source_never_mentions_labels_folder`, `test_gateway_source_never_mentions_the_plant_truth_file` |
 | `trusttwin.federated` | `common`, `store`, `gateway` (feature windows C7, model) | `simulator`, `devices`, `attacker`, `labels/` | Review |
 | `trusttwin.api` | `common`, `store` (reads; writes approval decisions and users) | `gateway` (a separate process, reached through the store), `simulator`, `devices`, `attacker`, `labels/` | `test_api_reaches_the_gateway_only_through_the_store` |
 | `trusttwin.attacker` | `common` (to build messages) | `gateway`, `api` | — |
@@ -317,6 +326,16 @@ broker the Python devices use. Wokwi reaches it as `host.wokwi.internal` through
 Only the Wi-Fi name, broker host and time server differ between the two; the signing, message and sensor code is
 the same build. It speaks message format v1 (C1, [`message-spec.md`](message-spec.md)) on `twin/v1/{site_id}/{device_id}/reading`
 (C16), and reproduces the spec's test vectors.
+
+## Open design questions
+
+Found in the gate P0 review (15 Dec 2026). The architecture fixes where each piece sits; the tasks named decide how.
+
+| Question | Decided so far | Open, for |
+|---|---|---|
+| Load relay (threat model D-05) | One relay on the main node switches the site's load; the energy scheduler commands it through the broker; only the gateway may command it (FR-BRK-04); it goes to a safe state by itself when it loses the gateway (NFR-SEC-22) | Command topic and ACL (P0.3, C16; P2.1), signed command format (P0.3, C1), the safe state and the part (P4.2, P4.8, parts list) |
+| Isolation that can recover (D-09) | Isolate means the node's readings are no longer used (FR-RSP-01) | How to block a node at the broker and still see the readings that show recovery (FR-RSP-03, SR-34): P2.1, P3.5 |
+| Rejects and trust (D-03) | A reject lowers a node's trust only if it came over that node's own connection (NFR-SEC-17) | How the Verifier learns the connection's identity from the broker: P2.1, P2.2 |
 
 ## Interfaces that must not leak hardware details
 
