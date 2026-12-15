@@ -730,7 +730,9 @@ window.PLAN = {
         "C2",
         "C3",
         "C16"
-      ]
+      ],
+      "owner": "Tuqa",
+      "status": "doing"
     },
     {
       "id": "P1.5",
