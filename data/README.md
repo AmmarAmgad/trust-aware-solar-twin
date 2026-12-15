@@ -83,6 +83,14 @@ work, not this folder's.
 on 10 Dec 2026: Cairo three times, Aswan and Alexandria twice each, and again after deleting `data/` and
 re-downloading. PVGIS JSON carries no download timestamp, so the raw file is hashed as is.
 
+**Known gaps (found in P1.3).** About 45 hours per site read exactly 0 W/m² (beam and diffuse) while the sun is
+more than 10° up, with `Int` = 0. Real overcast never reads exactly zero there (the smallest real value with the sun
+that high is 11–14 W/m²), and 43 of these hours fall at the same time at all three sites, hundreds of kilometres
+apart: they are data gaps, most likely satellite outages, not weather. Most are one hour long, the longest three
+(for example 2023-03-21 07:09 and 08:09 UTC). The plant simulator refuses a day that contains one (zero with the
+sun above 5°) and names the hours; it never repairs them silently. The twin (P1.6) reads the same files and should
+treat them the same way.
+
 **Risk.** PVGIS may change or retire the 5.3 API or the SARAH3 database in a future release (PVGIS 5.1 has already
 been removed). The checksums would then fail loudly rather than give different weather; the fix is a new pin, new
 checksums and a note that results before and after the change are not comparable.
