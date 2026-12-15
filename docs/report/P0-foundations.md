@@ -38,7 +38,9 @@ Three choices shape the evaluation:
 
 **Evidence.** `tests/test_srs_traceability.py` checks in CI that every feature has requirements, every requirement
 has a verification method, a metric and an existing experiment, every experiment answers a requirement, and the
-traceability table matches the requirements. `tests/test_experiment_configs.py` checks every committed config
+traceability table matches the requirements. The table also carries each feature's component and the contracts
+(C1–C17) it owns or uses, and the test checks that every contract serves a feature, which closes the gate's
+requirement → component → contract → experiment chain. `tests/test_experiment_configs.py` checks every committed config
 against C14, including the rate cap and the broker restriction. Details: [handoff](../handoff/P0/P0.1.md).
 
 ## System architecture (P0.2)
