@@ -24,6 +24,7 @@ from trusttwin.simulator.weather import (
     site_weather,
     step_times,
 )
+from trusttwin.simulator.weather import _hold_nearest as hold_nearest
 
 ROOT = Path(__file__).resolve().parents[1]
 PLANT = load_plant()
@@ -56,6 +57,13 @@ def test_resampling_reproduces_the_hourly_values_at_their_own_times(weather_dir:
         k = times.get_loc(t.floor("min"))
         assert w.ghi[k] == pytest.approx(row["ghi"], rel=2e-3)
         assert w.temp_air[k] == pytest.approx(row["temp_air"], abs=1e-6)
+
+
+def test_low_sun_hours_take_the_nearest_valid_index_g6() -> None:
+    """G6: hours with the sun below 10 degrees take the nearest earlier usable value, and those
+    before the first usable hour take the first one."""
+    values = np.array([np.nan, np.nan, 0.8, np.nan, 0.6, np.nan, np.nan])
+    assert hold_nearest(values).tolist() == [0.8, 0.8, 0.8, 0.8, 0.6, 0.6, 0.6]
 
 
 def test_no_light_at_night_and_a_smooth_sunrise(weather_dir: Path) -> None:

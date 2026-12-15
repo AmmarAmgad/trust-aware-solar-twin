@@ -36,6 +36,20 @@ def test_readings_are_on_the_sensor_resolution(device: str, lsb_a: float) -> Non
     assert np.allclose(r.power_w / power_lsb, np.round(r.power_w / power_lsb), atol=1e-6)
 
 
+@pytest.mark.parametrize("device", ["main", "reference"])
+def test_zero_current_can_read_slightly_negative(device: str) -> None:
+    """With no current, the INA226 reads its offset plus noise, so small negative currents are real
+    readings (§11.1), not a bug. They stay within a few offset sigmas; encoders must handle them."""
+    shunt = PLANT.shunt_ohm(device)
+    bound = 5 * INA.offset_sigma_v / shunt + 4 * INA.shunt_lsb_v / shunt
+    seen_negative = False
+    for seed in range(40):
+        r = _read(device, np.zeros(200), np.full(200, 13.0), 25.0, seed=seed)
+        assert np.all(np.abs(r.current_a) <= bound)
+        seen_negative |= bool(np.any(r.current_a < 0))
+    assert seen_negative
+
+
 def test_power_is_the_sensors_own_v_times_i_not_the_true_power() -> None:
     """§11.1 step 5 and P0.7: P = reported I x reported V, quantised to the power LSB."""
     r = _read("main", [4.7156] * 20, [13.5] * 20, 40.0)

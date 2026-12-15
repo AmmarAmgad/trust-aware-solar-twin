@@ -27,8 +27,8 @@ Two choices matter for later results:
   is high. They are data gaps, not weather, so a day containing one is refused rather than silently repaired.
 - **Ground truth stays separate.** It is never mixed into the readings, as hard rule 1 requires.
 
-Six cases the physics spec leaves open, such as what a panel reports in the dark, are filled by named assumptions
-awaiting the physics owner's review.
+Ten cases the physics spec leaves open, such as what a panel reports in the dark, are filled by named assumptions
+(G1–G10) awaiting review by the physics owner, and in one case by the energy-management task.
 
 **Evidence.**
 - **Same seed, same bytes.** Two runs of the same seed write identical files byte for byte, and a test fails when

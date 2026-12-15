@@ -43,7 +43,7 @@ The one "where are we now" note. Keep it under a screen; link rather than copy. 
   check: P0.8 marked done before it (15 Dec), the check is still owed.
 - **Plant simulator (P1.3):** `uv run python -m trusttwin.simulator --config experiments/configs/p1.3-clean-day.yaml`
   gives a clean day (2023-06-20, set in `src/trusttwin/simulator/plant.yaml`) for all three sites; labels in
-  `experiments/runs/<experiment>/` (C5 `draft-2`, times in ms UTC). Six physics assumptions (G1–G6) and the battery
+  `experiments/runs/<experiment>/` (C5 `draft-2`, times in ms UTC). Ten physics assumptions (G1–G10) and the battery
   size (40 Ah vs 1200 Wh) await Tuqa / Ammar ([handoff](../docs/handoff/P1/P1.3.md)). PVGIS has zero-irradiance
   data gaps (`data/README.md`).
 - GitHub: repo `AmmarAmgad/trust-aware-solar-twin`, MIT license, going public (decision 0010); working branch `dev`

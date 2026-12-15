@@ -19,6 +19,15 @@ Three cases §10.3 leaves undefined are filled by assumptions pending P0.6 revie
   it can. Otherwise that 10 mA would pull SOC just below 1.0 every step and the controller would
   flicker between float and absorption.
 
+Three more readings of §10.4 / §10.5 are also assumptions pending P0.6 review, not stated physics:
+
+- **G7** (§10.4): the load draws constant power, so its current is P / V_batt. The spec gives the
+  load only as powers.
+- **G8** (§10.5): curtailed power is (1 - d) x V_on x I_on, what the panel would have given at the
+  switch-on point during the off part of the PWM cycle. It is reported only, outside the balance.
+- **G9** (§10.5 says "averaged over the step"): every step is solved once, at the step's weather
+  and the SOC it starts with, and those values are held for the whole step.
+
 Every step checks the per-step energy balance of §10.5 (FR-SIM-02):
 P_pv = P_wire + P_ctrl + P_batt,in + P_load,served + P_ctrl,self.
 """
@@ -140,7 +149,7 @@ class PowerSystem:
             load_served_w=load_served_w,
             self_w=self_w,
             unserved_w=demand - load_served_w if not self.load_connected else 0.0,
-            curtailed_w=(1.0 - duty) * v_on * i_on,
+            curtailed_w=(1.0 - duty) * v_on * i_on,  # G8
             soc_after=self.soc,
             balance_residual=abs(residual) / scale if scale > 0 else 0.0,
             on_curve_error_a=on_curve,
@@ -165,7 +174,7 @@ class PowerSystem:
         i_self: float,
         voc: float,
     ):
-        i_load = p_load / v_held
+        i_load = p_load / v_held  # G7: constant-power load
         needed = accepted + i_load + i_self
         i_on, v_on = self._solve_at_battery_voltage(main, v_held)
         if i_on <= needed:  # G2: the panel cannot hold the battery at the set voltage
@@ -218,7 +227,10 @@ class PowerSystem:
             self.load_connected = True
 
     def _update_soc(self, i_batt: float, dt_s: float) -> None:
-        """SOC += (eta_c I_chg - I_dis / eta_d) dt / C, clipped to [0, 1] (§10.2)."""
+        """SOC += (eta_c I_chg - I_dis / eta_d) dt / C, clipped to [0, 1] (§10.2).
+
+        The step's current is held for all of dt (G9).
+        """
         b = self.battery
         charge = i_batt * b.charge_efficiency if i_batt > 0 else i_batt / b.discharge_efficiency
         self.soc = min(1.0, max(0.0, self.soc + charge * dt_s / 3600.0 / b.capacity_ah))

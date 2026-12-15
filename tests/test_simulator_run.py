@@ -123,8 +123,49 @@ def test_one_sites_readings_do_not_depend_on_which_other_sites_run(weather_dir: 
         assert np.array_equal(a.current_a, b.current_a) and np.array_equal(a.voltage_v, b.voltage_v)
 
 
+def test_a_two_day_run_is_continuous_and_carries_the_battery_over(weather_dir: Path) -> None:
+    day = simulate(
+        experiment_from_mapping(config(sites=["cairo"], duration_days=2)), PLANT, weather_dir
+    )
+    steps = 2 * 144
+    assert len(day.times_ms) == steps
+    assert set(np.diff(day.times_ms).tolist()) == {600_000}
+    power = day.sites["cairo"].power
+    assert len(power) == steps
+    assert power[0].soc_after != power[143].soc_after != power[-1].soc_after
+    again = simulate(
+        experiment_from_mapping(config(sites=["cairo"], duration_days=2)), PLANT, weather_dir
+    )
+    a, b = day.sites["cairo"].devices["main"], again.sites["cairo"].devices["main"]
+    assert np.array_equal(a.readings.current_a, b.readings.current_a)
+
+
+@pytest.mark.parametrize(
+    "typed",
+    [
+        ROOT / "experiments" / "configs" / "p1.3-clean-day.yaml",
+        Path("experiments/configs/p1.3-clean-day.yaml"),
+        Path("experiments/configs/../configs/p1.3-clean-day.yaml"),
+    ],
+)
+def test_the_config_is_recorded_relative_to_the_repository(typed: Path, monkeypatch) -> None:
+    monkeypatch.chdir(ROOT)
+    assert cli.config_label(typed, ROOT) == "experiments/configs/p1.3-clean-day.yaml"
+
+
+def test_cli_refuses_a_config_outside_the_repository(tmp_path, monkeypatch, capsys) -> None:
+    monkeypatch.setattr(cli, "git_state", lambda: (COMMIT, False, ROOT))
+    outside = tmp_path / "c.yaml"
+    outside.write_text(
+        (ROOT / "experiments/configs/p1.3-clean-day.yaml").read_text("utf-8"), "utf-8"
+    )
+    assert cli.main(["--config", str(outside), "--out", str(tmp_path / "out")]) == 2
+    assert "outside the repository" in capsys.readouterr().err
+    assert not (tmp_path / "out").exists()
+
+
 def test_cli_writes_the_run_and_records_the_commit(weather_dir, tmp_path, monkeypatch) -> None:
-    monkeypatch.setattr(cli, "git_state", lambda: (COMMIT, False))
+    monkeypatch.setattr(cli, "git_state", lambda: (COMMIT, False, ROOT))
     cfg = ROOT / "experiments" / "configs" / "p1.3-clean-day.yaml"
     code = cli.main(
         ["--config", str(cfg), "--weather-dir", str(weather_dir), "--out", str(tmp_path)]
@@ -134,13 +175,14 @@ def test_cli_writes_the_run_and_records_the_commit(weather_dir, tmp_path, monkey
     assert (out / READINGS_FILE).exists() and (out / TRUTH_FILE).exists()
     meta = json.loads((out / "run.json").read_text(encoding="utf-8"))
     assert (meta["git_commit"], meta["dirty_worktree"], meta["steps"]) == (COMMIT, False, 1440)
-    assert meta["pending_assumptions"] == ["G1", "G2", "G3", "G4", "G5", "G6"]
+    assert meta["config"] == "experiments/configs/p1.3-clean-day.yaml"  # typed as an absolute path
+    assert meta["pending_assumptions"] == [f"G{n}" for n in range(1, 11)]
     labels = json.loads((out / "p1.3-clean-day.labels.jsonl").read_text(encoding="utf-8"))
     assert labels["git_commit"] == COMMIT
 
 
 def test_cli_refuses_uncommitted_code_unless_allowed(weather_dir, tmp_path, monkeypatch, capsys):
-    monkeypatch.setattr(cli, "git_state", lambda: (COMMIT, True))
+    monkeypatch.setattr(cli, "git_state", lambda: (COMMIT, True, ROOT))
     cfg = ROOT / "experiments" / "configs" / "p1.3-clean-day.yaml"
     args = ["--config", str(cfg), "--weather-dir", str(weather_dir), "--out", str(tmp_path)]
     assert cli.main(args) == 2
@@ -151,7 +193,7 @@ def test_cli_refuses_uncommitted_code_unless_allowed(weather_dir, tmp_path, monk
 
 
 def test_cli_refuses_a_config_with_faults(tmp_path, monkeypatch, capsys) -> None:
-    monkeypatch.setattr(cli, "git_state", lambda: (COMMIT, False))
+    monkeypatch.setattr(cli, "git_state", lambda: (COMMIT, False, ROOT))
     cfg = ROOT / "experiments" / "configs" / "_example.yaml"
     assert cli.main(["--config", str(cfg), "--out", str(tmp_path)]) == 2
     assert "P2.4" in capsys.readouterr().err

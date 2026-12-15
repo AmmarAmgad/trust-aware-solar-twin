@@ -88,7 +88,7 @@ load:                               # §10.4, local time Africa/Cairo, PLACEHOLD
   parts:
     - {name: router, power_w: 8.0, start_hour: 0, end_hour: 24}
     - {name: lights, power_w: 20.0, start_hour: 18, end_hour: 23}
-    - {name: nodes, power_w: 1.0, start_hour: 0, end_hour: 24}
+    - {name: nodes, power_w: 1.0, start_hour: 0, end_hour: 24}   # G10: not exempt from disconnect (Q4, P4.8)
   disconnect_soc: 0.5
   reconnect_soc: 0.6
 

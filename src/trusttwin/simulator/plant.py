@@ -47,7 +47,9 @@ from trusttwin.simulator.weather import (
     step_times,
 )
 
-ASSUMPTIONS = ("G1", "G2", "G3", "G4", "G5", "G6")  # pending P0.6 review; see the P1.3 handoff
+# Spec gaps filled by assumptions, not stated physics; see the P1.3 handoff. G1-G9 await P0.6
+# (physics) review; G10 is physics Q4, a P4.8 decision.
+ASSUMPTIONS = ("G1", "G2", "G3", "G4", "G5", "G6", "G7", "G8", "G9", "G10")
 READINGS_FILE, TRUTH_FILE, RUN_FILE = "readings.csv", "plant-truth.csv", "run.json"
 
 
@@ -130,7 +132,11 @@ def simulate(experiment: Experiment, plant: Plant, weather_dir: Path) -> PlantDa
 
 
 def load_demand(times: pd.DatetimeIndex, load: Load) -> NDArray[np.float64]:
-    """Load power wanted at each step, by local wall-clock time (§10.4, Africa/Cairo with DST)."""
+    """Load power wanted at each step, by local wall-clock time (§10.4, Africa/Cairo with DST).
+
+    Every part, the nodes' 1 W included, is one load and goes off together at the low-voltage
+    disconnect: assumption G10. Whether the nodes are exempt is physics Q4, open for P4.8.
+    """
     local = times.tz_convert(ZoneInfo(load.timezone))
     hour = local.hour + local.minute / 60.0 + local.second / 3600.0
     demand = np.zeros(len(times))

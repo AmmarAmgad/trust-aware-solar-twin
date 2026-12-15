@@ -1,8 +1,8 @@
 """Panel, battery, controller and load (physics §5, §6, §10).
 
 Known answers come from the spec itself: the fitted single-diode parameters of §6.1 and the worked
-example of §8.3. Assumptions G1-G4 (pending P0.6 review) are pinned here, so a change to any of
-them is a visible test change, not a silent one.
+example of §8.3. Assumptions G1-G4 and G7 (pending P0.6 review) are pinned here, so a change to
+any of them is a visible test change, not a silent one.
 """
 
 from __future__ import annotations
@@ -51,6 +51,25 @@ def test_darkness_gives_no_current_and_no_crash_g1() -> None:
     assert shorted_current(REF.at(0.0, 20.0), 0.1) == 0.0
     dim = MAIN.at(0.5, 20.0)  # open-circuit voltage below the battery: reverse current blocked
     assert dim.current(20.0) == 0.0
+
+
+def test_a_panel_giving_no_current_reads_its_open_circuit_voltage_g1() -> None:
+    """G1: when the panel's open-circuit voltage is below the battery, no current flows and the
+    node measures the panel's own open-circuit voltage; in full darkness that is 0 V."""
+    dim = MAIN.at(0.001, 20.0)  # open-circuit voltage about 11 V, below the 12.5 V battery
+    step = _system(0.7).step(dim, temp_air=20.0, load_demand_w=9.0, dt_s=60.0)
+    assert step.i_main == 0.0 and step.pv_w == 0.0
+    assert step.v_main == pytest.approx(dim.open_circuit_voltage()) and step.v_main > 0.0
+    dark = _system(0.7).step(MAIN.at(0.0, 20.0), temp_air=20.0, load_demand_w=9.0, dt_s=60.0)
+    assert (dark.i_main, dark.v_main) == (0.0, 0.0)
+
+
+def test_the_load_draws_constant_power_g7() -> None:
+    """G7: the load's current is its power over the battery voltage, at any SOC."""
+    for soc in (0.6, 0.8):
+        step = _system(soc).step(MAIN.at(0.0, 20.0), temp_air=20.0, load_demand_w=28.0, dt_s=60.0)
+        assert step.i_load * step.v_batt == pytest.approx(28.0)
+        assert step.load_served_w == pytest.approx(28.0)
 
 
 def test_cell_temperature_section_5() -> None:

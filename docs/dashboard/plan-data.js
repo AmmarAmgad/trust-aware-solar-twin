@@ -627,6 +627,7 @@ window.PLAN = {
       "handoff": "docs/handoff/P1/P1.3.md",
       "affects": [
         "P0.6",
+        "P1.1",
         "P1.2",
         "P1.4",
         "P1.6",
