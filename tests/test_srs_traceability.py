@@ -1,9 +1,11 @@
-"""Keeps the SRS traceable to the experiments (P0.1).
+"""Keeps the SRS traceable to the components, contracts and experiments (P0.1, gate P0).
 
 P0.1 is done when every feature of plan §2 has a requirement and every requirement has a metric
-and an experiment. These tests keep that true when `docs/design/srs.md` or `docs/experiments.md`
-is edited later: a requirement pointing at an experiment that does not exist, an experiment nobody
-needs, or a traceability row that no longer matches its requirements fails CI. They parse the
+and an experiment; gate P0 asks for requirement -> component -> contract -> experiment with no
+gaps. These tests keep that true when `docs/design/srs.md`, `docs/experiments.md` or the contract
+list in `docs/plan-tasks.md` is edited later: a requirement pointing at an experiment that does not
+exist, an experiment nobody needs, a traceability row that no longer matches its requirements, its
+feature's component or the contract list, or a contract no feature uses fails CI. They parse the
 markdown tables, so keep the table layout when editing.
 """
 
@@ -15,10 +17,23 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 SRS = (ROOT / "docs" / "design" / "srs.md").read_text(encoding="utf-8")
 EXPERIMENTS = (ROOT / "docs" / "experiments.md").read_text(encoding="utf-8")
+TASKS = (ROOT / "docs" / "plan-tasks.md").read_text(encoding="utf-8")
 
 REQ_ROW = re.compile(r"^\| ((?:N?FR)-[A-Z]{3}-\d\d) \|(.*)$", re.M)
 FEATURE_ROW = re.compile(r"^\| F-(\d\d) \| .*?\| `([A-Z]{3})` \|", re.M)
-TRACE_ROW = re.compile(r"^\| [^|]+ \| ((?:N?FR)-[A-Z]{3})-\d\d–\d\d \| [^|]+ \| ([^|]+) \|$", re.M)
+# Experiments are the last cell; §7.1 has component and contracts between, §7.2 only the metrics.
+TRACE_ROW = re.compile(
+    r"^\| [^|]+ \| ((?:N?FR)-[A-Z]{3})-\d\d–\d\d \|(?: [^|]+ \|){1,3} ([^|]+) \|$", re.M
+)
+# §3: | F-01 | description | `SIM` | component | tasks |
+INVENTORY_ROW = re.compile(r"^\| (F-\d\d) \| [^|]+ \| `[A-Z]{3}` \| ([^|]+) \| [^|]+ \|$", re.M)
+# §7.1: | F-01 name | FR-SIM-01–05 | component | contracts | metrics | experiments |
+FEATURE_TRACE_ROW = re.compile(
+    r"^\| (F-\d\d) [^|]+ \| FR-[A-Z]{3}-\d\d–\d\d \| ([^|]+) \| ([^|]+) \| [^|]+ \| [^|]+ \|$", re.M
+)
+CONTRACT_ROW = re.compile(
+    r"^\| (C\d+) \| [^|]+ \| [^|]+ \| [^|]+ \| [^|]+ \| [^|]+ \| [^|]+ \|$", re.M
+)
 SCENARIO_ROW = re.compile(r"^\| (\d+) \| [^|]+ \| [a-zA-Z]+ \|", re.M)
 
 
@@ -81,3 +96,39 @@ def test_traceability_table_matches_the_requirements() -> None:
     assert {group for group, _ in table} == set(by_group)
     mismatched = [g for g, cell in table if experiments_in(cell) != by_group[g]]
     assert mismatched == []
+
+
+CONTRACTS = set(CONTRACT_ROW.findall(TASKS))
+FEATURE_TRACE = {
+    fid: (component.strip(), cell.strip())
+    for fid, component, cell in FEATURE_TRACE_ROW.findall(
+        SRS.split("### 7.1", 1)[1].split("###")[0]
+    )
+}
+
+
+def contracts_in(cell: str) -> set[str]:
+    """`C1, C2, C16` -> {"C1", "C2", "C16"}; `—` (no contract) -> an empty set."""
+    return set(re.findall(r"\bC\d+\b", cell))
+
+
+def test_every_feature_is_in_the_feature_trace_table() -> None:
+    assert len(CONTRACTS) >= 17
+    features = {fid for fid, _ in INVENTORY_ROW.findall(SRS)}
+    assert sorted(features - set(FEATURE_TRACE)) == []
+
+
+def test_feature_trace_component_matches_the_inventory() -> None:
+    inventory = {fid: component.strip() for fid, component in INVENTORY_ROW.findall(SRS)}
+    assert [f for f, (component, _) in FEATURE_TRACE.items() if component != inventory[f]] == []
+
+
+def test_feature_trace_names_only_existing_contracts() -> None:
+    for fid, (_, cell) in FEATURE_TRACE.items():
+        assert cell == "—" or contracts_in(cell), f"{fid}: write the contracts or —"
+        assert contracts_in(cell) <= CONTRACTS, f"{fid}: {sorted(contracts_in(cell) - CONTRACTS)}"
+
+
+def test_every_contract_serves_a_feature() -> None:
+    used = set().union(*(contracts_in(cell) for _, cell in FEATURE_TRACE.values()))
+    assert sorted(CONTRACTS - used, key=lambda c: int(c[1:])) == []

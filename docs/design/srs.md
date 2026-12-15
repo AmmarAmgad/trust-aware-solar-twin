@@ -568,32 +568,35 @@ logged. Requirements: NFR-REP-01–04, NFR-DAT-01, NFR-SEC-04–06, FR-VHW-02.
 
 ## 7. Traceability
 
-Plan §2 feature → requirements → metrics → experiments. The metric of each single requirement is in its row in
-§4 and §5; metric definitions are in [`experiments.md`](../experiments.md#metrics).
+Plan §2 feature → requirements → component → contracts → metrics → experiments. The component is the feature's
+§3 component ([`architecture.md`](../architecture.md)); the contracts (C1–C17, listed in
+[`plan-tasks.md`](../plan-tasks.md#cross-track-contracts)) are the ones the feature's code owns or uses, and every contract serves at
+least one feature. The metric of each single requirement is in its row in §4 and §5; metric definitions are in
+[`experiments.md`](../experiments.md#metrics).
 
 ### 7.1 Features
 
-| Feature | Requirements | Main metrics | Experiments |
-|---|---|---|---|
-| F-01 Plant simulator | FR-SIM-01–05 | Faults as configured; labels kept apart; twin error on clean days | E-01–E-04, E-16, E-23, E-25 |
-| F-02 Devices | FR-DEV-01–03 | Key separation; clean messages verify; HIL vs Python difference | E-19, E-23 |
-| F-03 Broker | FR-BRK-01–05 | Refused connections; unauthorised operations; injected commands; clean-message loss under DoS | E-05, E-09–E-11, E-23 |
-| F-04 Verifier + quarantine | FR-VER-01–06 | Attack detection rate; false-rejection rate; reject-cause accuracy | E-05–E-12, E-23 |
-| F-05 Digital twin + CUSUM | FR-TWN-01–03 | Twin NRMSE; CUSUM detection delay; false alarms per clean day | E-01, E-14, E-25 |
-| F-06 Reference witness | FR-REF-01–04 | Forgery miss rate; F1 on shading | E-02, E-04, E-08, E-23 |
-| F-07 AI diagnosis | FR-DIA-01–03 | F1 per cause (A–E) | E-01–E-04, E-23 |
-| F-08 Trust score | FR-TRS-01–03 | Attack detection rate; time to isolation; decisions on untrusted data | E-05–E-12, E-14–E-16, E-23 |
-| F-09 Attacker client | FR-ATK-01–03 | Every attack runs from its config; complete run logs | E-05–E-12, E-20, E-23 |
-| F-10 API + dashboard | FR-API-01–04 | API contract tests; wrong-role actions; views present | E-23 |
-| F-11 Virtual hardware | FR-VHW-01–04 | Test vector in emulation; HIL vs Python difference; sim-vs-real error | E-19, E-21–E-23 |
-| F-12 Predictive fault detection | FR-PFD-01–03 | Soiling-rate error; days-to-clean error; cleanings under attack | E-15, E-24 |
-| F-13 Explainable AI | FR-XAI-01–03 | SHAP on every diagnosis; complete evidence card; SHAP agreement | E-23, E-26 |
-| F-14 Uncertainty-aware diagnosis | FR-UNC-01–02 | Conformal coverage (≥ 90 %); UNKNOWN rate | E-13 |
-| F-15 Federated learning | FR-FED-01–03 | Federated F1 per method; F1 drop under poisoning; no raw data in updates | E-17, E-23 |
-| F-16 Autonomous cyber response | FR-RSP-01–04 | Time to isolation and recovery; correct-action rate; no rotation without approval | E-14, E-23 |
-| F-17 Intelligent cleaning optimization | FR-CLN-01–03 | EGP recovered; litres saved; cleanings under attack | E-15 |
-| F-18 Smart energy management | FR-ENG-01–02 | Energy cost; unserved load; rejected bad decisions | E-16 |
-| F-19 Assistant | FR-AST-01–04 | Assistant accuracy; injection success rate; nothing secret in the snapshot | E-18, E-23 |
+| Feature | Requirements | Component | Contracts | Main metrics | Experiments |
+|---|---|---|---|---|---|
+| F-01 Plant simulator | FR-SIM-01–05 | Plant simulator (`trusttwin.simulator`) | C3, C5, C14 | Faults as configured; labels kept apart; twin error on clean days | E-01–E-04, E-16, E-23, E-25 |
+| F-02 Devices | FR-DEV-01–03 | device-main, device-reference (`trusttwin.devices`, `hardware/`) | C1, C2, C3, C16 | Key separation; clean messages verify; HIL vs Python difference | E-19, E-23 |
+| F-03 Broker | FR-BRK-01–05 | Mosquitto broker (`broker/`) | C2, C16 | Refused connections; unauthorised operations; injected commands; clean-message loss under DoS | E-05, E-09–E-11, E-23 |
+| F-04 Verifier + quarantine | FR-VER-01–06 | Verifier, quarantine log (`trusttwin.gateway`) | C1, C2, C4 | Attack detection rate; false-rejection rate; reject-cause accuracy | E-05–E-12, E-23 |
+| F-05 Digital twin + CUSUM | FR-TWN-01–03 | Digital twin, CUSUM (`trusttwin.gateway`) | C3, C6 | Twin NRMSE; CUSUM detection delay; false alarms per clean day | E-01, E-14, E-25 |
+| F-06 Reference witness | FR-REF-01–04 | Reference witness (`trusttwin.gateway`) | C6 | Forgery miss rate; F1 on shading | E-02, E-04, E-08, E-23 |
+| F-07 AI diagnosis | FR-DIA-01–03 | Classifier (`trusttwin.gateway`) | C6, C7, C8 | F1 per cause (A–E) | E-01–E-04, E-23 |
+| F-08 Trust score | FR-TRS-01–03 | Trust score + gate (`trusttwin.gateway`) | C6, C9 | Attack detection rate; time to isolation; decisions on untrusted data | E-05–E-12, E-14–E-16, E-23 |
+| F-09 Attacker client | FR-ATK-01–03 | Attacker client (`trusttwin.attacker`) | C1, C2, C14, C16 | Every attack runs from its config; complete run logs | E-05–E-12, E-20, E-23 |
+| F-10 API + dashboard | FR-API-01–04 | API (`trusttwin.api`), frontend (`web/`) | C4, C12 | API contract tests; wrong-role actions; views present | E-23 |
+| F-11 Virtual hardware | FR-VHW-01–04 | Firmware, bridge (`hardware/`) | C1, C16, C17 | Test vector in emulation; HIL vs Python difference; sim-vs-real error | E-19, E-21–E-23 |
+| F-12 Predictive fault detection | FR-PFD-01–03 | Soiling forecast (`trusttwin.gateway`) | C6, C11 | Soiling-rate error; days-to-clean error; cleanings under attack | E-15, E-24 |
+| F-13 Explainable AI | FR-XAI-01–03 | Classifier, frontend | C8 | SHAP on every diagnosis; complete evidence card; SHAP agreement | E-23, E-26 |
+| F-14 Uncertainty-aware diagnosis | FR-UNC-01–02 | Classifier (`trusttwin.gateway`) | C8 | Conformal coverage (≥ 90 %); UNKNOWN rate | E-13 |
+| F-15 Federated learning | FR-FED-01–03 | Federated learning (`trusttwin.federated`) | C7, C9, C15 | Federated F1 per method; F1 drop under poisoning; no raw data in updates | E-17, E-23 |
+| F-16 Autonomous cyber response | FR-RSP-01–04 | Autonomous response (`trusttwin.gateway`) | C9, C10 | Time to isolation and recovery; correct-action rate; no rotation without approval | E-14, E-23 |
+| F-17 Intelligent cleaning optimization | FR-CLN-01–03 | Decisions: cleaning (`trusttwin.gateway`) | C9, C11 | EGP recovered; litres saved; cleanings under attack | E-15 |
+| F-18 Smart energy management | FR-ENG-01–02 | Decisions: energy scheduler (`trusttwin.gateway`) | C9 | Energy cost; unserved load; rejected bad decisions | E-16 |
+| F-19 Assistant | FR-AST-01–04 | Assistant (`trusttwin.api`), chat panel (`web/`) | C12, C13 | Assistant accuracy; injection success rate; nothing secret in the snapshot | E-18, E-23 |
 
 ### 7.2 Non-functional requirements
 
@@ -612,6 +615,7 @@ Plan §2 feature → requirements → metrics → experiments. The metric of eac
 
 Checked when this version was written: 19 features of plan §2, each with functional requirements; 96 requirements
 (67 functional, 29 non-functional), each with a verification method, a metric and an experiment that exists in
-[`experiments.md`](../experiments.md); all 26 experiments answer at least one requirement. When a requirement or an
+[`experiments.md`](../experiments.md); all 26 experiments answer at least one requirement. Each feature names its component and
+the contracts it owns or uses, and all 17 contracts serve at least one feature. When a requirement or an
 experiment changes, update its row and this table in the same PR. `tests/test_srs_traceability.py` checks all of
 this in CI, so keep the table layout when editing.
