@@ -700,7 +700,26 @@ window.PLAN = {
         "C1",
         "C2"
       ],
-      "owner": "Tasbih"
+      "owner": "Tasbih",
+      "status": "done",
+      "handoff": "docs/handoff/P1/P1.5.md",
+      "affects": [
+        "P0.7",
+        "P1.1",
+        "P1.2",
+        "P1.4",
+        "P1.6",
+        "P1.7",
+        "P1.8",
+        "P2.1",
+        "P2.2",
+        "P3.6",
+        "P5.2",
+        "C1",
+        "C2",
+        "C4",
+        "C16"
+      ]
     },
     {
       "id": "P1.6",
