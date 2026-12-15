@@ -182,7 +182,7 @@ forecast accuracy, `E-25` clean days (twin error and false alarms), `E-26` expla
 |---|---|---|---|---|---|
 | FR-VER-01 | Reject a reading whose signature does not verify. | Experiment | Tampered readings rejected (100 %) | E-06 | §2.1 |
 | FR-VER-02 | Reject replayed and duplicate readings. | Experiment | Replays and duplicates rejected (100 %) | E-07 | §2.1 |
-| FR-VER-03 | Reject a reading whose timestamp is outside a configurable window (default 5 s). | Experiment | Detection rate; false-rejection rate on clean traffic at 5 s and 30 s, and under clock shift (reported) | E-07, E-12 | §2.1, §6 |
+| FR-VER-03 | Reject a reading whose timestamp is outside a configurable window (default 5 s); the one exception is a late reading of the current boot, stored but never used for the present (NFR-SEC-08). | Experiment | Detection rate; false-rejection rate on clean traffic at 5 s and 30 s, and under clock shift (reported) | E-07, E-12 | §2.1, §6 |
 | FR-VER-04 | Detect a gap in a node's sequence numbers. | Experiment | Gaps detected (100 %) | E-07 | §2.1 |
 | FR-VER-05 | Log every rejected reading with its cause in the quarantine log; a rejected reading never reaches storage or any later stage. | Test, Experiment | Rejects logged with the right cause (reported); rejected readings stored (0) | E-05–E-12 | §2.1 |
 | FR-VER-06 | Store every accepted reading (SQLite, C4). | Test | Accepted readings stored (100 %) | E-23 | §2.1 |

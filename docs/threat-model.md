@@ -1,6 +1,6 @@
 # Threat model
 
-Task P0.4. Version 1, 12 Dec 2026. Handoff: [`handoff/P0/P0.4.md`](handoff/P0/P0.4.md).
+Task P0.4. Version 2, 15 Dec 2026 (gate P0 review; version 1: 12 Dec 2026). Handoff: [`handoff/P0/P0.4.md`](handoff/P0/P0.4.md).
 
 This document says what we protect, who may attack it, every way in we know of, and what the system must do about each
 attack. It covers the software of P0–P5 and the real boards of P6. It does not say how to build a defence: message
@@ -8,15 +8,19 @@ fields and timing rules are P0.3's ([`message-spec.md`](message-spec.md)); inter
 
 ## Summary
 
-- **96 attacks in 11 areas**, each with a security requirement and an experiment. Before any defence, 5 are
-  critical, 40 high, 40 medium and 11 low risk.
+- **97 attacks in 11 areas**, each with a security requirement and an experiment. Before any defence, 5 are
+  critical, 41 high, 40 medium and 11 low risk.
 - **78 security requirements** (`SR-nn`), each with the task that builds it. The 27 that had no
   [SRS](design/srs.md) requirement became NFR-SEC-08–34 in SRS version 2.
 - Once the defences are built, 6 attacks still leave a high risk. They are listed in
   [What stays dangerous](#what-stays-dangerous) and belong in the final report.
 - **10 problems in the current design** were found on the way ([Design findings](#design-findings)). The first three
-  let an attacker get around the trust check itself. D-07 has since been settled by PR #50, D-01 by SRS version 2, D-05 by decision 0012 and D-06 by the late-readings
-  rule in the message spec; the other six are open.
+  let an attacker get around the trust check itself. Six have since been settled in the design: D-07 by PR #50, D-01
+  and D-03 by SRS version 2, D-05 by decision 0012, D-06 by the late-readings rule in the message spec and D-08 by the
+  architecture. D-02, D-04, D-09 and D-10 are open.
+- **Gate P0 review (15 Dec 2026)** rechecked every requirement that depends on the message format against the final
+  P0.3 rules (see [Keeping this up to date](#keeping-this-up-to-date)) and added T-FRG-11, an attack the
+  missing-value rule opens.
 
 How to use it: find your task id in the "Built by" column of [Security requirements](#security-requirements), then read
 the attacks that point to those requirements.
@@ -133,7 +137,7 @@ Messages between a device and the gateway, before the attacker holds a key.
 | T-NET-01 | Publish readings without a certificate or key | A1 | X1 | S | 3 | 3 | Critical | SR-01, SR-03 | E-05 | Low: needs a stolen key |
 | T-NET-02 | Change a value in transit | A2, A6 | X1 | T | 3 | 2 | High | SR-02, SR-03 | E-06 | Low: the signature breaks |
 | T-NET-03 | Replay a captured message | A2, A6 | X1 | S | 3 | 2 | High | SR-04 | E-07 | Low |
-| T-NET-04 | Delay messages, or hold them and release them in a burst | A2, A6 | X1 | TD | 2 | 2 | Medium | SR-05, SR-07 | E-07 | Medium: the data may be lost |
+| T-NET-04 | Delay messages, or hold them and release them in a burst | A2, A6 | X1 | TD | 2 | 2 | Medium | SR-05, SR-07 | E-07 | Medium: held readings come back late (up to 15 min) and never count for the present, so a held period looks like silence |
 | T-NET-05 | Drop chosen messages to hide an event | A2, A6 | X1 | D | 2 | 2 | Medium | SR-06 | E-07 | Medium: we see that data is missing, not what it said |
 | T-NET-06 | Read the traffic | A1, A2 | X1 | I | 1 | 3 | Medium | SR-02 | E-11 | Low |
 | T-NET-07 | Send malformed input: NaN, huge numbers, wrong types, repeated fields, huge payloads | A1, A3 | X1, X2 | TD | 2 | 3 | High | SR-08, SR-14 | E-09, E-23 | Low |
@@ -175,6 +179,7 @@ The attacker holds a real key, so every signature is valid. Only physics and the
 | T-FRG-08 | With both keys: a forgery that fits the physics everywhere | A4, A5 | X2 | S | 3 | 1 | Medium | SR-19, SR-20 | E-08 | High: no honest witness is left |
 | T-FRG-09 | Change one measured field only, then sign it | A3 | X2 | T | 2 | 2 | Medium | SR-23 | E-08 | Low |
 | T-FRG-10 | Send yesterday's values again, freshly signed | A3 | X2 | S | 3 | 2 | High | SR-18, SR-24 | E-08 | Low: the sun is different today |
+| T-FRG-11 | With a key: send readings with values left empty (missing), so the physics checks have nothing to compare | A3, A5 | X2 | SD | 3 | 2 | High | SR-22, SR-27 | E-08 | Low: a reading with a missing value is not checked and never raises trust |
 
 ### 4. Device, clock and physical access (`DEV`)
 
@@ -300,8 +305,7 @@ Everything around the running system.
 ## Security requirements
 
 Each one is a statement a test can show to be true or false. "Built by" is the task that must meet it; where P0.3 is
-named, it writes the rule and the other task builds it. "SRS" is the requirement it makes precise; `new` means the SRS
-has none yet.
+named, it writes the rule and the other task builds it. "SRS" is the requirement it makes precise.
 
 | ID | Requirement | Built by | SRS |
 |---|---|---|---|
@@ -309,9 +313,9 @@ has none yet.
 | SR-02 | From P2.1 the broker has no plaintext and no anonymous listener, and every device checks the broker's certificate before it sends anything. | P2.1, P2.8 | FR-BRK-01 |
 | SR-03 | A message whose signature does not verify with the key of the device it names is rejected as `bad_signature`, whatever topic or connection it came from. | P1.1, P1.5 | FR-VER-01 |
 | SR-04 | A message that was already accepted, or is older than the last accepted one of that device, is never accepted again, including after the gateway or the device restarts. | P0.3, P2.2 | FR-VER-02 |
-| SR-05 | A message whose timestamp is outside the window, in the past or the future, is rejected as `stale` or `future` and changes no stored sequence or time. | P0.3, P2.2 | FR-VER-03 |
+| SR-05 | A message whose timestamp is outside the window, in the past or the future, is rejected as `stale` or `future` and changes no stored sequence or time. The one exception is a late reading under the message spec's rule (SR-07). | P0.3, P2.2 | FR-VER-03 |
 | SR-06 | A gap in a device's sequence numbers, or silence longer than a configured time, is recorded as a communication fault, and the missing period never counts as normal. | P0.3, P2.2 | FR-VER-04 |
-| SR-07 | Readings resent after a link loss follow one written rule (stored as late, or rejected), and never change the current trust state. | P0.3, P2.2 | NFR-SEC-08 |
+| SR-07 | Readings resent after a link loss follow one written rule (stored as late, or rejected), and never change the current trust state. | P0.3, P1.5, P2.2 | NFR-SEC-08 |
 | SR-08 | A message that does not match the format exactly (unknown, missing or repeated field, wrong type, NaN or Infinity, over the size limit) is rejected as `malformed`, and the gateway keeps running. | P1.1, P1.5 | FR-VER-05 |
 | SR-09 | Two different messages never have the same signed bytes. | P0.3, P1.1 | FR-DEV-02 |
 | SR-10 | The topic, `site_id` and `device_id` of a message name the same device, otherwise it is rejected; the last two are part of the signed bytes. | P0.3, P2.2 | FR-DEV-01, FR-DEV-02 |
@@ -330,8 +334,8 @@ has none yet.
 | SR-23 | A reading whose power does not match its voltage times its current, beyond the sensor tolerance, is flagged. | P2.5 | FR-REF-03 |
 | SR-24 | Values that stay flat or repeat an earlier day while the reference changes are flagged. | P2.5, P3.1 | FR-REF-02 |
 | SR-25 | A clock jump above a set limit, on a device or the gateway, is logged, and the source of time for each is written down. | P0.3, P2.8 | NFR-SEC-14 |
-| SR-26 | An honest device that restarts is accepted again without manual work, and repeated restarts are reported as a communication fault. | P0.3, P2.8 | NFR-SEC-15 |
-| SR-27 | A sensor that cannot be read is reported as missing, never as zero or as its last value. | P0.3, P1.8 | NFR-SEC-16 |
+| SR-26 | An honest device that restarts is accepted again without manual work, and repeated restarts are reported as a communication fault. | P0.3, P2.2, P2.8 | NFR-SEC-15 |
+| SR-27 | A sensor that cannot be read is reported as missing, never as zero or as its last value. | P0.3, P1.4, P1.8 | NFR-SEC-16 |
 | SR-28 | Shading of the main panel and of both panels are told apart, and a covered reference is reported as a problem with the reference, not with the main panel. | P2.5 | FR-REF-04 |
 | SR-29 | Each real board holds only its own key, so a stolen board exposes one node. | P6.4 | NFR-SEC-03 |
 | SR-30 | A key is rotated only after an admin approves it. Repeated proposals for one node are merged into one, with the reason shown. | P3.5 | FR-RSP-04 |
@@ -384,8 +388,9 @@ has none yet.
 | SR-77 | A downloaded dataset is used only if its checksum matches. | P0.5 | NFR-DAT-03 |
 | SR-78 | The attacker client refuses any host not on its allow list, and its rate cap and kill switch cannot be turned off by a config. | P2.3 | NFR-SEC-04, NFR-SEC-05 |
 
-27 are new: SR-07, SR-13, SR-16, SR-17, SR-21, SR-22, SR-25, SR-26, SR-27, SR-33, SR-37, SR-38, SR-40, SR-41, SR-49, SR-52, SR-53, SR-54, SR-55, SR-56, SR-57, SR-60, SR-69, SR-72, SR-73, SR-74, SR-76.
-The SRS is P0.1's, so it is unchanged; its owner decides which of these to add.
+Version 1 of this document marked 27 requirements `new`, because the SRS had none for them: SR-07, SR-13, SR-16, SR-17,
+SR-21, SR-22, SR-25, SR-26, SR-27, SR-33, SR-37, SR-38, SR-40, SR-41, SR-49, SR-52, SR-53, SR-54, SR-55, SR-56,
+SR-57, SR-60, SR-69, SR-72, SR-73, SR-74, SR-76. SRS version 2 added all 27 as NFR-SEC-08–34.
 
 ## Coverage check
 
@@ -394,7 +399,7 @@ How many attacks each way in has, per STRIDE letter. One attack can count in sev
 | Entry | Way in | S | T | R | I | D | E |
 |---|---|---|---|---|---|---|---|
 | X1 | Network → broker | 12 | 4 | – | 2 | 8 | 4 |
-| X2 | Broker → gateway | 14 | 11 | 1 | – | 9 | 3 |
+| X2 | Broker → gateway | 15 | 11 | 1 | – | 10 | 3 |
 | X3 | Gateway → broker | 3 | 1 | – | – | 3 | 2 |
 | X4 | Browser → API | 4 | 2 | 1 | 4 | 2 | 7 |
 | X5 | API ↔ database ↔ gateway | 1 | 3 | 2 | 1 | 1 | 3 |
@@ -436,12 +441,12 @@ check itself, **High** must be settled before P1 and P2 build on it, **Medium** 
 |---|---|---|---|---|---|
 | D-01 | Critical | **Settled in SRS version 2 (15 Dec 2026): FR-CLN-03 keeps 0 for attacks the checks can see and reports imitated dust on its own line, with SR-21 (NFR-SEC-12) limiting the damage.** Kept for the record. **A stolen main key can imitate dust.** A slow false fall looks like real dust to the twin and to the reference. The target "cleanings under attack = 0" (FR-CLN-03) may not be reachable for this attack. (Evidence: `physics.md` §9: for dust, "both checks agree".) | T-FRG-04, T-DEC-01 | Limit the damage (SR-21, SR-44), and report this attack on its own line in E-15 instead of hiding it in an average. | P0.1, P3.4, P3.7, P4.1, P5.4 |
 | D-02 | Critical | **The sender can switch off our checks.** The twin, the reference ratio and the V × I check are skipped when the main node itself reports a high voltage (battery full). With the main key, an attacker reports 14.5 V and any current. (Evidence: `physics.md` §7.3, §8.4.) | T-FRG-05 | Count such readings as not checked (SR-22), and estimate the battery state from our own model instead of trusting the message. | P0.3, P1.6, P2.5, P3.4 |
-| D-03 | Critical | **An honest node can be framed.** The trust score uses signature failures, and no rule says they must come from that node's own connection. (Evidence: SRS FR-TRS-01, FR-RSP-01.) | T-TRS-01 | SR-33. | P2.2, P3.4 |
+| D-03 | Critical | **Settled in the design by SRS version 2 (15 Dec 2026): SR-33 is NFR-SEC-17, and the architecture's Verifier notes the connection each message came over; P2.2 and P3.4 build it.** Kept for the record. **An honest node can be framed.** The trust score uses signature failures, and no rule says they must come from that node's own connection. (Evidence: SRS FR-TRS-01, FR-RSP-01.) | T-TRS-01 | SR-33. | P2.2, P3.4 |
 | D-04 | High | **The database's approval rules have gaps.** With write access to the file, a rejected rotation can be set to approved without a new decision, an approved one can be moved to another device or used twice, and a disabled admin can approve. We know no way to do this through the planned API. (Evidence: tested on an in-memory copy of `schema.sql`, 12 Dec 2026.) | T-API-09, T-SUP-01 | Add triggers: status only moves forward, the device is fixed, one use, the admin is not disabled (SR-58). | P0.7, P1.5, P3.5 |
 | D-05 | High | **Settled by [decision 0012](decisions/0012-load-relay-on-the-main-node.md) (15 Dec 2026): one load relay on the main node, commanded only by the gateway through the broker; topic, format and safe state left to P0.3, P2.1, P4.2 and P4.8.** Kept for the record. **The relay had no design.** FR-BRK-04 and E-10 need relay commands, but no relay is in the architecture, the ACL policy or the message spec. (Evidence: search of the three files, 12 Dec 2026.) | T-DEC-05, T-DEC-06, T-DEC-07 | Decide who sends and receives a command, its topic and its signed format (SR-48, SR-49). | P0.2, P0.3, P3.6, P4.2 |
 | D-06 | High | **Resolved by the gate P0 review (15 Dec 2026): resent readings of the current boot up to 15 min old are stored marked late and never used for trust or decisions (message spec "Late readings").** Kept for the record. **Resent readings would be rejected.** Devices resend buffered readings with their original time, but the default window is 5 s, so a short network cut loses that data for good. (Evidence: `simulator-devices.instructions.md`, `message-spec.md`.) | T-NET-04, T-NET-10 | Write one rule for late readings (SR-07). | P0.3, P1.4, P2.2 |
 | D-07 | High | **Resolved by PR #50 (15 Dec 2026): gaps are now recorded, not rejected.** Kept for the record. **A sequence gap had no agreed result.** The message spec lists a gap as a reason to reject, the SRS says to detect it, and the store has no such cause. If a gap is rejected, one lost message could block a node. (Evidence: `message-spec.md`, FR-VER-04, `schema.sql`.) | T-NET-05 | Record the gap and accept the message (SR-06). | P0.3, P1.5, P2.2 |
-| D-08 | High | **Passwords cross the LAN unencrypted.** The architecture has the browser reach the API over HTTP from any machine, and no document asks for HTTPS. (Evidence: `architecture.md`, Deployment.) | T-API-04 | HTTPS, or localhost only until it exists (SR-53). | P1.7, P2.7 |
+| D-08 | High | **Settled by the architecture (gate P0 review, 15 Dec 2026): the API listens on localhost until P2.7 adds HTTPS, then accepts other machines over HTTPS only (NFR-SEC-24).** Kept for the record. **Passwords cross the LAN unencrypted.** The architecture has the browser reach the API over HTTP from any machine, and no document asks for HTTPS. (Evidence: `architecture.md`, Deployment.) | T-API-04 | HTTPS, or localhost only until it exists (SR-53). | P1.7, P2.7 |
 | D-09 | Medium | **Isolation may be permanent.** Blocking a node's topic also stops the readings that would show it has recovered. (Evidence: FR-RSP-01, FR-RSP-03.) | T-TRS-03 | Keep checking an isolated node but use it for nothing (SR-34). | P2.1, P3.5 |
 | D-10 | Medium | **Attacks can be started from the dashboard.** An operator can start any saved run, while `SECURITY.md` asks for a supervising student and a tested kill switch. (Evidence: `api.md`, `SECURITY.md`.) | T-API-10 | SR-59. | P0.7, P4.7 |
 
@@ -453,7 +458,7 @@ the attacks (P2.3, P2.8, P3.6, P5.2–P5.6) add them.
 | Experiment | Variant |
 |---|---|
 | E-07 | Hold messages during a link loss, then release them (T-NET-04) |
-| E-08 | Imitated dust (T-FRG-04); false high voltage (T-FRG-05); stolen reference key (T-FRG-07) |
+| E-08 | Imitated dust (T-FRG-04); false high voltage (T-FRG-05); stolen reference key (T-FRG-07); values left empty with a valid key (T-FRG-11) |
 | E-11 | Client-ID takeover (T-BRK-04) |
 | E-14 | Framing an honest node (T-TRS-01); attacking again after recovery (T-TRS-02) |
 | E-15 | Imitated dust, reported on its own line (T-DEC-01) |
@@ -489,5 +494,16 @@ We do not defend against these, and the report must say so:
 - `tests/test_threat_model.py` fails if an attack has no requirement or no existing experiment, if a requirement is
   unused or has no task, if a risk level does not match its scores, or if the coverage table is out of date. Keep the
   table layout.
-- Check again when P0.3 fixes the message format: SR-04, SR-05, SR-06, SR-07, SR-09, SR-10, SR-25,
-  SR-26, SR-27 and SR-48 depend on it.
+- **Recheck against the message format, done in the gate P0 review (15 Dec 2026).** SR-04, SR-05, SR-06, SR-07,
+  SR-09, SR-10, SR-25, SR-26, SR-27 and SR-48 depend on it:
+  - SR-05 and SR-07: the late-readings rule is the one exception to the window (SR-05 says so).
+  - SR-06: gaps are recorded, not rejected; silence is P2.2's.
+  - SR-09: fixed field order, no `=` or LF in a value, and an empty value only in a measurement, so two different
+    messages never sign the same bytes.
+  - SR-10: topic, `site_id` and `device_id` are checked; the publisher waits for P2.1's TLS identity.
+  - SR-25 and SR-26: the time sources are written in the spec; clock-jump logging and restart reporting are P2.2's.
+  - SR-27: a missing value is an empty, signed value, which opened T-FRG-11.
+  - SR-48: the command topic is reserved and only the gateway publishes it; the signed command is P4.2's.
+  - **SR-04: a gap in the code.** The P1.5 Verifier starts with no sequence state after a gateway restart, so a message
+    held back for under the window and released just after a restart is accepted out of order. It is fixed in the
+    P1.5 code review, with a test that fails first.
