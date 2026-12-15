@@ -1,7 +1,8 @@
 """One virtual ESP32 device: read the sensor, sign the reading, publish it (P1.4).
 
-It behaves as the firmware does (P0.8), so the gateway cannot tell which one sent a message: an
-incomplete reading is skipped rather than filled in, and `seq` is never used twice. The difference
+It behaves as the firmware does (P0.8), so the gateway cannot tell which one sent a message: a
+value the sensor could not give is sent empty, never filled in (C1 "Missing measurements"), and
+`seq` is never used twice. The difference
 is the outbox, which keeps messages while the link is down.
 
 The device has no timer: whoever runs it calls `step` once per reading. That lets a simulated day
@@ -10,8 +11,6 @@ never touches hardware, the wall clock or a key (hard rules 2 and 4).
 """
 
 import logging
-import math
-from dataclasses import fields
 
 from trusttwin.common import (
     Clock,
@@ -19,7 +18,6 @@ from trusttwin.common import (
     KeyProvider,
     Message,
     Sensor,
-    SensorSample,
     new_boot_id,
     sign,
 )
@@ -55,7 +53,7 @@ class VirtualDevice:
         self._boot_id = new_boot_id()
         self._seq = 0
         self._link_up = True
-        self.skipped = 0  # readings not sent because a sensor value was missing
+        self.incomplete = 0  # readings sent with a missing value (sent empty, never filled in)
 
     @property
     def identity(self) -> DeviceIdentity:
@@ -75,15 +73,13 @@ class VirtualDevice:
         """Take one reading now, sign it and send it after anything still waiting."""
         ts = self._clock.now_ms()
         sample = self._sensor.read()
-        missing = _missing(sample)
-        if missing:
-            # The message format has no "missing" value, and a made-up one would be signed as true.
-            self.skipped += 1
-            _log.warning("%s: reading skipped, missing %s", self.identity, ", ".join(missing))
-        else:
-            message = Message.from_sample(self.identity, self._boot_id, self._seq + 1, ts, sample)
-            self._outbox.add(sign(message, self._provider))
-            self._seq = message.seq  # only a signed message uses up its number
+        message = Message.from_sample(self.identity, self._boot_id, self._seq + 1, ts, sample)
+        if message.missing:
+            # Sent anyway, the value empty: the gateway must see a sensor that stopped answering.
+            self.incomplete += 1
+            _log.warning("%s: sensor missing %s", self.identity, ", ".join(message.missing))
+        self._outbox.add(sign(message, self._provider))
+        self._seq = message.seq  # only a signed message uses up its number
         self.flush()
 
     def flush(self) -> None:
@@ -97,8 +93,3 @@ class VirtualDevice:
         elif self._link_up and not link_up:
             _log.warning("%s: link down, keeping messages", self.identity)
         self._link_up = link_up
-
-
-def _missing(sample: SensorSample) -> list[str]:
-    """Names of the values the sensor could not give (NaN or infinite)."""
-    return [f.name for f in fields(sample) if not math.isfinite(getattr(sample, f.name))]

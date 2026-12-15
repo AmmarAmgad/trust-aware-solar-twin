@@ -3,7 +3,9 @@
 **Owner tasks:** P0.3 drafts it, P1.1 implements and tests it in Python, P0.8 and P1.8 implement it in the ESP32
 firmware; it is frozen once P1 is done and P2 starts using it.
 **Status:** draft, v1 content specified 2026-12-13; implemented in Python by P1.1 in
-[`trusttwin.common.message`](../src/trusttwin/common/message.py).
+[`trusttwin.common.message`](../src/trusttwin/common/message.py). Changed by the gate P0 review (2026-12-15): a
+measurement the sensor could not give is sent as an empty value (see "Missing measurements"); vectors 1 and 2 are
+unchanged.
 
 Changes after v1 is frozen need a record in [`decisions/`](decisions/README.md) and must update this spec, the
 signing code, the firmware and their tests in the same PR. The test vectors below are the known-answer check every
@@ -65,16 +67,32 @@ is not signed.
 | 4 | `boot_id` | string | 16 lowercase hex digits, random per boot (see sequence rule) |
 | 5 | `seq` | integer | strictly increasing within a boot, starts at 1 |
 | 6 | `ts` | integer | milliseconds since the Unix epoch, UTC (`Clock.now_ms()`) |
-| 7 | `voltage_v` | decimal | volts, exactly 3 fractional digits |
-| 8 | `current_a` | decimal | amperes, exactly 3 fractional digits |
-| 9 | `power_w` | decimal | watts, exactly 3 fractional digits (the INA226's own reading, physics spec Q12) |
-| 10 | `temperature_c` | decimal | degrees Celsius, exactly 2 fractional digits; may be negative |
+| 7 | `voltage_v` | decimal or empty | volts, exactly 3 fractional digits; empty when missing |
+| 8 | `current_a` | decimal or empty | amperes, exactly 3 fractional digits; empty when missing |
+| 9 | `power_w` | decimal or empty | watts, exactly 3 fractional digits (the INA226's own reading, physics spec Q12); empty when missing |
+| 10 | `temperature_c` | decimal or empty | degrees Celsius, exactly 2 fractional digits; may be negative; empty when missing |
 | 11 | `sig` | string | 64 lowercase hex digits, HMAC-SHA256 (not signed) |
 
 The measurement names are the `SensorSample` fields (C3): `voltage_v`, `current_a`, `power_w`, `temperature_c`.
 `power_w` is required so the V/I/P check (physics spec §8.4) can run.
 
 The charge-controller state (physics spec Q1) is **not** in v1; see "Known limits".
+
+### Missing measurements
+
+A measurement the sensor could not give (the INA226 did not answer, the DS18B20 returned its error value, or the
+`SensorSample` holds NaN or infinity) is sent as an **empty value**: the line is still there, with nothing after the
+`=` (`voltage_v=`). The reading keeps its `seq` and is signed like any other, so:
+
+- the gateway learns exactly which sensor failed and when, and a sensor that stops answering is a fault it can
+  diagnose rather than a silence it cannot tell from a link drop;
+- a missing value is never written as `0`, as the last good value or as any other number (NFR-SEC-16, SR-27), and
+  nobody on the wire can fill one in or empty one out without breaking the signature.
+
+Only the four measurements may be empty; an empty `v`, `site_id`, `device_id`, `boot_id`, `seq`, `ts` or `sig` is
+`malformed`. The store keeps a missing value as SQL `NULL` (C4). What a missing value means for the twin, CUSUM and
+the trust score is theirs to decide (P2.2–P2.4); it is never treated as zero. Vector 3 below is a reading with a
+missing INA226.
 
 ## Canonical string and bytes
 
@@ -87,14 +105,15 @@ Value encoding rules, checked by the Verifier and by every encoder:
 - Integer fields (`v`, `seq`, `ts`): `0` or a digit `1`–`9` followed by digits; no leading zeros, no `+`, no sign.
 - Decimal fields: at least one digit, a `.`, then exactly the fixed number of fractional digits (`voltage_v`,
   `current_a`, `power_w`: 3; `temperature_c`: 2). No leading zeros except a single `0` before the `.`; no `+`; a
-  leading `-` only where the value is negative. Example: `13.500`, `0.503`, `-0.250`, `31.20`.
+  leading `-` only where the value is negative. Example: `13.500`, `0.503`, `-0.250`, `31.20`. A missing
+  measurement is the empty string, and nothing else (no space, `nan` or `-`).
 - String fields: `site_id` and `device_id` from their sets; `boot_id` exactly 16 lowercase hex digits.
 - No whitespace, `=`, or LF inside a value. Field names are exactly as listed.
 - **Rounding a measured value** (a float from the sensor) to its fixed digits, so Python and the firmware write
   the same text: multiply by 10⁹ in double precision and take the nearest integer, halves away from zero (C
   `llround`); then round that integer of nano-units to the field's digits, halves away from zero. A value that
   rounds to zero is written without a minus sign (`-0.0004` → `0.000`). Examples: `4.2105` → `4.211`, `-4.2105` →
-  `-4.211`, `-5.125` → `-5.13`. A NaN or infinite value is never encoded. (Added in P1.1; this is what the P0.8
+  `-4.211`, `-5.125` → `-5.13`. A NaN or infinite value is never written as a number: it is missing (empty). (Added in P1.1; this is what the P0.8
   firmware already does.)
 - A payload longer than **512 bytes** is rejected as `malformed` before it is parsed (a real one is about 220).
 
@@ -166,7 +185,7 @@ In order; the first failure wins. The quarantine cause mapping is provisional fo
 
 | Check | Reject reason | Cause |
 |---|---|---|
-| Payload parses, exactly the 11 lines in order, `v=1`, values well-formed | `malformed` | `INTEGRITY_VIOLATION` |
+| Payload parses, exactly the 11 lines in order, `v=1`, values well-formed (only a measurement may be empty) | `malformed` | `INTEGRITY_VIOLATION` |
 | Topic `site_id`/`device_id` equal the payload's and the publisher's identity | `wrong_topic` | `INTEGRITY_VIOLATION` |
 | `site_id` and `device_id` are known | `unknown_device` | `INTEGRITY_VIOLATION` |
 | HMAC matches under the device's key (`compare_digest`) | `bad_signature` | `INTEGRITY_VIOLATION` |
@@ -210,7 +229,7 @@ sequenceDiagram
 ## Test vectors
 
 Placeholder keys only (`SIM-ONLY-NOT-A-REAL-KEY`); they are public and are never used on a device. `P0.8`'s firmware
-and `P1.1`'s library must reproduce these signatures. Recompute them on a fresh clone with:
+and `P1.1`'s library must reproduce all three signatures. Recompute them on a fresh clone with:
 
 ```bash
 uv run python scripts/message_vector.py          # human-readable
@@ -249,6 +268,25 @@ current_a=0.503
 power_w=6.791
 temperature_c=34.70
 sig=066258c7899d80dacfb14464ac4a684e76de3dc2bbbbabef67c8493a26e6f39f
+```
+
+### Vector 3 — main panel, Cairo, INA226 missing (same key as vector 1)
+
+The next reading after vector 1, 1 s later, with no answer from the INA226: voltage, current and power are empty.
+
+```text
+key: SIM-ONLY-NOT-A-REAL-KEY-main-0001
+v=1
+site_id=cairo
+device_id=main
+boot_id=0123456789abcdef
+seq=43
+ts=1700000001000
+voltage_v=
+current_a=
+power_w=
+temperature_c=31.25
+sig=c67ddb0b0afcd0299e67f1854cccff22624486f809c035d61f5533d6c059798c
 ```
 
 ## Known limits and open points

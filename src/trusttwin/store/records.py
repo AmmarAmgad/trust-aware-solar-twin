@@ -15,15 +15,21 @@ Two rules this module keeps no matter what the caller passes:
   a reading as soon as the Verifier has accepted it.
 
 Values are stored exactly as they arrived. A faulty or attacked sensor produces odd numbers, and
-those must reach the detectors, so nothing here range-checks a measurement.
+those must reach the detectors, so nothing here range-checks a measurement. A measurement the
+sensor could not give (NaN in the `SensorSample`, an empty value in C1) is stored as NULL and read
+back as NaN: missing, never a number.
 """
 
 import hashlib
+import math
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 
 from trusttwin.common import DeviceIdentity, SensorSample
 from trusttwin.store import QUARANTINE_CAUSES
+
+# The measurement columns, in `SensorSample`'s order (C3), which is also the SELECT's order below.
+_MEASUREMENTS = tuple(f.name for f in fields(SensorSample))
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,6 +82,7 @@ def store_reading(conn: sqlite3.Connection, reading: StoredReading) -> int:
     that is not 16 lowercase hex digits).
     """
     sample = reading.sample
+    values = tuple(_stored(getattr(sample, name)) for name in _MEASUREMENTS)
     with conn:
         cur = conn.execute(
             "INSERT INTO readings (site_id, device_id, boot_id, seq, ts_ms, received_ms,"
@@ -88,10 +95,7 @@ def store_reading(conn: sqlite3.Connection, reading: StoredReading) -> int:
                 reading.seq,
                 reading.ts_ms,
                 reading.received_ms,
-                sample.voltage_v,
-                sample.current_a,
-                sample.power_w,
-                sample.temperature_c,
+                *values,
             ),
         )
     return _row_id(cur)
@@ -157,10 +161,20 @@ def read_readings(
             seq=seq,
             ts_ms=ts_ms,
             received_ms=received_ms,
-            sample=SensorSample(voltage_v, current_a, power_w, temperature_c),
+            sample=SensorSample(*(_loaded(value) for value in measurements)),
         )
-        for boot_id, seq, ts_ms, received_ms, voltage_v, current_a, power_w, temperature_c in rows
+        for boot_id, seq, ts_ms, received_ms, *measurements in rows
     ]
+
+
+def _stored(value: float) -> float | None:
+    """A measurement as stored: NULL when the sensor could not give it (NaN or infinite, C3)."""
+    return value if math.isfinite(value) else None
+
+
+def _loaded(value: float | None) -> float:
+    """A stored measurement back in a `SensorSample`: NaN when it was missing (C3's convention)."""
+    return math.nan if value is None else value
 
 
 def read_quarantine(

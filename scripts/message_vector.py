@@ -66,6 +66,24 @@ VECTORS = (
             "temperature_c": "34.70",
         },
     },
+    {
+        # The INA226 did not answer: voltage, current and power are missing and written as empty
+        # values (never 0, never the last value), signed like every other field (NFR-SEC-16).
+        "name": "main-cairo-missing",
+        "key": MAIN_TEST_KEY,
+        "fields": {
+            "v": "1",
+            "site_id": "cairo",
+            "device_id": "main",
+            "boot_id": "0123456789abcdef",
+            "seq": "43",
+            "ts": "1700000001000",
+            "voltage_v": "",
+            "current_a": "",
+            "power_w": "",
+            "temperature_c": "31.25",
+        },
+    },
 )
 
 

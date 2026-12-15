@@ -77,6 +77,20 @@ def test_a_spec_vector_is_accepted_and_stored_as_sent(
     assert read_quarantine(db) == []
 
 
+def test_a_reading_with_a_missing_sensor_is_accepted_and_stored_as_null(
+    verifier: Verifier, db: sqlite3.Connection
+) -> None:
+    """Vector 3, the INA226 missing, follows vector 1: it is a signed reading like any other."""
+    assert isinstance(verifier.handle(topic(CAIRO_MAIN), vector_payload("main-cairo")), Accepted)
+    result = verifier.handle(topic(CAIRO_MAIN), vector_payload("main-cairo-missing"))
+    assert isinstance(result, Accepted) and result.missed == 0
+    assert read_quarantine(db) == []
+    row = db.execute(
+        "SELECT voltage_v, current_a, power_w, temperature_c FROM readings WHERE seq = 43"
+    ).fetchone()
+    assert row == (None, None, None, 31.25)
+
+
 def test_main_and_reference_are_stored_apart(verifier: Verifier, db: sqlite3.Connection) -> None:
     verifier.handle(topic(CAIRO_MAIN), vector_payload("main-cairo"))
     verifier.handle(topic(CAIRO_REFERENCE), vector_payload("reference-cairo"))

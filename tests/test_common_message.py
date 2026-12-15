@@ -1,6 +1,6 @@
 """Message format v1 in Python: encode, parse, sign, verify (contract C1, P1.1).
 
-Known-answer tests pin the library to P0.3's two vectors (taken from scripts/message_vector.py,
+Known-answer tests pin the library to P0.3's three vectors (taken from scripts/message_vector.py,
 which test_message_spec_vector.py pins to docs/message-spec.md), so there is one source for the
 expected bytes. The negative tests cover the task's "done when" (wrong key, flipped byte, reordered
 field) and every value-encoding rule in the spec. The rounding table is the firmware's own
@@ -62,7 +62,7 @@ def _vector_message(name: str) -> Message:
         boot_id=fields["boot_id"],
         seq=int(fields["seq"]),
         ts=int(fields["ts"]),
-        **{n: Decimal(fields[n]) for n in m.DECIMAL_PLACES},
+        **{n: Decimal(fields[n]) if fields[n] else None for n in m.DECIMAL_PLACES},
     )
 
 
@@ -354,3 +354,55 @@ def test_message_error_reasons_are_the_spec_table() -> None:
         assert f"`{reason}`" in spec
     with pytest.raises(ValueError):
         MessageError("nope")  # type: ignore[arg-type]
+
+
+# --- a missing measurement: an empty value, signed (C1, NFR-SEC-16) ------------------------------
+
+
+MISSING_PAYLOAD = mv.payload(_vector("main-cairo-missing")["fields"], mv.MAIN_TEST_KEY)
+
+
+def test_missing_vector_signs_to_the_spec_signature() -> None:
+    message = _vector_message("main-cairo-missing")
+    assert message.missing == ("voltage_v", "current_a", "power_w")
+    assert sign(message, MAIN_PROVIDER).decode() == MISSING_PAYLOAD
+    assert "\nvoltage_v=\ncurrent_a=\npower_w=\n" in MISSING_PAYLOAD
+
+
+@pytest.mark.parametrize("gone", [float("nan"), float("inf"), float("-inf")])
+def test_a_value_the_sensor_could_not_give_is_sent_as_missing(gone: float) -> None:
+    sample = SensorSample(voltage_v=gone, current_a=gone, power_w=gone, temperature_c=31.25)
+    message = Message.from_sample(CAIRO_MAIN, "0123456789abcdef", 43, 1_700_000_001_000, sample)
+    assert message == _vector_message("main-cairo-missing")
+
+
+def test_missing_values_survive_the_round_trip() -> None:
+    message = verify(MISSING_PAYLOAD, MAIN_PROVIDER)
+    assert message.voltage_v is None and message.current_a is None and message.power_w is None
+    assert message.temperature_c == Decimal("31.25")
+    assert message.values()["voltage_v"] == ""
+    assert _vector_message("main-cairo").missing == ()
+
+
+def test_a_missing_value_cannot_be_filled_in_without_the_key() -> None:
+    """Writing a number where the sensor sent none, or the reverse, breaks the signature."""
+    filled = MISSING_PAYLOAD.replace("voltage_v=\n", "voltage_v=13.500\n", 1)
+    assert _reject(filled) == "bad_signature"
+    emptied = MAIN_PAYLOAD.replace("temperature_c=31.20", "temperature_c=", 1)
+    assert _reject(emptied) == "bad_signature"
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("seq=42", "seq="),
+        ("ts=1700000000000", "ts="),
+        ("site_id=cairo", "site_id="),
+        ("boot_id=0123456789abcdef", "boot_id="),
+        ("voltage_v=13.500", "voltage_v= "),
+        ("voltage_v=13.500", "voltage_v=-"),
+        ("voltage_v=13.500", "voltage_v=nan"),
+    ],
+)
+def test_only_a_measurement_may_be_empty_and_empty_means_empty(old: str, new: str) -> None:
+    assert _reject(_swap(old, new)) == "malformed"

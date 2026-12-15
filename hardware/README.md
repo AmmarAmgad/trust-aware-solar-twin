@@ -15,11 +15,12 @@ for this folder are in [`.github/instructions/hardware.instructions.md`](../.git
 ten `name=value` lines joined by LF, then `sig=<hex>`, on topic `twin/v1/<site>/<device>/reading`. The firmware
 reproduces the spec's two test vectors byte for byte (a pytest checks it, and the board itself checks vector 1 at
 boot). The format lives in `firmware/node/src/trusttwin/canonical.*` and `message.*`; `esp32sim/sim.py` checks it
-through P0.3's `scripts/message_vector.py` until P1.1's library exists. Two rules the spec leaves open, decided here:
+through P0.3's `scripts/message_vector.py` until P1.1's library exists. Two rules P0.8 had to decide, both now in the
+spec:
 
-- **A missing sensor:** v1 has no "missing" value, so a reading with a sensor that did not answer is **skipped**
-  (the serial log says `publish: skipped, sensor missing: …`) and `seq` carries on from the last one sent. Never a
-  made-up number.
+- **A missing sensor:** the reading is still sent, with the missing values empty (`voltage_v=`) and signed, and the
+  serial log says `publish: sensor missing: …`. Never a made-up number. (P0.8 first skipped such a reading; the gate
+  P0 review put the empty value into C1 so the gateway sees the failed sensor.)
 - **Rounding:** values are rounded half away from zero to the spec's decimals (4.2105 A → `4.211`).
 
 ## Contents

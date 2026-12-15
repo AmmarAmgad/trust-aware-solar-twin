@@ -88,12 +88,14 @@ def test_tiny_negative_night_current_is_sent_as_plain_zero() -> None:
 
 @pytest.mark.parametrize("field", ["voltage_v", "current_a", "power_w", "temperature_c"])
 @pytest.mark.parametrize("missing", [math.nan, math.inf])
-def test_a_missing_value_skips_the_reading_and_uses_no_seq(field: str, missing: float) -> None:
+def test_a_missing_value_is_sent_empty_in_its_own_seq(field: str, missing: float) -> None:
     bench = Bench(DAY, replace(DAY, **{field: missing}), DAY)
     bench.steps(3)
-    assert [m.seq for m in bench.received] == [1, 2]
-    assert [m.ts for m in bench.received] == [VECTOR_TS, VECTOR_TS + 2000]
-    assert bench.device.skipped == 1
+    assert [m.seq for m in bench.received] == [1, 2, 3]
+    assert [m.ts for m in bench.received] == [VECTOR_TS + 1000 * n for n in range(3)]
+    assert [m.missing for m in bench.received] == [(), (field,), ()]
+    assert f"\n{field}=\n".encode() in bench.publisher.sent[1] + b"\n"
+    assert bench.device.incomplete == 1
 
 
 def test_a_broken_sensor_is_not_swallowed() -> None:
@@ -131,13 +133,14 @@ def test_flush_sends_the_backlog_without_a_new_reading() -> None:
     assert [m.seq for m in bench.received] == [1, 2]
 
 
-def test_a_skipped_reading_still_lets_the_backlog_out() -> None:
+def test_an_incomplete_reading_is_buffered_like_any_other() -> None:
     bench = Bench(DAY, replace(DAY, temperature_c=math.nan))
     bench.publisher.up = False
     bench.steps(1)
     bench.publisher.up = True
     bench.steps(1)
-    assert [m.seq for m in bench.received] == [1]
+    assert [m.seq for m in bench.received] == [1, 2]
+    assert bench.received[1].temperature_c is None
 
 
 def test_a_long_drop_keeps_the_newest_and_leaves_a_visible_gap() -> None:
@@ -172,7 +175,7 @@ def test_no_key_or_payload_in_logs_or_repr(caplog: pytest.LogCaptureFixture) -> 
     bench.steps(1)
 
     shown = caplog.text + repr(bench.device) + str(bench.device)
-    assert "voltage_v" in caplog.text, "the skipped reading should be logged by field name"
+    assert "voltage_v" in caplog.text, "the missing value should be logged by field name"
     assert "link" in caplog.text
     for secret in (key.decode(), key.hex(), "sig=", bench.received[0].boot_id):
         assert secret not in shown

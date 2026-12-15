@@ -1,7 +1,7 @@
 // The canonical string a node signs: message format v1, contract C1 (docs/message-spec.md, owned by P0.3).
 //
 // Everything about the format lives in this file, canonical.cpp and message.h/.cpp; the known-answer tests in
-// hardware/firmware/test/ reproduce the spec's two test vectors byte for byte.
+// hardware/firmware/test/ reproduce the spec's three test vectors byte for byte.
 //
 // The canonical string is ten `name=value` lines in this fixed order, joined by LF, with no trailing newline:
 //
@@ -12,8 +12,8 @@
 //   in integers, half away from zero, after removing float noise at 9 decimals (the spec names no rounding rule;
 //   this one is recorded in the P0.8 handoff for P1.1 and P1.4). Never printf of a float. A value that rounds to zero prints
 //   without a minus sign, as the spec requires.
-// - v1 has no "missing" value: every measurement is required. A reading with a missing or non-finite measurement
-//   has no canonical string, so the node skips it rather than send a made-up number (P0.8 decision, flagged to P0.3).
+// - A missing or non-finite measurement is written as an empty value (`voltage_v=`), signed like the rest, never as
+//   a made-up number: the gateway must see which sensor failed (C1 "Missing measurements", gate P0 review).
 // - Identity fields are checked to be lowercase names ([a-z0-9_-], non-empty), so no '=', whitespace or LF can
 //   reach a line.
 #pragma once
@@ -51,7 +51,8 @@ bool valid_identity(const std::string& s);
 // The names of the measurements of `r` that are missing or non-finite, comma-separated; "" when all are present.
 std::string missing_measurements(const Reading& r);
 
-// The canonical string of `r`, or "" when an identity field is invalid, `seq` is 0 or a measurement is missing.
+// The canonical string of `r` (a missing measurement is an empty value), or "" when an identity field is invalid
+// or `seq` is 0.
 std::string canonical_string(const Reading& r);
 
 // HMAC-SHA256 of `canonical` under `key`, as lowercase hex (64 characters).

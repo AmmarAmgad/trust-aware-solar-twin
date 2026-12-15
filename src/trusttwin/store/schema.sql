@@ -3,7 +3,7 @@
 -- (Clock.now_ms, C3). Tables are STRICT so a wrong type is refused instead of silently stored.
 -- Change this file only together with SCHEMA_VERSION in __init__.py and docs/design/store.md.
 
-PRAGMA user_version = 1;
+PRAGMA user_version = 2;
 
 -- Device identities (C2): one row per (site, device). Main and reference are separate rows.
 CREATE TABLE IF NOT EXISTS devices (
@@ -14,6 +14,8 @@ CREATE TABLE IF NOT EXISTS devices (
 
 -- Accepted readings only (FR-VER-06). A rejected message never lands here (FR-VER-05).
 -- Measurement columns are SensorSample's fields (C3, tested) and are aligned with C1 (P0.3).
+-- A measurement is NULL when the sensor could not give it (C1 "Missing measurements", version 2):
+-- missing, never 0 or the last value, so the detectors see the failed sensor.
 -- power_w is what the sensor reported, kept so the V/I/P check (physics spec §8.4) can run.
 -- seq restarts at 1 on every boot (C1 sequence rule), so a reading is unique per boot_id and seq.
 CREATE TABLE IF NOT EXISTS readings (
@@ -25,10 +27,10 @@ CREATE TABLE IF NOT EXISTS readings (
     seq           INTEGER NOT NULL CHECK (seq >= 1),
     ts_ms         INTEGER NOT NULL,          -- the device's timestamp, from the message
     received_ms   INTEGER NOT NULL,          -- the gateway's clock when it was accepted
-    voltage_v     REAL    NOT NULL,
-    current_a     REAL    NOT NULL,
-    power_w       REAL    NOT NULL,          -- the sensor's own power reading (Q12)
-    temperature_c REAL    NOT NULL,
+    voltage_v     REAL,                      -- NULL: missing (C1)
+    current_a     REAL,
+    power_w       REAL,                      -- the sensor's own power reading (Q12)
+    temperature_c REAL,
     UNIQUE (site_id, device_id, boot_id, seq),  -- a replay cannot be stored twice (FR-VER-02)
     FOREIGN KEY (site_id, device_id) REFERENCES devices (site_id, device_id)
 ) STRICT;

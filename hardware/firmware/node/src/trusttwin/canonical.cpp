@@ -61,7 +61,7 @@ std::string missing_measurements(const Reading& r) {
 
 std::string canonical_string(const Reading& r) {
   if (!valid_identity(r.site_id) || !valid_identity(r.device_id) || r.seq == 0) return "";
-  if (!missing_measurements(r).empty()) return "";
+  // A missing measurement stays in the string as an empty value: fixed_decimal gives "" for it.
   char head[96];
   std::snprintf(head, sizeof head, "\nboot_id=%016llx\nseq=%lu\nts=%lld", (unsigned long long)r.boot_id,
                 (unsigned long)r.seq, (long long)r.ts_ms);

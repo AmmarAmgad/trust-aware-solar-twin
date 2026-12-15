@@ -185,10 +185,9 @@ static void publish_one() {
   trusttwin::Reading r = take_reading();
   const std::string missing = trusttwin::missing_measurements(r);
   if (!missing.empty()) {
-    // v1 has no "missing" value, and a made-up number would be a lie the Verifier cannot see: skip this reading.
-    // `seq` is not used up, so the next complete reading carries on from the last one sent.
-    Serial.printf("publish: skipped, sensor missing: %s\n", missing.c_str());
-    return;
+    // Sent anyway, with the missing values empty (C1): the gateway must see a sensor that stopped answering, and a
+    // made-up number would be a lie the Verifier cannot see.
+    Serial.printf("publish: sensor missing: %s\n", missing.c_str());
   }
   r.seq = g_seq + 1;
   const std::string canonical = trusttwin::canonical_string(r);
