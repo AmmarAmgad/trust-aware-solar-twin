@@ -152,7 +152,7 @@ forecast accuracy, `E-25` clean days (twin error and false alarms), `E-26` expla
 
 | ID | Requirement | Verification | Metric (target) | Exp. | Source |
 |---|---|---|---|---|---|
-| FR-SIM-01 | Simulate the output of the 100 W main and 10 W reference panels at each of the three sites from PVGIS hourly weather, at the timestep the config sets. | Test | One simulated day per site runs and stays within the panels' ratings (100 %) | E-23 | §2.1 |
+| FR-SIM-01 | Simulate the output of the 100 W main and 10 W reference panels at each of the three sites from PVGIS hourly weather, at the timestep the config sets. | Test | One simulated day per site runs and stays within the panels' ratings (100 %): current below 1.25 × Isc_stc and voltage below Voc at the coldest cell temperature (physics §4) | E-23 | §2.1 |
 | FR-SIM-02 | Simulate the battery, charge controller and load of each site. | Test | Energy balance per step closes (100 %) | E-23, E-16 | §2.1 |
 | FR-SIM-03 | Inject dust, shading, added series resistance and stuck, biased or missing (unplugged) sensor faults on a chosen panel, with the parameters the config sets. | Test, Experiment | Each fault changes the output as configured (100 %) | E-01–E-04 | §2.1 |
 | FR-SIM-04 | Write the ground truth of every injected fault and attack to a separate labels file, never into the device data. | Test, Inspection | Label fields in device data (0) | E-23 | §2.1, hard rule 1 |

@@ -181,6 +181,17 @@ daily energy) were recomputed with pvlib while writing; the details are in the [
 These are design numbers on placeholder parts, not experimental results: P5 replaces them with measured and
 simulated results from `experiments/`.
 
+The gate P0 review (15 Dec 2026) closed what the simulator task had sent back to this spec. The nine rules the
+simulator had to assume where the spec was silent (no current at night, how the controller behaves when the panel
+cannot hold the battery voltage, how the load is drawn, how a step is averaged, and others) were checked and written
+into the spec. The battery size had two values, 480 Wh here and 1200 Wh in the experiment config; the physics value
+now holds, and the simulator refuses any other, so energy experiments can be configured. The review also closed a
+security gap this spec had created: when the main node reports a full battery, the twin and the reference ratio
+are skipped, so a forger could switch them off by reporting a high voltage. Because throttling can only lower the
+current, the reference still bounds it from above on those steps, and what remains hidden is counted as not
+checked, never as passed. Finally the spec now says what the reference check does with a missing value, and asks
+the reference-check task how closely in time a main and a reference reading must be paired.
+
 ## Message format and MQTT topics (P0.3)
 
 **What was built.** Contract C1, the signed reading on the wire (`docs/message-spec.md`), and contract C16, the

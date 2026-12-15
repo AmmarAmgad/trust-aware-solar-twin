@@ -81,7 +81,10 @@ def test_the_c14_example_is_refused_because_it_lists_faults() -> None:
     ("override", "message"),
     [
         ({"faults": [{"type": "dust"}]}, "P2.4"),
-        ({"energy": {"battery_wh": 1200}}, "energy section"),
+        ({"energy": {"load_profile": "office"}}, "load_profile"),
+        ({"energy": {"battery_wh": 0}}, "battery_wh"),
+        ({"energy": {"battery_wh": True}}, "battery_wh"),
+        ({"energy": ["battery_wh"]}, "mapping"),
         ({"sites": ["paris"]}, "unknown sites"),
         ({"sites": ["cairo", "cairo"]}, "without repeats"),
         ({"timestep_s": 0}, "positive"),
@@ -94,6 +97,14 @@ def test_the_c14_example_is_refused_because_it_lists_faults() -> None:
 def test_config_the_simulator_cannot_honour_is_refused(override: dict, message: str) -> None:
     with pytest.raises(ParameterError, match=message):
         experiment_from_mapping(config(**override))
+
+
+def test_the_c14_energy_section_is_read() -> None:
+    exp = experiment_from_mapping(config(energy={"battery_wh": 480, "load_profile": "small_home"}))
+    assert exp.battery_wh == 480.0
+    assert experiment_from_mapping(config()).battery_wh is None
+    example = yaml.safe_load((ROOT / "experiments/configs/_example.yaml").read_text("utf-8"))
+    assert example["energy"]["battery_wh"] == 480  # the settled value (physics §10.2)
 
 
 def test_missing_required_field_is_refused() -> None:

@@ -5,8 +5,8 @@ it is connected to picks the point. The single-diode model describes that whole 
 parameters, fitted once from the datasheet values (§6.1) and moved to the actual light and
 temperature at every step (§6.3). The twin (P1.6) uses a simpler model on purpose (§7, FR-SIM-05).
 
-**Assumption G1 (pending P0.6 review):** §6.4 does not cover darkness or very weak light, where the
-panel's open-circuit voltage is below the voltage it is connected to. The formula would then give a
+**Rule G1 (accepted into physics §6.4 by the gate P0 review):** darkness or very weak light, where
+the panel's open-circuit voltage is below the voltage it is connected to. The formula would give a
 small negative current, and pvlib divides by zero at exactly 0 W/m2. Real charge controllers block
 reverse current, so the current is 0, and the voltage a node measures is the panel's open-circuit
 voltage (0 V in darkness).

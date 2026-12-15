@@ -8,7 +8,7 @@ battery's state of charge (SOC) and whether the load is connected.
 Stages by SOC (§10.3): bulk below 0.85 (switch closed, the battery takes everything), absorption
 from 0.85 (battery held at V_abs, accepted current tapers to C/100), float at 1.0 (held at V_float).
 
-Three cases §10.3 leaves undefined are filled by assumptions pending P0.6 review:
+Three cases §10.3 left undefined, filled by P1.3 and accepted into the spec by the gate P0 review:
 
 - **G2:** in absorption or float, if the panel cannot supply what the battery would accept plus the
   load, the battery cannot be held at V_abs / V_float. The switch stays closed and the battery sits
@@ -19,7 +19,7 @@ Three cases §10.3 leaves undefined are filled by assumptions pending P0.6 revie
   it can. Otherwise that 10 mA would pull SOC just below 1.0 every step and the controller would
   flicker between float and absorption.
 
-Three more readings of §10.4 / §10.5 are also assumptions pending P0.6 review, not stated physics:
+Three more readings of §10.4 / §10.5, likewise accepted into the spec by the gate P0 review:
 
 - **G7** (§10.4): the load draws constant power, so its current is P / V_batt. The spec gives the
   load only as powers.

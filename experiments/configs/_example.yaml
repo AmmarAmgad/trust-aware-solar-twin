@@ -45,8 +45,8 @@ cleaning:
   trust_gate: true
 
 energy:
-  battery_wh: 1200             # placeholder until P4.8 / P5.8 choose the battery
-  load_profile: small_home     # name of a profile the simulator provides
+  battery_wh: 480              # physics §10.2: 40 Ah x 12 V; PLACEHOLDER until P4.8 / P5.8 choose it
+  load_profile: small_home     # physics §10.4, the only profile the simulator provides
   trust_gate: true             # E-16 compares with false
 
 federated:

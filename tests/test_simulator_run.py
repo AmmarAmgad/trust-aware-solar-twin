@@ -16,7 +16,7 @@ from simulator_fixtures import config, write_pvgis
 import trusttwin.simulator.__main__ as cli
 from trusttwin.common import DeviceIdentity, SensorSample
 from trusttwin.simulator.config import experiment_from_mapping
-from trusttwin.simulator.params import load_plant
+from trusttwin.simulator.params import ParameterError, load_plant
 from trusttwin.simulator.plant import READINGS_FILE, TRUTH_FILE, simulate, write_run
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -83,6 +83,16 @@ def test_readings_file_has_every_device_at_every_step(weather_dir: Path, tmp_pat
     assert len(rows) == 1 + 144 * 3 * 2
     first = rows[1].split(",")
     assert first[:3] == ["1687219200000", "cairo", "main"]  # 2023-06-20 00:00 UTC, int ms
+
+
+def test_a_config_battery_must_be_the_plant_battery(weather_dir: Path) -> None:
+    """Gate P0 review: physics §10.2 wins (40 Ah x 12 V = 480 Wh); two sizes never compete."""
+    assert PLANT.battery.capacity_ah * PLANT.battery.nominal_v == 480
+    same = experiment_from_mapping(config(sites=["cairo"], energy={"battery_wh": 480}))
+    assert simulate(same, PLANT, weather_dir).sites["cairo"] is not None
+    other = experiment_from_mapping(config(sites=["cairo"], energy={"battery_wh": 1200}))
+    with pytest.raises(ParameterError, match="480 Wh"):
+        simulate(other, PLANT, weather_dir)
 
 
 def test_a_day_at_each_site_stays_physical(weather_dir: Path) -> None:
@@ -176,7 +186,7 @@ def test_cli_writes_the_run_and_records_the_commit(weather_dir, tmp_path, monkey
     meta = json.loads((out / "run.json").read_text(encoding="utf-8"))
     assert (meta["git_commit"], meta["dirty_worktree"], meta["steps"]) == (COMMIT, False, 1440)
     assert meta["config"] == "experiments/configs/p1.3-clean-day.yaml"  # typed as an absolute path
-    assert meta["pending_assumptions"] == [f"G{n}" for n in range(1, 11)]
+    assert meta["pending_assumptions"] == ["G10"]  # G1-G9 accepted into physics (gate P0)
     labels = json.loads((out / "p1.3-clean-day.labels.jsonl").read_text(encoding="utf-8"))
     assert labels["git_commit"] == COMMIT
 
