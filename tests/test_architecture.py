@@ -132,6 +132,21 @@ def test_store_depends_only_on_common() -> None:
     assert not {m for m in bad if not m.startswith(allowed)}, sorted(bad)
 
 
+def test_devices_depend_only_on_common() -> None:
+    # Sensor and Clock are handed in, so the emulated and real boards can replace these devices
+    # without the simulator or gateway noticing (P1.4, hard rule 4).
+    used = {m for m in imported_modules("devices") if m.startswith("trusttwin")}
+    allowed = ("trusttwin.common", "trusttwin.devices")
+    assert not {m for m in used if not m.startswith(allowed)}, sorted(used)
+
+
+def test_devices_have_no_clock_or_signing_code_of_their_own() -> None:
+    # Time comes from the Clock, signing from trusttwin.common and the KeyProvider.
+    forbidden = {"time", "datetime", "hmac", "hashlib", "secrets", "random", "os"}
+    roots = {m.split(".")[0] for m in imported_modules("devices")}
+    assert not roots & forbidden, f"devices imports {sorted(roots & forbidden)}"
+
+
 def test_api_reaches_the_gateway_only_through_the_store() -> None:
     # The API is its own process; approvals reach the gateway through the store's approvals
     # table (P0.7), never by importing gateway code. Passes trivially until P1.7 creates `api`.

@@ -55,6 +55,9 @@ The one "where are we now" note. Keep it under a screen; link rather than copy. 
   `timestamp_window_s`. Read the store through `trusttwin.store.records` ([handoff](../docs/handoff/P1/P1.5.md)).
 - **Threat model (P0.4):** [`docs/threat-model.md`](../docs/threat-model.md). Find your task in its "Built by" column: each
   `SR-nn` is a test to write. Ten design findings (`D-nn`) wait for their owners; D-01 to D-03 get around the trust check.
+- **Virtual devices (P1.4):** `trusttwin.devices.build_devices(...)` makes main and reference per site; call `step()` once
+  per reading. QoS 0, not retained; a NaN value means missing and the reading is skipped. After a long link drop old
+  readings are resent but quarantined as `stale` (D-06 / SR-07 open) ([handoff](../docs/handoff/P1/P1.4.md)).
 - GitHub: repo `AmmarAmgad/trust-aware-solar-twin`, MIT license, going public (decision 0010); working branch `dev`
   ([[2026-11-30-dev-working-branch]]). Reviews optional ([0005](../docs/decisions/0005-no-required-pr-review.md)).
 
@@ -73,6 +76,7 @@ The one "where are we now" note. Keep it under a screen; link rather than copy. 
 
 ## Recent notes
 
+- [[2026-12-15-p1.4-virtual-devices]]
 - [[2026-12-15-p1.5-verifier-and-store]]
 - [[2026-12-15-p1.1-message-signing]]
 - [[2026-12-15-p1.3-plant-simulator]]
