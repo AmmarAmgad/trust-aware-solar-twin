@@ -103,6 +103,19 @@ CREATE TABLE IF NOT EXISTS decisions (
 ) STRICT;
 CREATE INDEX IF NOT EXISTS decisions_by_site_time ON decisions (site_id, ts_ms);
 
+-- A decision is the record of what the system did and why: never rewritten or deleted (v4).
+CREATE TRIGGER IF NOT EXISTS decisions_never_updated
+BEFORE UPDATE ON decisions
+BEGIN
+    SELECT RAISE(ABORT, 'decisions are an audit trail and are never changed');
+END;
+
+CREATE TRIGGER IF NOT EXISTS decisions_never_deleted
+BEFORE DELETE ON decisions
+BEGIN
+    SELECT RAISE(ABORT, 'decisions are an audit trail and are never deleted');
+END;
+
 -- Users and roles for the API (C12). Only a password hash is stored; hashing is P2.7's.
 CREATE TABLE IF NOT EXISTS users (
     id            INTEGER PRIMARY KEY,
@@ -112,6 +125,25 @@ CREATE TABLE IF NOT EXISTS users (
     created_ms    INTEGER NOT NULL,
     disabled      INTEGER NOT NULL DEFAULT 0 CHECK (disabled IN (0, 1))
 ) STRICT;
+
+-- Someone must always be able to approve a key rotation (FR-RSP-04): the last active admin cannot
+-- be disabled, demoted or deleted (v4). Creating the first admin and re-enabling one stay allowed.
+CREATE TRIGGER IF NOT EXISTS users_keep_an_admin_update
+BEFORE UPDATE OF role, disabled ON users
+WHEN OLD.role = 'admin' AND OLD.disabled = 0
+ AND NOT (NEW.role = 'admin' AND NEW.disabled = 0)
+ AND NOT EXISTS (SELECT 1 FROM users WHERE id <> OLD.id AND role = 'admin' AND disabled = 0)
+BEGIN
+    SELECT RAISE(ABORT, 'the last active admin cannot be disabled, demoted or deleted');
+END;
+
+CREATE TRIGGER IF NOT EXISTS users_keep_an_admin_delete
+BEFORE DELETE ON users
+WHEN OLD.role = 'admin' AND OLD.disabled = 0
+ AND NOT EXISTS (SELECT 1 FROM users WHERE id <> OLD.id AND role = 'admin' AND disabled = 0)
+BEGIN
+    SELECT RAISE(ABORT, 'the last active admin cannot be disabled, demoted or deleted');
+END;
 
 -- Human approvals (FR-RSP-04). The gateway writes a pending request; the API records the decision
 -- with who and when; the gateway acts only on an approved row. This table is the channel between
@@ -199,6 +231,19 @@ CREATE TABLE IF NOT EXISTS response_actions (
     FOREIGN KEY (site_id, device_id) REFERENCES devices (site_id, device_id)
 ) STRICT;
 CREATE INDEX IF NOT EXISTS response_by_device_time ON response_actions (site_id, device_id, ts_ms);
+
+-- A response action is the record of what the system did and why: never rewritten or deleted (v4).
+CREATE TRIGGER IF NOT EXISTS response_actions_never_updated
+BEFORE UPDATE ON response_actions
+BEGIN
+    SELECT RAISE(ABORT, 'response actions are an audit trail and are never changed');
+END;
+
+CREATE TRIGGER IF NOT EXISTS response_actions_never_deleted
+BEFORE DELETE ON response_actions
+BEGIN
+    SELECT RAISE(ABORT, 'response actions are an audit trail and are never deleted');
+END;
 
 -- An approval is used once: at most one rotate_key per approval (SR-58).
 CREATE UNIQUE INDEX IF NOT EXISTS response_one_rotation_per_approval

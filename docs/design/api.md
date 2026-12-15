@@ -69,7 +69,7 @@ is the task that first builds the endpoint; P2.7 puts login and the role check i
 | POST | `/api/v1/federated/rounds` | Start a federated training round | operator | P4.3 |
 | GET | `/api/v1/users` | List users and their roles | admin | P2.7 |
 | POST | `/api/v1/users` | Create a user with a role | admin | P2.7 |
-| PATCH | `/api/v1/users/{user_id}` | Change a user's role or disable them | admin | P2.7 |
+| PATCH | `/api/v1/users/{user_id}` | Change a user's role or disable them; the last active admin cannot be disabled or demoted (`409`, enforced by the store too) | admin | P2.7 |
 
 ## Rules for every endpoint
 

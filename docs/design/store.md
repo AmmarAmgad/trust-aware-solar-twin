@@ -25,7 +25,9 @@ P1.5 adds the code that writes and reads it.
 - **Version 3** (gate P0 review, 15 Dec 2026): `readings.late`, 1 for a reading resent after a link loss and older than
   the timestamp window (C1 "Late readings").
 - **Version 4** (gate P0 review, 15 Dec 2026, threat model D-04, SR-58): the approval rules below are triggers, so
-  they hold for anyone who can write the file and for an API with a bug.
+  they hold for anyone who can write the file and for an API with a bug. The same version makes `response_actions`
+  and `decisions` an audit trail (never changed or deleted) and keeps at least one active admin in `users`
+  ([`tests/test_store_audit.py`](../../tests/test_store_audit.py)).
 
 ## Tables
 
@@ -36,10 +38,10 @@ P1.5 adds the code that writes and reads it.
 | `quarantine` | a rejected message and its cause | Verifier (P1.5, P2.2) | API, experiments | cause from a fixed list; keeps the SHA-256 and size of the payload, **never the payload** (C12 never serves raw signed payloads); site and device may be unknown |
 | `trust_states` | a node's trust at one time (C9) | trust score (P3.4) | response, decisions, API | score 0–100; state `normal`, `suspect` or `isolated` |
 | `diagnoses` | a diagnosis of one window (C8) | classifier (P3.1–P3.3) | decisions, API, assistant | `cause` may be `unknown`; confidence 0–1; conformal set and top SHAP features as valid JSON |
-| `decisions` | a cleaning or energy decision with its inputs | P4.1, P4.2 | API, assistant | **`gate_passed` must be 1**: data the trust gate refused cannot become a decision (hard rule 9, FR-TRS-03); inputs as valid JSON |
-| `response_actions` | an autonomous response step with its reason (C10) | response (P3.5) | API | action from a fixed list; **`rotate_key` needs an approved key-rotation request for the same device** (FR-RSP-04), **at most one per approval** |
+| `decisions` | a cleaning or energy decision with its inputs | P4.1, P4.2 | API, assistant | **`gate_passed` must be 1**: data the trust gate refused cannot become a decision (hard rule 9, FR-TRS-03); inputs as valid JSON; **never changed or deleted** (audit trail) |
+| `response_actions` | an autonomous response step with its reason (C10) | response (P3.5) | API | action from a fixed list; **`rotate_key` needs an approved key-rotation request for the same device** (FR-RSP-04), **at most one per approval**; **never changed or deleted** (audit trail) |
 | `approvals` | a request that waits for a human (key rotation) | gateway requests; API decides | gateway, API | **born `pending`**; a decided row records who and when; **only an active `admin` may decide** (FR-API-02); **a decision is final** (pending → approved or rejected, approved → executed); the request and the decision cannot be edited; **never deleted** (audit trail); a decision is not older than its request |
-| `users` | an API user and their role (C12) | admin through the API (P2.7) | API | role `viewer`, `operator` or `admin`; unique username; only a password hash is stored |
+| `users` | an API user and their role (C12) | admin through the API (P2.7) | API | role `viewer`, `operator` or `admin`; unique username; only a password hash is stored; **the last active admin cannot be disabled, demoted or deleted** |
 
 ### Columns
 
