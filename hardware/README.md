@@ -154,7 +154,10 @@ plus a firmware build when something changed.
 In esp32sim the INA226 reads its fixed defaults (5.000 V across 10 mV of shunt: 1.000 A on main, 0.100 A on the
 reference), and the DS18B20 reads the config's `hil.temperature_c` (default 25.0; the smoke config uses 31.5).
 Real values come with the bridge (P1.8). Because the emulator's clock and random generator start the same way,
-two runs of the same config give the same `boot_id`; within one run every boot still gets its own.
+two runs of the same config give the same `boot_id`; within one run every boot still gets its own. That is what
+makes a run reproducible, and it is why **every run writes to its own new reading store**
+([`experiments/README.md`](../experiments/README.md)): a second run into the first run's store is the same messages
+again, and the Verifier rejects them as replays, correctly. Real boards draw a truly random `boot_id`.
 
 How it reaches your laptop: esp32sim's NAT sends the board's traffic out through ordinary sockets. Patch 0001 makes
 its gateway `10.0.2.2` mean your laptop's `127.0.0.1`, which is the broker address the firmware uses there; so the

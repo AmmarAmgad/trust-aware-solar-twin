@@ -7,6 +7,12 @@
 - `results/`: final tables and figures used in the report. Committed.
 - `runs/`: raw run output and logs. Not committed.
 
+**Every run writes to its own new reading store** (gate P0 review, 15 Dec 2026). The same config and seed give the
+same messages byte for byte, which is what makes a run reproducible, so a second run into a store that already
+holds the first would be, correctly, rejected as replays. This holds for every run path, `hil` included: the
+emulated boards repeat their `boot_id` from one run of a config to the next (`hardware/README.md`). Never reuse a
+store between runs; the run's script creates it in the run's folder under `runs/`.
+
 The experiments and systems A–E are listed in [`docs/experiments.md`](../docs/experiments.md).
 
 ## Config format (contract C14)

@@ -34,6 +34,12 @@ Plus one spare ESP32-S3 board for the project: P6.4 tries provisioning on a spar
 | DS18B20 DQ | ESP32-S3 GPIO 4, and 4.7 kΩ to 3V3 | `TT_ONEWIRE_PIN` |
 | DS18B20 VCC, GND | 3V3, GND | |
 | Panel current | through the shunt, measured by the INA226 (VIN+ / VIN−) | |
+| INA226 VBUS | the shunt's panel side (VIN+), so the bus voltage is the panel's voltage (main) or I × R_shunt (reference, physics §8.4) | |
+| Panel negative | the board's GND: the INA226 measures the bus voltage against its own GND, so the panel circuit and the board share one ground | |
+
+The last two rows are not in the Wokwi diagram (its INA226 chip takes voltage and current from sliders), and many
+INA226 modules tie VBUS to VIN− on the board: check the module bought. Both are for P5.8 to confirm and for the
+safety review (P6.1) before anything is powered.
 
 `hardware/wokwi/diagram.json` is this wiring; `tests/test_wokwi_project.py` checks it uses the firmware's pins.
 
@@ -47,4 +53,5 @@ Plus one spare ESP32-S3 board for the project: P6.4 tries provisioning on a spar
 - The INA226 settings the firmware writes: config 0x4527 (16-sample averaging, 1.1 ms conversions, continuous),
   calibration 2048 for both nodes, current LSB 0.25 mA (main) and 0.025 mA (reference).
 - Not in v0: battery, charge controller, load, fuses and enclosure (P4.8, P5.8; physics §4's sizing rule applies to
-  the fuse).
+  the fuse), and the **load relay** the main node switches on the gateway's command (decision 0012: the part, its
+  safe state and the firmware switching are P4.8's, the part on this list P5.8's).
