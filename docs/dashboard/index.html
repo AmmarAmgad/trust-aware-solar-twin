@@ -223,6 +223,23 @@ tr.is-done td{background:rgba(61,220,132,.03)}
 .card{transition:border-color .2s,transform .2s cubic-bezier(.2,.8,.2,1),opacity .15s,box-shadow .2s}
 .card:hover{transform:translateY(-2px);border-left-color:color-mix(in srgb,var(--tc) 65%,#fff);box-shadow:0 8px 22px -14px var(--tc)}
 .card.hl{transform:none}
+/* ---------- inbox ---------- */
+.bell{width:100%;justify-content:flex-start;position:relative}
+.bell svg{width:15px;height:15px;flex:none}
+.bell .badge{margin-left:auto;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:var(--blocked);color:#000;font:800 11px var(--mono);display:inline-grid;place-items:center}
+.itabs{display:flex;gap:6px}
+.itabs button[aria-pressed=true]{border-color:var(--ok);color:var(--ok)}
+.msg{border:1px solid var(--line2);border-radius:12px;padding:14px;background:var(--panel);display:flex;flex-direction:column;gap:8px}
+.msg.new{border-color:rgba(255,210,63,.55)}
+.msg h3{font-size:15.5px}
+.msg-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
+.msg-body{white-space:pre-wrap;word-break:break-word;font-size:13px;color:#d6d6d6;max-height:260px;overflow:auto}
+.msg-links{display:flex;flex-wrap:wrap;gap:6px}
+.st-open{color:var(--ready);border-color:rgba(255,210,63,.4)}
+.st-in_review{color:var(--doing);border-color:rgba(77,163,255,.4)}
+.st-done{color:var(--ok);border-color:rgba(61,220,132,.4)}
+.st-closed{color:var(--muted);border-color:var(--line2)}
+.inbox-note{padding:18px;border:1px dashed var(--line2);border-radius:12px;color:var(--muted)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}html{scroll-behavior:auto}}
 </style>
 </head>
@@ -231,6 +248,7 @@ tr.is-done td{background:rgba(61,220,132,.03)}
 <main class="main" id="app"></main>
 <div class="drawer-bg" id="drawerBg"></div>
 <aside class="drawer" id="drawer" aria-label="Task details"></aside>
+<aside class="drawer" id="inbox" aria-label="Inbox"></aside>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="plan-data.js"></script>
@@ -248,6 +266,12 @@ const ORDER = { doing: 0, ready: 1, blocked: 2, done: 3 };
 const RO = 'disabled title="Read-only: run the board server to edit"';
 
 let byId, me = localStorage.getItem("st-me") || "";
+// Inbox: GitHub issues labelled `inbox`, read through the local board server (plan_board.py serve).
+// The online copy is public and never asks GitHub for messages: it only says who the inbox is for.
+const LOCAL = ["localhost", "127.0.0.1"].includes(location.hostname);
+let INBOX = null, inboxErr = "", inboxTab = "received", inboxOpen = false;
+const BELL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>';
+const ISTATUS = { open: "OPEN", in_review: "PR OPEN", done: "DONE", closed: "CLOSED" };
 const index = () => { byId = Object.fromEntries(PLAN.tasks.map((t) => [t.id, t])); if (me && !PLAN.meta.team.includes(me)) me = ""; };
 index();
 const phaseOf = (id) => id.split(".")[0];
@@ -525,6 +549,7 @@ function renderSide() {
       <label for="meSel">I am</label>
       <select id="meSel"><option value="">— pick your name —</option>${PLAN.meta.team.map((m) => `<option ${m === me ? "selected" : ""}>${esc(m)}</option>`).join("")}</select>
       <div class="mode ${LIVE ? "live" : "ro"}" title="${LIVE ? "Changes are written to docs/dashboard/plan-data.js" : "Read-only copy: run the board server on your laptop to edit"}"><i></i>${LIVE ? "LIVE · editing on" : `READ-ONLY · ${location.protocol === "file:" ? "file" : "online"} view`}</div>
+      <button class="btn sm bell" id="inboxBtn" aria-haspopup="dialog">${BELL}Inbox${unread() ? `<span class="badge" aria-label="${unread()} new">${unread()}</span>` : ""}</button>
     </div>
     <nav class="nav"><span class="nav-mark still" aria-hidden="true" style="transform:translateY(${markTop}px);height:${markH}px;opacity:${markH ? 1 : 0}"></span>${NAV.map(([g, items]) => `<div class="grp">${g}</div>` + items.map(([id, label]) => `<a href="#${id}" data-nav="${id}" class="${id === curNav ? "on" : ""}"><span class="n">${NUM[id]}</span>${label}<span class="c">${counts[id] ?? ""}</span></a>`).join("")).join("")}</nav>
     <div class="foot">
@@ -892,6 +917,78 @@ ${CLI} done ${t.id}</div>`}</div>
 }
 function closeDrawer() { openId = null; $("#drawer").classList.remove("open"); $("#drawerBg").classList.remove("open"); }
 
+/* ---------------- inbox ---------------- */
+const seenKey = () => `st-inbox-seen-${me}`;
+const seenSet = () => new Set(JSON.parse(localStorage.getItem(seenKey()) || "[]"));
+const mkey = (m) => `${m.number}:${m.status}`;
+// New = a received message you have not opened in its current state, or a sent one that got done.
+const isNew = (m, tab, s = seenSet()) => !s.has(mkey(m)) && (tab === "received" || m.status === "done" || m.status === "closed");
+function unread() {
+  if (!LOCAL || !INBOX) return 0;
+  const s = seenSet();
+  return INBOX.received.filter((m) => isNew(m, "received", s)).length + INBOX.sent.filter((m) => isNew(m, "sent", s)).length;
+}
+function markSeen(tab) {
+  if (!INBOX) return;
+  const s = seenSet();
+  INBOX[tab].forEach((m) => s.add(mkey(m)));
+  localStorage.setItem(seenKey(), JSON.stringify([...s]));
+}
+function fmtBody(text) {
+  const body = String(text || "").split("\n---\n*Sent through the dev dashboard inbox")[0].trim();
+  return esc(body).replace(/https?:\/\/[^\s<]+/g, (u) => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`);
+}
+function msgCard(m, tab, s) {
+  const who = tab === "received" ? `from <b>${esc(m.from)}</b>` : `to <b>${esc(m.to.join(", "))}</b>`;
+  const when = esc((m.created || "").slice(0, 10));
+  return `<article class="msg ${isNew(m, tab, s) ? "new" : ""}">
+    <div class="msg-head"><span class="chip st-${esc(m.status)}">${ISTATUS[m.status] || esc(m.status)}</span>
+      ${m.task ? `<button class="chip" data-open="${esc(m.task)}" title="Open the task">${esc(m.task)}</button>` : ""}
+      <span>${who} · ${when}</span></div>
+    <h3>${esc(m.title)}</h3>
+    <div class="msg-body">${fmtBody(m.body)}</div>
+    <div class="msg-links"><a class="btn sm" href="${esc(m.url)}" target="_blank" rel="noopener">Issue #${m.number} ↗</a>
+      ${m.pr ? `<a class="btn sm" href="${esc(m.pr.url)}" target="_blank" rel="noopener">PR #${m.pr.number} ↗</a>` : ""}</div>
+  </article>`;
+}
+function renderInbox() {
+  let inner;
+  if (!LOCAL) inner = `<div class="inbox-note">For this project's developers only.</div>`;
+  else if (!me) inner = `<div class="inbox-note">Pick your name in the sidebar to see your inbox.</div>`;
+  else if (inboxErr) inner = `<div class="inbox-note">The inbox could not be loaded: ${esc(inboxErr)}</div>`;
+  else if (!INBOX) inner = `<div class="inbox-note">Loading…</div>`;
+  else {
+    const s = seenSet();
+    const list = INBOX[inboxTab];
+    inner = `<div class="itabs" role="group" aria-label="Messages">
+        ${["received", "sent"].map((t) => `<button class="btn sm" data-itab="${t}" aria-pressed="${t === inboxTab}">${t === "received" ? "Received" : "Sent"} · ${INBOX[t].length}</button>`).join("")}
+      </div>
+      ${list.length ? list.map((m) => msgCard(m, inboxTab, s)).join("") : `<div class="inbox-note">No ${inboxTab} messages.</div>`}
+      <p class="mono" style="font-size:11.5px;color:var(--dim)">A message is a GitHub issue labelled <b>inbox</b>; it is done when the PR that says <b>Closes #&lt;n&gt;</b> merges. Ask your agent: "check my inbox" or "read inbox message #&lt;n&gt;".</p>`;
+  }
+  $("#inbox").innerHTML = `<div class="sec-head"><h2>Inbox</h2><button class="btn sm" id="closeInbox" aria-label="Close the inbox">✕</button></div>${inner}`;
+}
+function openInbox() {
+  inboxOpen = true;
+  renderInbox();
+  if (LOCAL && INBOX) { markSeen(inboxTab); renderSide(); }
+  $("#inbox").classList.add("open");
+  $("#drawerBg").classList.add("open");
+  $("#closeInbox").focus();
+}
+function closeInbox() { inboxOpen = false; $("#inbox").classList.remove("open"); if (!openId) $("#drawerBg").classList.remove("open"); }
+async function fetchInbox() {
+  if (!LOCAL || !me) return;
+  try {
+    const r = await fetch(`api/inbox?me=${encodeURIComponent(me)}`, { cache: "no-store" });
+    const data = await r.json();
+    if (!r.ok) { inboxErr = data.error || "error"; INBOX = null; }
+    else { inboxErr = ""; INBOX = data; }
+  } catch { inboxErr = "the board server is not running"; INBOX = null; }
+  renderSide();
+  if (inboxOpen) { renderInbox(); markSeen(inboxTab); }
+}
+
 /* ---------------- live sync with plan-data.js ---------------- */
 function rerender() {
   const y = window.scrollY;
@@ -942,6 +1039,10 @@ document.addEventListener("click", (e) => {
   const nav = e.target.closest("[data-nav]");
   if (nav) { e.preventDefault(); goTo(nav.dataset.nav); $("#side").classList.remove("open"); return; }
   if (e.target.closest("#menuBtn")) { $("#side").classList.toggle("open"); return; }
+  if (e.target.closest("#inboxBtn")) { openInbox(); return; }
+  if (e.target.closest("#closeInbox")) { closeInbox(); return; }
+  const it = e.target.closest("[data-itab]");
+  if (it) { inboxTab = it.dataset.itab; renderInbox(); markSeen(inboxTab); renderSide(); return; }
   if (e.target.closest("select,input")) return;
   const pr = e.target.closest("[data-prompt]");
   if (pr) { copy(promptFor(byId[pr.dataset.prompt])); return; }
@@ -951,12 +1052,12 @@ document.addEventListener("click", (e) => {
   if (g) { send({ kind: "gate", phase: g.dataset.gate, index: +g.dataset.i, done: g.getAttribute("aria-pressed") !== "true" }, `Gate ${g.dataset.gate} updated`); return; }
   const ph = e.target.closest("[data-phase]");
   if (ph) { switchPhase(ph.dataset.phase); return; }
-  if (e.target.closest("#closeDrawer") || e.target.id === "drawerBg") { closeDrawer(); return; }
+  if (e.target.closest("#closeDrawer") || e.target.id === "drawerBg") { closeDrawer(); closeInbox(); return; }
   const op = e.target.closest("[data-open]");
-  if (op) openTask(op.dataset.open);
+  if (op) { closeInbox(); openTask(op.dataset.open); }
 });
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") { closeDrawer(); $("#side").classList.remove("open"); }
+  if (e.key === "Escape") { closeDrawer(); closeInbox(); $("#side").classList.remove("open"); }
   if ((e.key === "Enter" || e.key === " ") && e.target.matches("[data-open]:not(button)")) { e.preventDefault(); openTask(e.target.dataset.open); }
 });
 document.addEventListener("input", (e) => {
@@ -965,7 +1066,7 @@ document.addEventListener("input", (e) => {
 });
 document.addEventListener("change", (e) => {
   const el = e.target;
-  if (el.id === "meSel") { me = el.value; localStorage.setItem("st-me", me); el.blur(); rerender(); return; }
+  if (el.id === "meSel") { me = el.value; localStorage.setItem("st-me", me); el.blur(); INBOX = null; inboxErr = ""; rerender(); fetchInbox(); return; }
   if (el.dataset.owner) { el.blur(); send({ kind: "task", id: el.dataset.owner, owner: el.value || null }, el.value ? `${el.dataset.owner} → ${el.value}` : `${el.dataset.owner} unassigned`); return; }
   if (el.dataset.status) { el.blur(); send({ kind: "task", id: el.dataset.status, status: el.value }, `${el.dataset.status} → ${el.value}`); return; }
   if (el.dataset.issue) { el.blur(); send({ kind: "task", id: el.dataset.issue, issue: el.value ? +el.value : null }, "Issue saved"); return; }
@@ -979,7 +1080,7 @@ if (document.fonts) document.fonts.ready.then(() => requestAnimationFrame(drawEd
 renderSide();
 render();
 // The board server only listens on this laptop, so the online copy (GitHub Pages) never asks for it.
-if (["localhost", "127.0.0.1"].includes(location.hostname)) { poll(); setInterval(poll, 4000); }
+if (LOCAL) { poll(); setInterval(poll, 4000); fetchInbox(); setInterval(fetchInbox, 60000); }
 })();
 </script>
 </body>

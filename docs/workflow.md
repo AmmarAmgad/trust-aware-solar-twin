@@ -80,6 +80,26 @@ Each phase writes one chapter in [`report/`](report/README.md). Every task adds 
 why, and the evidence (test, run or table). The gate checks the chapter is complete. In P5 the earlier chapters get
 the final numbers. In P6 the chapters are assembled into the final report (P6.8).
 
+## Inbox: handing work to a teammate
+
+To hand someone a fix, a request or a heads-up, send it through the **inbox** instead of a chat message, so it is
+tracked until it is done.
+
+- **A message is a GitHub issue labelled `inbox` and assigned to the person it is for.** The sender is the issue's
+  author; a title that starts with a task id (`[P1.5] Fix the restart gap`) is about that task. GitHub also emails
+  the recipient.
+- **It is done when the PR that fixes it says `Closes #<n>` and merges.** Nobody ticks it: the sender sees "done"
+  with the PR's link.
+- **On the local dashboard** (`plan_board.py serve`), the bell under "I am" opens **Received** and **Sent**, with
+  each message's sender, text, task, issue link and status (open, PR open, done). The count shows what is new to
+  you. The **online** dashboard shows only that the inbox is for the project's developers.
+- **With your agent:** "check my inbox", "read inbox message #71", "send Tasbih this fix" (the `inbox` skill). The
+  agent reads the files and issues a message names, and asks before sending anything.
+- From a terminal: `plan_board.py inbox`, `inbox read <n>`, `inbox send <name> --task P1.5 --title "..."
+  --body-file <file>`. It uses your `gh` login.
+- **The repo is public, so a message is as public as any issue:** nothing private in it. Only messages between people
+  in the team table above are shown, so you need your GitHub account in that table.
+
 ## GitHub
 
 - **Issues:** one per task, created when its phase starts, titled with the task id and name

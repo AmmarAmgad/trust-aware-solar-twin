@@ -13,6 +13,8 @@ a student uses the dashboard or tells an agent:
     uv run python scripts/plan_board.py done P1.3          # needs docs/handoff/P1/P1.3.md
     uv run python scripts/plan_board.py check              # plan valid, plan-tasks.md in sync
     uv run python scripts/plan_board.py export             # regenerate docs/plan-tasks.md
+    uv run python scripts/plan_board.py inbox              # your messages: received and sent
+    uv run python scripts/plan_board.py inbox read 71      # one message and the files it names
 
 The data file is JSON wrapped as `window.PLAN = {...};` so the dashboard also opens straight
 from disk (file://) in read-only mode. Changes are local until committed: put the board change
@@ -36,6 +38,13 @@ owner reads those handoffs without anyone having to pass the message on.
 
 Every save also regenerates docs/plan-tasks.md, the readable Markdown view of the same data, so the
 written plan and the dashboard never disagree. CI runs `check` to catch a stale copy.
+
+The inbox (`inbox` commands, the bell on the local dashboard) hands work from one teammate to
+another. A message is a GitHub issue labelled `inbox` and assigned to its recipient, so it always
+has a link, GitHub emails the recipient too, and it is done when the PR that says `Closes #<n>`
+merges: nobody ticks it by hand. The repo is public, so a message is as public as any issue; the
+online dashboard shows only that the inbox is for the project's developers. Only messages sent by
+and to people in the team table of docs/workflow.md are shown.
 """
 
 from __future__ import annotations
@@ -45,8 +54,12 @@ import datetime as dt
 import io
 import json
 import re
+import shutil
 import socket
+import subprocess
 import sys
+import threading
+import time
 import webbrowser
 from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -505,6 +518,233 @@ def apply_update(plan: dict[str, Any], change: dict[str, Any], root: Path = ROOT
         raise PlanError("unknown change kind")
 
 
+# ---------------------------------------------------------------- inbox
+
+WORKFLOW_MD = ROOT / "docs" / "workflow.md"
+INBOX_LABEL = "inbox"
+INBOX_LIMIT = 200
+INBOX_CACHE_S = 30.0
+INBOX_FIELDS = (
+    "number,title,body,author,assignees,state,stateReason,createdAt,closedAt,url,"
+    "closedByPullRequestsReferences"
+)
+_HANDLE_ROW = re.compile(r"^\|\s*([A-Za-z]+)\s*\|\s*\[@([A-Za-z0-9-]+)\]")
+_TASK_TAG = re.compile(r"^\[(P\d+\.\d+)\]\s*")
+# Repo files a message points at (docs/gates/P0.md, src/.../verifier.py): listed by `inbox read`
+# so the reader's agent opens them.
+_REPO_PATH = re.compile(
+    r"(?<![\w/.-])((?:docs|src|tests|scripts|hardware|experiments|broker|tasks|memory)"
+    r"/[\w./-]+\.\w+)"
+)
+_URL = re.compile(r"https?://[^\s)>\]]+")
+
+
+class InboxError(RuntimeError):
+    """The inbox could not reach GitHub, or a message cannot be sent as asked."""
+
+
+def team_handles(team: list[str], path: Path = WORKFLOW_MD) -> dict[str, str]:
+    """Team name -> GitHub login, from the team table in docs/workflow.md (the one place for it)."""
+    handles: dict[str, str] = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        m = _HANDLE_ROW.match(line)
+        if m and m.group(1) in team:
+            handles[m.group(1)] = m.group(2)
+    return handles
+
+
+def _gh(args: list[str], stdin: str | None = None) -> str:
+    """Run the GitHub CLI; tests replace this function. Only `gh` itself is ever run."""
+    gh = shutil.which("gh")
+    if gh is None:
+        raise InboxError(
+            "the GitHub CLI `gh` is not installed (https://cli.github.com), or not on PATH"
+        )
+    done = subprocess.run(  # noqa: S603 - fixed program, argument list, no shell
+        [gh, *args],
+        input=stdin,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        cwd=ROOT,
+        check=False,
+    )
+    if done.returncode != 0:
+        raise InboxError(f"gh {args[0]} failed: {done.stderr.strip() or done.stdout.strip()}")
+    return done.stdout
+
+
+def message_status(issue: dict[str, Any]) -> tuple[str, dict[str, Any] | None]:
+    """What happened to a message: open, in_review (a PR will close it), done (PR merged), closed.
+
+    A PR that says `Closes #<n>` is listed by GitHub while it is open and closes the issue when it
+    merges, so "done" never needs a tick.
+    """
+    prs = issue.get("closedByPullRequestsReferences") or []
+    pr = {"number": prs[-1]["number"], "url": prs[-1].get("url", "")} if prs else None
+    if issue.get("state") == "OPEN":
+        return ("in_review" if pr else "open"), pr
+    if pr and issue.get("stateReason") in (None, "", "COMPLETED"):
+        return "done", pr
+    return "closed", pr
+
+
+def to_message(issue: dict[str, Any], by_login: dict[str, str]) -> dict[str, Any] | None:
+    """An `inbox` issue as a message, or None if it is not between two teammates.
+
+    Anyone can open an issue on a public repo; a message counts only if a teammate sent it to a
+    teammate, so a stranger's issue never shows up in anyone's inbox.
+    """
+    sender = by_login.get((issue.get("author") or {}).get("login", "").lower())
+    to = [
+        by_login[a["login"].lower()]
+        for a in issue.get("assignees") or []
+        if a.get("login", "").lower() in by_login
+    ]
+    if not sender or not to:
+        return None
+    title = issue.get("title", "")
+    tag = _TASK_TAG.match(title)
+    status, pr = message_status(issue)
+    return {
+        "number": issue["number"],
+        "url": issue.get("url", ""),
+        "task": tag.group(1) if tag else None,
+        "title": title[tag.end() :] if tag else title,
+        "body": issue.get("body", ""),
+        "from": sender,
+        "to": to,
+        "created": issue.get("createdAt", ""),
+        "closed": issue.get("closedAt") or "",
+        "status": status,
+        "pr": pr,
+    }
+
+
+def fetch_messages(handles: dict[str, str]) -> list[dict[str, Any]]:
+    """Every message between teammates, newest first."""
+    out = _gh(
+        [
+            "issue",
+            "list",
+            "--label",
+            INBOX_LABEL,
+            "--state",
+            "all",
+            "--limit",
+            str(INBOX_LIMIT),
+            "--json",
+            INBOX_FIELDS,
+        ]
+    )
+    by_login = {login.lower(): name for name, login in handles.items()}
+    msgs = [m for m in (to_message(i, by_login) for i in json.loads(out or "[]")) if m]
+    return sorted(msgs, key=lambda m: m["number"], reverse=True)
+
+
+def inbox_for(messages: list[dict[str, Any]], me: str) -> dict[str, Any]:
+    return {
+        "me": me,
+        "received": [m for m in messages if me in m["to"]],
+        "sent": [m for m in messages if m["from"] == me],
+    }
+
+
+def whoami(handles: dict[str, str]) -> str:
+    """The team name of the GitHub account `gh` is logged in as."""
+    login = _gh(["api", "user", "--jq", ".login"]).strip().lower()
+    for name, handle in handles.items():
+        if handle.lower() == login:
+            return name
+    raise InboxError(f"GitHub account {login!r} is not in the team table of docs/workflow.md")
+
+
+def send_message(
+    plan: dict[str, Any],
+    handles: dict[str, str],
+    to: str,
+    title: str,
+    body: str,
+    task: str | None = None,
+) -> str:
+    """Open the message as an issue assigned to `to`; return its URL. Asks GitHub, so ask first."""
+    if to not in plan["meta"]["team"]:
+        raise InboxError(f"{to!r} is not on the team: {', '.join(plan['meta']['team'])}")
+    if to not in handles:
+        raise InboxError(f"no GitHub account for {to} in the team table of docs/workflow.md")
+    if task is not None:
+        get_task(plan, task)
+    if not title.strip() or not body.strip():
+        raise InboxError("a message needs a title and a body")
+    full = f"[{task}] {title.strip()}" if task else title.strip()
+    note = (
+        "\n\n---\n*Sent through the dev dashboard inbox. It is done when the PR that fixes it "
+        "says `Closes #<this issue>` and merges.*"
+    )
+    url = _gh(
+        [
+            "issue",
+            "create",
+            "--title",
+            full,
+            "--body-file",
+            "-",
+            "--label",
+            INBOX_LABEL,
+            "--assignee",
+            handles[to],
+        ],
+        stdin=body.rstrip() + note,
+    )
+    return url.strip().splitlines()[-1] if url.strip() else ""
+
+
+def read_message(number: int, handles: dict[str, str]) -> dict[str, Any]:
+    """One message with its comments and the repo files and links it names."""
+    issue = json.loads(
+        _gh(["issue", "view", str(number), "--json", INBOX_FIELDS + ",comments,labels"])
+    )
+    if INBOX_LABEL not in {lb.get("name") for lb in issue.get("labels") or []}:
+        raise InboxError(f"#{number} is not an inbox message (no `{INBOX_LABEL}` label)")
+    msg = to_message(issue, {login.lower(): name for name, login in handles.items()})
+    if msg is None:
+        raise InboxError(f"#{number} is not a message between teammates")
+    text = msg["body"] + "\n" + "\n".join(c.get("body", "") for c in issue.get("comments") or [])
+    msg["comments"] = [
+        {"author": (c.get("author") or {}).get("login", ""), "body": c.get("body", "")}
+        for c in issue.get("comments") or []
+    ]
+    msg["files"] = sorted({f for f in _REPO_PATH.findall(text) if (ROOT / f).exists()})
+    msg["links"] = sorted(set(_URL.findall(text)))
+    return msg
+
+
+class InboxCache:
+    """Messages fetched at most every INBOX_CACHE_S seconds, so every open dashboard tab polling
+    the local server does not each call GitHub."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._at = -1e9
+        self._msgs: list[dict[str, Any]] = []
+
+    def get(self, handles: dict[str, str]) -> list[dict[str, Any]]:
+        with self._lock:
+            if time.monotonic() - self._at > INBOX_CACHE_S:
+                self._msgs = fetch_messages(handles)
+                self._at = time.monotonic()
+            return self._msgs
+
+
+STATUS_TEXT = {"open": "open", "in_review": "PR open", "done": "done", "closed": "closed"}
+
+
+def _message_line(m: dict[str, Any], who: str) -> str:
+    pr = f" (PR #{m['pr']['number']})" if m["pr"] else ""
+    task = f"[{m['task']}] " if m["task"] else ""
+    return f"  #{m['number']:<5} {STATUS_TEXT[m['status']] + pr:<20} {who:<14} {task}{m['title']}"
+
+
 # ---------------------------------------------------------------- server
 
 
@@ -514,6 +754,8 @@ class BoardHandler(SimpleHTTPRequestHandler):
     data_file = DATA_FILE
     md_file: Path | None = PLAN_MD
     root = ROOT
+    workflow_md = WORKFLOW_MD
+    inbox = InboxCache()
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, directory=str(BOARD_DIR), **kwargs)
@@ -536,10 +778,27 @@ class BoardHandler(SimpleHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self) -> None:
-        if self.path.split("?")[0] == "/api/plan":
+        path, _, query = self.path.partition("?")
+        if path == "/api/plan":
             self._json(HTTPStatus.OK, load_plan(self.data_file))
             return
+        if path == "/api/inbox":
+            self._inbox(query)
+            return
         super().do_GET()
+
+    def _inbox(self, query: str) -> None:
+        """Messages for one teammate, read with this laptop's own `gh` login (read-only)."""
+        me = dict(p.split("=", 1) for p in query.split("&") if "=" in p).get("me", "")
+        team = load_plan(self.data_file)["meta"]["team"]
+        if me not in team:
+            self._json(HTTPStatus.BAD_REQUEST, {"error": "pick your name in the sidebar"})
+            return
+        try:
+            handles = team_handles(team, self.workflow_md)
+            self._json(HTTPStatus.OK, inbox_for(self.inbox.get(handles), me))
+        except (InboxError, ValueError) as exc:
+            self._json(HTTPStatus.BAD_GATEWAY, {"error": str(exc)})
 
     def do_POST(self) -> None:
         if self.path != "/api/update":
@@ -690,6 +949,15 @@ def main(argv: list[str] | None = None) -> int:
     g.add_argument("phase")
     g.add_argument("item", type=int)
     g.add_argument("--undo", action="store_true")
+    ib = sub.add_parser(
+        "inbox", help="messages to and from teammates (GitHub issues labelled inbox)"
+    )
+    ib.add_argument("action", nargs="?", default="list", choices=("list", "read", "send"))
+    ib.add_argument("target", nargs="?", help="read: issue number; send: teammate's name")
+    ib.add_argument("--me", help="your team name (default: the account gh is logged in as)")
+    ib.add_argument("--title", help="send: one line saying what is needed")
+    ib.add_argument("--body-file", help="send: file with the message, or - for standard input")
+    ib.add_argument("--task", help="send: the task the message is about, for example P1.5")
     c = sub.add_parser("contract", help="set a contract draft or frozen")
     c.add_argument("contract")
     c.add_argument("status", choices=("draft", "frozen"))
@@ -735,6 +1003,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.cmd == "affected":
             print("\n".join(_affected_lines(plan, get_task(plan, args.task)["id"])))
             return 0
+        if args.cmd == "inbox":
+            return _inbox_cli(plan, args)
         if args.cmd == "assign":
             assign(plan, args.task, args.owner)
         elif args.cmd == "start":
@@ -752,7 +1022,7 @@ def main(argv: list[str] | None = None) -> int:
         elif args.cmd == "contract":
             set_contract(plan, args.contract, args.status)
         save_plan(plan, DATA_FILE, md_path=PLAN_MD)
-    except PlanError as exc:
+    except (PlanError, InboxError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     target = getattr(args, "task", None)
@@ -764,6 +1034,50 @@ def main(argv: list[str] | None = None) -> int:
             if named
             else "  affects: none found (start each 'For the next tasks' line with **ids:**)"
         )
+    return 0
+
+
+def _inbox_cli(plan: dict[str, Any], args: argparse.Namespace) -> int:
+    handles = team_handles(plan["meta"]["team"], WORKFLOW_MD)
+    if args.action == "send":
+        if not (args.target and args.title and args.body_file):
+            raise InboxError("send needs: inbox send <name> --title ... --body-file <file or ->")
+        body = (
+            sys.stdin.read()
+            if args.body_file == "-"
+            else Path(args.body_file).read_text(encoding="utf-8")
+        )
+        print(f"sent: {send_message(plan, handles, args.target, args.title, body, args.task)}")
+        return 0
+    if args.action == "read":
+        if not (args.target and args.target.lstrip("#").isdigit()):
+            raise InboxError("read needs an issue number: inbox read 71")
+        m = read_message(int(args.target.lstrip("#")), handles)
+        pr = f" (PR #{m['pr']['number']} {m['pr']['url']})" if m["pr"] else ""
+        task = f"Task: {m['task']}\n" if m["task"] else ""
+        print(
+            f"#{m['number']} {m['title']}\nFrom {m['from']} to {', '.join(m['to'])} · "
+            f"{STATUS_TEXT[m['status']]}{pr} · {m['url']}\n{task}\n{m['body'].strip()}"
+        )
+        for c in m["comments"]:
+            print(f"\n--- comment by {c['author']}\n{c['body'].strip()}")
+        if m["files"]:
+            print("\nFiles it names (read them):\n" + "\n".join(f"  {f}" for f in m["files"]))
+        if m["links"]:
+            print("\nLinks:\n" + "\n".join(f"  {u}" for u in m["links"]))
+        return 0
+    me = args.me or whoami(handles)
+    if me not in plan["meta"]["team"]:
+        raise InboxError(f"{me!r} is not on the team")
+    box = inbox_for(fetch_messages(handles), me)
+    print(f"Inbox of {me}")
+    for key, who in (("received", "from"), ("sent", "to")):
+        print(f"\n{key.capitalize()} ({len(box[key])}):")
+        for m in box[key]:
+            name = m["from"] if who == "from" else ", ".join(m["to"])
+            print(_message_line(m, f"{who} {name}"))
+        if not box[key]:
+            print("  none")
     return 0
 
 
