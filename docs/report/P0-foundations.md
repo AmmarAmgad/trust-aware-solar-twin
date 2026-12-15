@@ -322,3 +322,13 @@ at every boot and refuses to sign if it fails. A scripted run of `experiments/co
 Wokwi reading verified with its own key only. `tests/test_esp32sim_sim.py` keeps real recorded messages from both
 simulators and shows that changing any value, or any byte of the format, is rejected. Details:
 [handoff](../handoff/P0/P0.8.md).
+
+The gate P0 review (15 Dec 2026) found the firmware and both simulators as described, and left three things for the
+hardware-bridge task (P1.8). The one check of this task's goal still owed, a teammate following the setup guide on a
+fresh clone, is done at its start on a laptop that has none of the tools yet. The firmware does not yet keep the
+readings it could not send during a link loss, which the Python devices already do; the bridge task adds that, so
+the two kinds of device behave the same. And because a run is reproducible to the byte, two runs of one experiment
+send the same messages, so every run now writes to its own new store: a second run into the first one's store is
+correctly rejected as replays. The parts list now also names two connections a real build needs and the load relay
+still to be chosen.
+
