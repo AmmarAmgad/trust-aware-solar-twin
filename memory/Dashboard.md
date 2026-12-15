@@ -45,7 +45,7 @@ The one "where are we now" note. Keep it under a screen; link rather than copy. 
   gives a clean day (2023-06-20, set in `src/trusttwin/simulator/plant.yaml`) for all three sites; labels in
   `experiments/runs/<experiment>/` (C5 `draft-2`, times in ms UTC). Ten physics assumptions (G1–G10) and the battery
   size (40 Ah vs 1200 Wh) await Tuqa / Ammar ([handoff](../docs/handoff/P1/P1.3.md)). PVGIS has zero-irradiance
-  data gaps (`data/README.md`).
+  data gaps (P1.3 handoff, Known limits).
 - GitHub: repo `AmmarAmgad/trust-aware-solar-twin`, MIT license, going public (decision 0010); working branch `dev`
   ([[2026-11-30-dev-working-branch]]). Reviews optional ([0005](../docs/decisions/0005-no-required-pr-review.md)).
 
