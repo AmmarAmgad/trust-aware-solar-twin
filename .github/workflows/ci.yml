@@ -35,8 +35,20 @@ jobs:
       - name: Format
         run: uv run ruff format --check .
 
+      # The simulator's real-weather tests need the PVGIS files (F8, gate P0 review). Cached on the
+      # checksum pins, so PVGIS is contacted only when they change; the script checks every file
+      # against its pin and fails loudly if a download fails, so the tests never skip in CI.
+      - name: Restore the PVGIS weather files
+        uses: actions/cache@v4
+        with:
+          path: data/pvgis
+          key: pvgis-${{ hashFiles('scripts/data_checksums.json') }}
+
+      - name: PVGIS weather present and matching its checksums
+        run: uv run python scripts/download_data.py pvgis
+
       - name: Tests
-        run: uv run pytest
+        run: uv run pytest -rs
 
       - name: Agent skills mirror up to date
         run: uv run python scripts/sync_agent_skills.py --check

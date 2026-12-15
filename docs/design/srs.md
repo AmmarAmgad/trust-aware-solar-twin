@@ -154,7 +154,7 @@ forecast accuracy, `E-25` clean days (twin error and false alarms), `E-26` expla
 |---|---|---|---|---|---|
 | FR-SIM-01 | Simulate the output of the 100 W main and 10 W reference panels at each of the three sites from PVGIS hourly weather, at the timestep the config sets. | Test | One simulated day per site runs and stays within the panels' ratings (100 %) | E-23 | §2.1 |
 | FR-SIM-02 | Simulate the battery, charge controller and load of each site. | Test | Energy balance per step closes (100 %) | E-23, E-16 | §2.1 |
-| FR-SIM-03 | Inject dust, shading, added series resistance and stuck or biased sensor faults on a chosen panel, with the parameters the config sets. | Test, Experiment | Each fault changes the output as configured (100 %) | E-01–E-04 | §2.1 |
+| FR-SIM-03 | Inject dust, shading, added series resistance and stuck, biased or missing (unplugged) sensor faults on a chosen panel, with the parameters the config sets. | Test, Experiment | Each fault changes the output as configured (100 %) | E-01–E-04 | §2.1 |
 | FR-SIM-04 | Write the ground truth of every injected fault and attack to a separate labels file, never into the device data. | Test, Inspection | Label fields in device data (0) | E-23 | §2.1, hard rule 1 |
 | FR-SIM-05 | Use a more detailed panel model than the twin, so the twin is not checked against itself. | Inspection, Experiment | Twin error on clean days (reported) | E-25 | §2.1 |
 
@@ -376,8 +376,8 @@ names its `SR-nn` in the Source column, and the threat model's "Built by" column
 | ID | Requirement | Verification | Metric (target) | Exp. | Source |
 |---|---|---|---|---|---|
 | NFR-DAT-01 | Detection code (verifier, twin, CUSUM, classifiers, trust score) never reads `labels/` or any ground-truth field; labels are joined with detector output only at evaluation time, in `experiments/`. | Test, Inspection | Label reads in the gateway (0) | E-23 | hard rule 1 |
-| NFR-DAT-02 | Classifier train and test sets are split by day, never by row. | Test | Days present in both sets (0) | E-23 | experiments rules |
-| NFR-DAT-03 | Downloaded datasets (PVGIS, GPVS-Faults) are never committed; their source and download steps are documented in `data/README.md`. | Inspection | Dataset files tracked by Git (0) | E-23 | experiments rules |
+| NFR-DAT-02 | Classifier train and test sets are split by day, never by row; GPVS-Faults, which has no dates, is split by experiment file. | Test | Days, or GPVS-Faults experiment files, present in both sets (0) | E-23 | experiments rules |
+| NFR-DAT-03 | Downloaded datasets (PVGIS, GPVS-Faults) are never committed, are used only if their checksum matches the pinned one (threat model SR-77), and their source and download steps are documented in `data/README.md`. | Test, Inspection | Dataset files tracked by Git (0); files used with a wrong checksum (0) | E-23 | experiments rules |
 | NFR-DAT-04 | Once message format v1 is frozen it is the only wire format; any change has a decision record. | Inspection | Format changes without a record (0) | E-23 | hard rule 7 |
 
 ### 5.4 Performance and timing (`PRF`)

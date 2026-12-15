@@ -26,7 +26,7 @@ faults:                        # injected by the simulator; labels go to labels/
   - {type: dust, site: cairo, panel: main, start_day: 0, rate_per_day: 0.005}
   - {type: shading, site: aswan, panel: main, start_s: 43200, duration_s: 1800, loss: 0.4, reference_also: false}
   - {type: series_resistance, site: cairo, panel: main, start_day: 0, added_ohm: 0.5}
-  - {type: sensor, site: alexandria, panel: reference, start_day: 0, mode: stuck}   # stuck | bias
+  - {type: sensor, site: alexandria, panel: reference, start_day: 0, mode: stuck}   # stuck | bias | missing (unplugged)
 
 attacks:                       # run by the attacker client; rate_cap_per_s is required on every attack
   - {type: replay, site: cairo, node: main, start_s: 3600, duration_s: 600, delay_s: 10, rate_cap_per_s: 1}

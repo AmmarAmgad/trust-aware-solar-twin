@@ -110,6 +110,13 @@ open with its owner instead of guessing.
 retries and the C5 example, with HTTP mocked. A teammate's fresh-laptop run is the task's acceptance check and is
 recorded in the [handoff](../handoff/P0/P0.5.md).
 
+The gate P0 review (15 Dec 2026) met the task's last open check: a second teammate downloaded the data on another
+laptop and every checksum matched. CI now downloads the PVGIS files too, cached on the checksum pins, so the
+simulator's tests on real weather run on every pull request instead of being skipped. The review also gave the
+experiment config a way to describe an unplugged sensor (the sensor fault's `missing` mode), and tightened two data
+requirements: datasets are used only if their checksum matches, and GPVS-Faults, which has no dates, is split by
+experiment file rather than by day.
+
 ## Interfaces, store schema and API outline (P0.7)
 
 **What was built.** The shared contracts the rest of the system is written against. In `trusttwin.common`:

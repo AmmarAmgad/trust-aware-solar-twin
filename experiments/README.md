@@ -29,7 +29,7 @@ field adds it to the example, this table and the test, with a note to the tasks 
 | `timestamp_window_s` | no | Verifier timestamp window; default 5. |
 | `late_max_s` | no | How old a reading resent after a link loss may be and still be stored, marked late (message spec "Late readings"); default 900, at least the window. |
 | `broker` | with attacks | `host`, `port`, `isolated_network`. Attacks may target only `localhost`, `127.0.0.1` or `::1`, or a host with `isolated_network: true` ([`SECURITY.md`](../SECURITY.md)). |
-| `faults` | no | Faults the simulator injects: `type` (`dust`, `shading`, `series_resistance`, `sensor`), `site`, `panel` (`main`, `reference`), timing and parameters. Ground truth goes to `labels/`, never to detectors. |
+| `faults` | no | Faults the simulator injects: `type` (`dust`, `shading`, `series_resistance`, `sensor`), `site`, `panel` (`main`, `reference`), timing and parameters. A `sensor` fault has `mode`: `stuck`, `bias` or `missing` (unplugged: the value is sent empty, message spec "Missing measurements"). Ground truth goes to `labels/`, never to detectors. |
 | `attacks` | no | Attacks the attacker client runs: `type`, `site`, `node`, timing, parameters and **`rate_cap_per_s` (required)**. |
 | `response` | no | `enabled`: autonomous response on or off (E-14). |
 | `prices` | no | `electricity_egp_per_kwh`, `cleaning_egp`, `water_l_per_cleaning`. In the config so every result records the prices behind it. **Example values are placeholders.** |
