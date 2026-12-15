@@ -20,7 +20,7 @@ Team: Ammar, Megz, Bondok, Omar, Asseel, Tuqa, Tasbih, Mohamed.
 | Phase | Name | Goal | Tasks done |
 |---|---|---|---|
 | P0 | Foundations | Agree what we build and how the parts talk, and set up the hardware-simulation baseline. | 7/8 |
-| P1 | Walking skeleton | One clean simulated day flows end to end through signed messages, from the Python devices and from the emulated ESP32s. | 1/8 |
+| P1 | Walking skeleton | One clean simulated day flows end to end through signed messages, from the Python devices and from the emulated ESP32s. | 2/8 |
 | P2 | Security & detection | Reject bad messages, harden the network, simulate faults and detect drift, on the Python and the emulated devices. | 0/8 |
 | P3 | AI & trust | Name the cause, know how sure we are, explain it, score trust and respond, and check it on data that went through the real firmware. | 0/8 |
 | P4 | Decisions, federated & dashboard | Turn trusted diagnoses into decisions, learn across sites, and show everything, including the live hardware. | 0/8 |
@@ -57,7 +57,7 @@ Team: Ammar, Megz, Bondok, Omar, Asseel, Tuqa, Tasbih, Mohamed.
 
 | ID | Task | Track | Continues from | Same phase | Output | Done when | Owner | Status |
 |---|---|---|---|---|---|---|---|---|
-| P1.1 | **Build the message signing library**<br>Implement message v1 encoding, decoding and HMAC signing (C1), tested against the P0.3 test vector. | Security | P0.3 | — | Signing module in `src/trusttwin/common/` + tests | The P0.3 test vector passes; a wrong key, a flipped byte and a reordered field are each rejected (tests). | Asseel | 🟡 ready |
+| P1.1 | **Build the message signing library**<br>Implement message v1 encoding, decoding and HMAC signing (C1), tested against the P0.3 test vector. | Security | P0.3 | — | Signing module in `src/trusttwin/common/` + tests | The P0.3 test vector passes; a wrong key, a flipped byte and a reordered field are each rejected (tests). | Asseel | ✅ done |
 | P1.2 | **Implement the key, clock & sensor interfaces**<br>Implement the KeyProvider that loads split dev keys from env vars (C2), and the Clock and Sensor implementations (C3). | Security | P0.4, P0.7 | — | KeyProvider, Clock and Sensor in `src/trusttwin/common/` + tests | Main and reference get different keys, and no key appears in logs or repr (tests). | — | ⛔ blocked |
 | P1.3 | **Build the plant simulator (clean day)**<br>Simulate a clean day on PVGIS weather for the 100 W main and 10 W reference panels, with battery and load, from a fixed seed. Write labels to a separate file. | Physics & simulation | P0.5, P0.6 | — | `src/trusttwin/simulator/` + tests | The same seed gives the same day byte for byte, and labels are in a separate file (tests). | Mohamed | ✅ done |
 | P1.4 | **Build the Python virtual devices**<br>Build the main and reference devices in Python: each reads its sensor, signs the reading with its own key and publishes it. | Platform & contracts | P0.2 | P1.1, P1.2, P1.3 | `src/trusttwin/devices/` + tests | Both publish signed messages to a mocked broker (test). | — | 🟡 ready |

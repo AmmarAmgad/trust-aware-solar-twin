@@ -7,6 +7,7 @@ on:
   pull_request:
     paths:
       - "hardware/**"
+      - "src/trusttwin/common/**"  # sim.py verifies through the signing library (P1.1)
       - "tests/test_firmware_signing.py"
       - "tests/test_esp32sim_sim.py"
       - "tests/test_wokwi_project.py"
@@ -17,6 +18,7 @@ on:
     branches: [dev, main]
     paths:
       - "hardware/**"
+      - "src/trusttwin/common/**"
       - "experiments/configs/p0.8-hil-smoke.yaml"
       - ".github/workflows/hardware.yml"
 

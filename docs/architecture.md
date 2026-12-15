@@ -222,7 +222,9 @@ the attacks on each crossing.
 ## Data flow of one reading
 
 What happens to one reading, from the panel to the screen. Field names, topics and the timing rules are in the
-message spec (C1, P0.3), not here.
+message spec (C1, P0.3), not here. In Python, devices sign and the Verifier parses and checks signatures with one
+library, `trusttwin.common.message` (P1.1); it is stateless, so the timestamp window and replay rule stay in the
+Verifier.
 
 ```mermaid
 flowchart LR
