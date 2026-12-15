@@ -71,7 +71,7 @@ class Verifier:
         received_ms = self._clock.now_ms()
         claimed = topic_identity(topic)
         try:
-            message = self._check(topic, payload, publisher)
+            message = self._check(topic, payload, publisher, received_ms)
         except MessageError as err:
             # The claim is what the payload says if it parsed far enough, else the topic's.
             identity = _claimed_identity(payload) or claimed
@@ -81,14 +81,23 @@ class Verifier:
         store_reading(self._conn, reading)
         return reading
 
-    def _check(self, topic: str, payload: bytes, publisher: DeviceIdentity | None) -> Message:
+    def _check(
+        self, topic: str, payload: bytes, publisher: DeviceIdentity | None, now_ms: int
+    ) -> Message:
         message, _sig = parse(payload)  # 1. malformed / unknown_device (not main or reference)
         identity = message.identity
         if topic_identity(topic) != identity or publisher not in (None, identity):
             raise MessageError("wrong_topic")  # 2.
         if not self._config.knows(identity):
             raise MessageError("unknown_device")  # 3.
-        return verify(payload, self._providers[identity])  # 4. bad_signature
+        message = verify(payload, self._providers[identity])  # 4. bad_signature
+        # 5. Only after the signature: an unsigned payload must not learn the window.
+        window = self._config.window_ms
+        if message.ts < now_ms - window:
+            raise MessageError("stale")
+        if message.ts > now_ms + window:
+            raise MessageError("future")
+        return message
 
 
 def topic_identity(topic: str) -> DeviceIdentity | None:
