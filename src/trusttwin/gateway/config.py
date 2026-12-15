@@ -1,9 +1,11 @@
-"""The Verifier's settings: the timestamp window and the devices it knows (P1.5).
+"""The Verifier's settings: the timestamp window, the late limit and the devices it knows (P1.5).
 
 Both come from the experiment config (contract C14), never from constants in the Verifier:
 
 - `timestamp_window_s` (optional, default 5 s, message spec "Timestamp rule"): experiment 12 and
   the clock-shift runs (P3.6, P5.2) compare 5 s with 30 s on the same seeded data.
+- `late_max_s` (optional, default 900 s = 15 min, message spec "Late readings"): how old a reading
+  resent after a link loss may be and still be stored, marked late. Older ones are `stale`.
 - `sites`: every site in the experiment has a main and a reference device. A message from any
   other identity is rejected as `unknown_device`, so a site left out of the config is not trusted.
 
@@ -24,17 +26,21 @@ from trusttwin.common import DEVICE_IDS, DeviceIdentity
 
 DEFAULT_WINDOW_S = 5
 DEFAULT_WINDOW_MS = DEFAULT_WINDOW_S * 1_000
+DEFAULT_LATE_MAX_S = 15 * 60
+DEFAULT_LATE_MAX_MS = DEFAULT_LATE_MAX_S * 1_000
 
 
 @dataclass(frozen=True, slots=True)
 class VerifierConfig:
     """What the Verifier accepts: devices it knows, and how far `ts` may be from its Clock.
 
-    A message is fresh when `now_ms - window_ms <= ts <= now_ms + window_ms`.
+    A message is fresh when `now_ms - window_ms <= ts <= now_ms + window_ms`. An older one from the
+    device's current boot may still be stored as late while `now_ms - ts <= late_max_ms`.
     """
 
     known_devices: frozenset[DeviceIdentity]
     window_ms: int = DEFAULT_WINDOW_MS
+    late_max_ms: int = DEFAULT_LATE_MAX_MS
 
     def __post_init__(self) -> None:
         if not self.known_devices:
@@ -45,14 +51,25 @@ class VerifierConfig:
             raise ValueError(f"window_ms must be an int, got {self.window_ms!r}")
         if self.window_ms <= 0:
             raise ValueError(f"window_ms must be positive, got {self.window_ms}")
+        if isinstance(self.late_max_ms, bool) or not isinstance(self.late_max_ms, int):
+            raise ValueError(f"late_max_ms must be an int, got {self.late_max_ms!r}")
+        if self.late_max_ms < self.window_ms:
+            raise ValueError(
+                f"late_max_ms ({self.late_max_ms}) must be at least window_ms ({self.window_ms})"
+            )
 
     @classmethod
     def from_experiment(cls, config: Mapping[str, Any]) -> "VerifierConfig":
-        """Build from a loaded C14 experiment config (its `sites` and `timestamp_window_s`)."""
+        """Build from a loaded C14 config: `sites`, `timestamp_window_s` and `late_max_s`."""
         sites = _sites(config.get("sites"))
         known = frozenset(DeviceIdentity(site, device) for site in sites for device in DEVICE_IDS)
         window_s = config.get("timestamp_window_s", DEFAULT_WINDOW_S)
-        return cls(known_devices=known, window_ms=_window_ms(window_s))
+        late_max_s = config.get("late_max_s", DEFAULT_LATE_MAX_S)
+        return cls(
+            known_devices=known,
+            window_ms=_seconds_ms("timestamp_window_s", window_s),
+            late_max_ms=_seconds_ms("late_max_s", late_max_s),
+        )
 
     def knows(self, identity: DeviceIdentity) -> bool:
         """True when `identity` is one of this experiment's devices."""
@@ -74,16 +91,22 @@ def _sites(value: object) -> tuple[str, ...]:
     return tuple(value)
 
 
-def _window_ms(seconds: object) -> int:
+def _seconds_ms(key: str, seconds: object) -> int:
     # bool is an int in Python; `timestamp_window_s: true` is a typo, not one second.
     if isinstance(seconds, bool) or not isinstance(seconds, int | float):
-        raise ValueError(f"timestamp_window_s must be a number of seconds, got {seconds!r}")
+        raise ValueError(f"{key} must be a number of seconds, got {seconds!r}")
     if not math.isfinite(seconds) or seconds <= 0:
-        raise ValueError(f"timestamp_window_s must be positive and finite, got {seconds!r}")
-    window_ms = round(seconds * 1_000)
-    if window_ms <= 0:
-        raise ValueError(f"timestamp_window_s {seconds!r} is under a millisecond")
-    return window_ms
+        raise ValueError(f"{key} must be positive and finite, got {seconds!r}")
+    milliseconds = round(seconds * 1_000)
+    if milliseconds <= 0:
+        raise ValueError(f"{key} {seconds!r} is under a millisecond")
+    return milliseconds
 
 
-__all__ = ["DEFAULT_WINDOW_MS", "DEFAULT_WINDOW_S", "VerifierConfig"]
+__all__ = [
+    "DEFAULT_LATE_MAX_MS",
+    "DEFAULT_LATE_MAX_S",
+    "DEFAULT_WINDOW_MS",
+    "DEFAULT_WINDOW_S",
+    "VerifierConfig",
+]

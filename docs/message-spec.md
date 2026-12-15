@@ -4,8 +4,8 @@
 firmware; it is frozen once P1 is done and P2 starts using it.
 **Status:** draft, v1 content specified 2026-12-13; implemented in Python by P1.1 in
 [`trusttwin.common.message`](../src/trusttwin/common/message.py). Changed by the gate P0 review (2026-12-15): a
-measurement the sensor could not give is sent as an empty value (see "Missing measurements"); vectors 1 and 2 are
-unchanged.
+measurement the sensor could not give is sent as an empty value (see "Missing measurements"), and a reading resent
+after a link loss is stored as late instead of rejected (see "Late readings"); vectors 1 and 2 are unchanged.
 
 Changes after v1 is frozen need a record in [`decisions/`](decisions/README.md) and must update this spec, the
 signing code, the firmware and their tests in the same PR. The test vectors below are the known-answer check every
@@ -141,7 +141,7 @@ The store must never confuse a reading from a new boot with a replayed old one, 
 | same `boot_id`, equal `seq` | **`duplicate`** |
 | same `boot_id`, lower `seq` | **`replay`** |
 | a `boot_id` seen before that is not the current one | **`replay`** |
-| a new `boot_id` | accepted, provided `ts` is fresh (see timestamp rule): a legitimate reboot; a first `seq` above 1 reports `seq - 1` missed |
+| a new `boot_id` | accepted, provided `ts` is fresh (see timestamp rule; a new boot is never late): a legitimate reboot; a first `seq` above 1 reports `seq - 1` missed |
 | the first message from a device since the gateway started | accepted; nothing reported (history unknown) |
 
 - **Gaps are detected, not rejected.** `seq` rises "by at least 1", and the firmware uses up a `seq` when a publish
@@ -164,8 +164,27 @@ now_ms - window_ms <= ts <= now_ms + window_ms
 
 with `now_ms` from the gateway's `Clock.now_ms()` and `window_ms` configurable, default **5000 ms** (tested at 5 s,
 30 s and under a clock-shift attack in P3.6/P5.2). A `ts` outside the window is rejected as **stale** (too old) or
-**future** (too far ahead). A device whose clock drifts beyond the window produces stale rejections — a communication
-fault, not a forgery — so devices must sync their clock.
+**future** (too far ahead), except for a late reading (below). A device whose clock drifts beyond the window produces
+stale rejections — a communication fault, not a forgery — so devices must sync their clock.
+
+### Late readings
+
+A device keeps the readings it could not send during a link loss and resends them, oldest first, with their original
+`seq` and `ts` (FR-DEV-03). Those timestamps are older than the window. A reading older than the window is
+**accepted and stored marked `late`** when all of these hold; otherwise it is `stale`:
+
+- its `boot_id` is the device's **current** boot, one the Verifier has already accepted with a fresh `ts`. A boot is
+  only ever opened by a fresh reading, so a captured old message cannot start a boot in the past, and after a gateway
+  restart, when no boot is current yet, nothing can be late;
+- it is at most `late_max_ms` old: `now_ms - ts <= late_max_ms`, configurable (`late_max_s` in C14), default
+  **15 min** and never less than the window;
+- it passes the sequence rule: a higher `seq` than the last accepted one. A resent copy of a reading already stored is
+  still `duplicate` or `replay`.
+
+A late reading moves the sequence state like any other and is kept for history, the twin's backfill and the report,
+but it is **never used for the current trust state or a decision** (NFR-SEC-08, SR-07): readers of the store filter on
+its `late` flag (C4). Readings older than `late_max_ms` are lost, as before, and show as a gap the next accepted
+reading reports.
 
 Where each clock gets its time (NFR-SEC-14, SR-25):
 
@@ -189,7 +208,7 @@ In order; the first failure wins. The quarantine cause mapping is provisional fo
 | Topic `site_id`/`device_id` equal the payload's and the publisher's identity | `wrong_topic` | `INTEGRITY_VIOLATION` |
 | `site_id` and `device_id` are known | `unknown_device` | `INTEGRITY_VIOLATION` |
 | HMAC matches under the device's key (`compare_digest`) | `bad_signature` | `INTEGRITY_VIOLATION` |
-| `ts` inside the window | `stale` / `future` | `COMM_FAULT` |
+| `ts` inside the window, or a late reading of the current boot within `late_max_ms` (stored marked `late`) | `stale` / `future` | `COMM_FAULT` |
 | `seq`/`boot_id` accepted by the sequence rule | `replay` / `duplicate` (`sequence_gap` not raised in v1) | `COMM_FAULT` |
 
 `trusttwin.common.message.verify` (P1.1) runs the stateless checks and raises `MessageError` with the reason
@@ -296,7 +315,9 @@ sig=c67ddb0b0afcd0299e67f1854cccff22624486f809c035d61f5533d6c059798c
 - **Controller state (physics Q1) is out of v1.** Detecting the battery-full / controller-limited gap needs an
   additive field later; that changes C1 and C4 and needs a decision record. Handed to P1.6/P4.2.
 - **Store unique key** includes `boot_id`: `(site_id, device_id, boot_id, seq)`, done in P1.5.
-- **Clock sync** is assumed within the window; a bad device clock looks like a comm fault.
+- **Clock sync** is assumed within the window; a bad device clock looks like a comm fault. A device clock that runs
+  behind by less than `late_max_ms` makes its readings late rather than stale; P2.2 reports a node whose readings
+  are late while its link is up (NFR-SEC-14).
 - **Retained messages** on reading topics are decided in P2.1 (recommended: not retained); never on the command topic.
 - **Load-relay command:** the topic is reserved; the signed command message is P4.2's (decision 0012).
 - **C5 O1/O2:** the label time basis is `ts` (int ms UTC) and the node field is `device_id`; both are applied in

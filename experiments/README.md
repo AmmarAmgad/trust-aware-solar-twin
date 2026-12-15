@@ -27,6 +27,7 @@ field adds it to the example, this table and the test, with a note to the tasks 
 | `run_path` | yes | `python` (Python devices), `hil` (emulated firmware) or `hardware` (real boards, P6). |
 | `description` | no | One line for humans. |
 | `timestamp_window_s` | no | Verifier timestamp window; default 5. |
+| `late_max_s` | no | How old a reading resent after a link loss may be and still be stored, marked late (message spec "Late readings"); default 900, at least the window. |
 | `broker` | with attacks | `host`, `port`, `isolated_network`. Attacks may target only `localhost`, `127.0.0.1` or `::1`, or a host with `isolated_network: true` ([`SECURITY.md`](../SECURITY.md)). |
 | `faults` | no | Faults the simulator injects: `type` (`dust`, `shading`, `series_resistance`, `sensor`), `site`, `panel` (`main`, `reference`), timing and parameters. Ground truth goes to `labels/`, never to detectors. |
 | `attacks` | no | Attacks the attacker client runs: `type`, `site`, `node`, timing, parameters and **`rate_cap_per_s` (required)**. |

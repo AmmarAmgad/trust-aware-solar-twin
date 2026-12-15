@@ -3,7 +3,7 @@
 -- (Clock.now_ms, C3). Tables are STRICT so a wrong type is refused instead of silently stored.
 -- Change this file only together with SCHEMA_VERSION in __init__.py and docs/design/store.md.
 
-PRAGMA user_version = 2;
+PRAGMA user_version = 3;
 
 -- Device identities (C2): one row per (site, device). Main and reference are separate rows.
 CREATE TABLE IF NOT EXISTS devices (
@@ -31,6 +31,9 @@ CREATE TABLE IF NOT EXISTS readings (
     current_a     REAL,
     power_w       REAL,                      -- the sensor's own power reading (Q12)
     temperature_c REAL,
+    -- 1: resent after a link loss, older than the timestamp window (C1 "Late readings", version 3).
+    -- Kept for history; never used for the current trust state or a decision (NFR-SEC-08).
+    late          INTEGER NOT NULL DEFAULT 0 CHECK (late IN (0, 1)),
     UNIQUE (site_id, device_id, boot_id, seq),  -- a replay cannot be stored twice (FR-VER-02)
     FOREIGN KEY (site_id, device_id) REFERENCES devices (site_id, device_id)
 ) STRICT;

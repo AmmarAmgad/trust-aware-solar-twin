@@ -200,5 +200,7 @@ def test_sequence_is_checked_after_the_timestamp(
     clock = FixedClock(VECTOR_TS)
     verifier = Verifier(db, CONFIG, [main, reference], clock)
     send(verifier, main, 4)
-    clock.now = VECTOR_TS + 60_000  # now the old message is also stale
+    clock.now = VECTOR_TS + 60_000  # a resent copy within the late limit: the sequence rule decides
+    assert rejected(send(verifier, main, 4)) == "duplicate"
+    clock.now = VECTOR_TS + CONFIG.late_max_ms + 60_000  # past the late limit: stale comes first
     assert rejected(send(verifier, main, 4)) == "stale"
