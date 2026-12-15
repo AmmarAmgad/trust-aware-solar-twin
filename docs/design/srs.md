@@ -1,6 +1,10 @@
 # Software requirements specification (SRS)
 
-Task P0.1. Version 1, 8 Dec 2026. Handoff: [`../handoff/P0/P0.1.md`](../handoff/P0/P0.1.md).
+Task P0.1. Version 2, 15 Dec 2026 (version 1: 8 Dec 2026). Handoff: [`../handoff/P0/P0.1.md`](../handoff/P0/P0.1.md).
+
+Version 2 (gate P0 review): the threat model's 27 new security requirements became NFR-SEC-08–34; FR-CLN-03 splits
+its target for imitated dust (threat model D-01); §3 F-04, UC-01, §6.1 and NFR-MNT-01 follow what P0.3, P0.7 and CI
+settled since; §7 traces every feature to its component and contracts.
 
 This document turns the approved scope in [`plan.md`](../plan.md) §2 into numbered requirements. Each requirement
 names how it is verified and the metric that decides it, and links to the experiment in
@@ -96,7 +100,7 @@ lives in ([`architecture.md`](../architecture.md)).
 | F-01 | Plant simulator: 100 W main and 10 W reference panels on PVGIS weather for 3 sites; battery, charge controller, load; injected faults; labels in a separate file; more detailed model than the twin | `SIM` | Plant simulator (`trusttwin.simulator`) | P1.3, P2.4 |
 | F-02 | Devices: one per panel with its own identity, key, certificate and topic scope; sign and publish over MQTT; built in Python and as ESP32-S3 firmware | `DEV` | device-main, device-reference (`trusttwin.devices`, `hardware/`) | P1.4, P1.8, P2.8 |
 | F-03 | Broker: Mosquitto, self-signed CA, mutual TLS, per-topic ACLs, ACL audit script | `BRK` | Mosquitto broker (`broker/`) | P2.1 |
-| F-04 | Verifier + quarantine: rejects bad signature, replay, stale timestamp, sequence gap, duplicate; logs each reject with its cause | `VER` | Verifier, quarantine log (`trusttwin.gateway`) | P1.5, P2.2 |
+| F-04 | Verifier + quarantine: rejects bad signature, replay, duplicate and stale or future timestamps, and detects sequence gaps without rejecting (C1); logs each reject with its cause | `VER` | Verifier, quarantine log (`trusttwin.gateway`) | P1.5, P2.2 |
 | F-05 | Digital twin + CUSUM: pvlib twin of the main panel, residual, CUSUM drift detection | `TWN` | Digital twin, CUSUM (`trusttwin.gateway`) | P1.6, P2.6 |
 | F-06 | Reference witness: comparison through each panel's rated Isc, never raw power; V/I/P consistency check | `REF` | Reference witness (`trusttwin.gateway`) | P2.5 |
 | F-07 | AI diagnosis: Random Forest / XGBoost cause classifier with UNKNOWN; Isolation Forest baseline | `DIA` | Classifier (`trusttwin.gateway`) | P3.1, P3.2 |
@@ -290,7 +294,7 @@ The safety limits of the attacker (rate cap, kill switch, local broker only) are
 |---|---|---|---|---|---|
 | FR-CLN-01 | Recommend the cleaning day that costs least, from the energy lost in EGP, the cleaning cost and the water used. | Experiment | EGP recovered and litres saved vs fixed-interval cleaning (reported) | E-15 | §2.2 |
 | FR-CLN-02 | Take the Open-Meteo dust-storm forecast into account. | Experiment | EGP and litres with vs without the storm forecast (reported) | E-15 | §2.2 |
-| FR-CLN-03 | Never recommend cleaning when the drop is caused by an attack or rests on untrusted data. | Experiment | Cleanings recommended under attack (0) | E-15 | §2.2, hard rule 9 |
+| FR-CLN-03 | Never recommend cleaning when the drop is caused by an attack the checks can see or rests on untrusted data. A slow fall sent with a stolen main key can look exactly like dust to every check (threat model D-01); for it, limit the damage (NFR-SEC-12). | Experiment | Cleanings recommended under a detectable attack (0); cleanings under imitated dust with a stolen key (reported on its own line) | E-15 | §2.2, hard rule 9, threat model D-01 |
 
 ### 4.18 Smart energy management (F-18, `ENG`)
 
@@ -317,6 +321,9 @@ the read-only assistant, FR-AST-04). Targets follow the same convention as §4.
 
 ### 5.1 Security (`SEC`)
 
+NFR-SEC-08–34 are the security requirements the threat model ([`threat-model.md`](../threat-model.md)) added; each
+names its `SR-nn` in the Source column, and the threat model's "Built by" column says which task builds it.
+
 | ID | Requirement | Verification | Metric (target) | Exp. | Source |
 |---|---|---|---|---|---|
 | NFR-SEC-01 | No key, certificate, password, token, API key or `.env` file in Git, logs, test output or the dashboard. | Test, Inspection | Secrets found by the CI check and the history scan (0) | E-23 | hard rule 2 |
@@ -326,6 +333,33 @@ the read-only assistant, FR-AST-04). Targets follow the same convention as §4.
 | NFR-SEC-05 | The attacker targets only `localhost` or an explicitly configured isolated broker, with no default that points anywhere else. | Test | Runs started against a host not allowed (0) | E-23 | hard rule 6 |
 | NFR-SEC-06 | Every attack run uses a seeded config saved in `experiments/configs/` and is logged with the supervising student. | Test, Inspection | Attack runs without a config, seed or log (0) | E-23 | `SECURITY.md` |
 | NFR-SEC-07 | The Gemini API key stays on the server: never sent to the browser, logged or put in a prompt. | Test | Key found in responses, logs or prompts (0) | E-23 | §2.3, hard rule 2 |
+| NFR-SEC-08 | Readings resent after a link loss follow one written rule (stored as late, or rejected), and never change the current trust state. | Test, Experiment | Resent readings handled by the written rule (100 %); trust changes caused by resent readings (0) | E-07, E-23 | threat model SR-07 |
+| NFR-SEC-09 | A client cannot take over another device's session: the client ID is bound to the certificate. | Experiment | Session takeovers that succeed (0) | E-11 | threat model SR-13 |
+| NFR-SEC-10 | One certificate can be revoked without replacing the others, and the CA's private key is never in Git or readable by the broker process. | Test, Inspection | Certificates that cannot be revoked alone (0); CA private key in Git or readable by the broker (0) | E-05, E-08, E-23 | threat model SR-16 |
+| NFR-SEC-11 | Only the response component's own identity can change what the broker allows. | Experiment | Broker permission changes made by any other identity (0) | E-11 | threat model SR-17 |
+| NFR-SEC-12 | A slow fall counts as dust only at a rate dust can have. If output does not recover after a cleaning, the panel is reported as a possible forgery and gets no further cleaning advice until a person checks it. | Experiment | Imitated-dust cleanings (reported); panels flagged after a cleaning that did not recover output (100 %) | E-08, E-15 | threat model SR-21 |
+| NFR-SEC-13 | A reading whose physics checks were skipped is marked as not checked. It never raises trust, and a skipped period longer than the weather and the battery model explain makes the node suspect. | Test, Experiment | Readings with skipped checks that raised trust (0) | E-08, E-23 | threat model SR-22 |
+| NFR-SEC-14 | A clock jump above a set limit, on a device or the gateway, is logged, and the source of time for each is written down. | Test, Experiment | Clock jumps above the limit logged (100 %) | E-12, E-20 | threat model SR-25 |
+| NFR-SEC-15 | An honest device that restarts is accepted again without manual work, and repeated restarts are reported as a communication fault. | Experiment | Honest restarts accepted without manual work (100 %); repeated restarts reported (100 %) | E-12, E-20 | threat model SR-26 |
+| NFR-SEC-16 | A sensor that cannot be read is reported as missing, never as zero or as its last value. | Test, Experiment | Unreadable sensors reported as zero or as their last value (0) | E-04, E-20 | threat model SR-27 |
+| NFR-SEC-17 | A rejected message lowers a node's trust only if it came over that node's own authenticated connection; any other is logged as an attack by an unknown sender. | Experiment | Honest nodes whose trust fell from rejects not sent over their own connection (0) | E-14 | threat model SR-33 |
+| NFR-SEC-18 | The quarantine log has a size limit and counts repeated rejects instead of storing each one. | Test, Experiment | Quarantine log above its size limit (0) | E-09, E-23 | threat model SR-37 |
+| NFR-SEC-19 | All gateway state is kept per site and device: an attack on one node changes no other site's state. | Test, Experiment | State changes on another node or site caused by an attack (0) | E-08, E-23 | threat model SR-38 |
+| NFR-SEC-20 | Models and thresholds are trained only on data from recorded runs that the trust gate passed. | Test, Inspection | Models trained on data the trust gate did not pass (0) | E-17, E-23 | threat model SR-40 |
+| NFR-SEC-21 | A model file is loaded only if its hash matches the recorded one. | Test | Model files loaded with a wrong hash (0) | E-23 | threat model SR-41 |
+| NFR-SEC-22 | The relay goes to a safe state by itself when it loses contact with the gateway. | Test, Experiment | Relays not in their safe state after losing the gateway (0) | E-10, E-23 | threat model SR-49 |
+| NFR-SEC-23 | Repeated failed logins are slowed down or blocked, and no account has a default password. | Test | Accounts with a default password (0); login attempts allowed past the limit (0) | E-23 | threat model SR-52 |
+| NFR-SEC-24 | The API accepts connections from other machines only over HTTPS. | Test, Inspection | Plain-HTTP connections accepted from other machines (0) | E-23 | threat model SR-53 |
+| NFR-SEC-25 | A session expires, and ends at logout, when the role changes and when the user is disabled. | Test | Sessions still valid after expiry, logout, a role change or disabling (0) | E-23 | threat model SR-54 |
+| NFR-SEC-26 | A request that changes something is refused unless it comes from our own page. | Test | Changing requests from another origin accepted (0) | E-23 | threat model SR-55 |
+| NFR-SEC-27 | Text from devices, users, logs and the assistant is always shown as plain text, and loads no link or image. | Test, Experiment | Untrusted text rendered as HTML, a link or an image (0) | E-18, E-23 | threat model SR-56 |
+| NFR-SEC-28 | Every API input is validated, and every database query uses parameters. | Test, Inspection | Unvalidated inputs or queries built from strings (0) | E-23 | threat model SR-57 |
+| NFR-SEC-29 | Every list endpoint caps its row count and time range. | Test | List endpoints without a row or time cap (0) | E-23 | threat model SR-60 |
+| NFR-SEC-30 | Only the known sites take part, each with one update per round, and an update for another round is refused. | Experiment | Updates accepted from an unknown site, twice in a round or for another round (0) | E-17 | threat model SR-69 |
+| NFR-SEC-31 | A new global model replaces the old one only if it is not worse on a fixed test set, and the old one is kept. | Experiment | Global models replaced by a worse one (0) | E-17 | threat model SR-72 |
+| NFR-SEC-32 | Only the account that runs the system can write the database file. | Test, Inspection | Database file writable by another account (0) | E-23 | threat model SR-73 |
+| NFR-SEC-33 | Approvals, responses and decisions record who or what caused them and when, and no API call edits or deletes a log row. | Test | Approvals, responses or decisions without who and when (0); log rows edited or deleted through the API (0) | E-23 | threat model SR-74 |
+| NFR-SEC-34 | Dependencies are pinned by lock files in Git, and an update is a reviewed change. | Inspection | Dependencies not pinned by a committed lock file (0) | E-23 | threat model SR-76 |
 
 ### 5.2 Reproducibility (`REP`)
 
@@ -375,7 +409,7 @@ The plan sets no timing targets, so these are measured and reported. All of them
 
 | ID | Requirement | Verification | Metric (target) | Exp. | Source |
 |---|---|---|---|---|---|
-| NFR-MNT-01 | Every PR passes pytest, ruff check, ruff format check, the board check, the skills-mirror check and the no-key-files check in CI. | Test | PRs merged with red CI (0) | E-23 | `AGENTS.md` commands |
+| NFR-MNT-01 | Every PR passes pytest, ruff check, ruff format check, the board check, the skills-mirror check, the no-key-files check and the secrets scan (`scripts/check_secrets.py`) in CI, and the firmware build when it touches `hardware/`. | Test | PRs merged with red CI (0) | E-23 | `AGENTS.md` commands |
 | NFR-MNT-02 | Every contract (C1–C17) has an owner task and a file; a frozen contract changes only through a decision record. | Inspection | Contract changes without a record (0) | E-23 | §3 contracts |
 | NFR-MNT-03 | Every module has tests, and every bug fix has a test that fails before the fix. | Inspection | Modules without tests (0) | E-23 | `AGENTS.md` code style |
 
@@ -390,9 +424,10 @@ The plan sets no timing targets, so these are measured and reported. All of them
 
 ### 6.1 Actors
 
-The plan asks for login and roles but does not name the roles; the API roles are decided by P0.7 (interfaces and
-API outline). The use cases therefore use one human actor, **User**, and say where a step needs a particular right
-(for example approving a key rotation); P0.7 maps those rights to roles.
+The plan asks for login and roles but does not name the roles. P0.7 named three in
+[`api.md`](api.md#roles) (C12): `viewer`, `operator` (also starts experiment runs and federated training) and `admin`
+(also approves key rotations and manages users). The use cases use one human actor, **User**, and say where a step
+needs a particular right; `api.md` maps each right to its role.
 
 | Actor | Kind | What it does |
 |---|---|---|
@@ -465,8 +500,8 @@ Each use case lists its main flow, its alternative flows and the requirements it
 3. It publishes the message over MQTT with mutual TLS to its own topic; UC-02 follows.
 
 Alternatives: (a) the node restarts: it continues under the sequence and timestamp rules of the message spec;
-(b) a sensor is unplugged: the reading carries what the message spec says for a missing value, and the twin and
-reference checks flag it. Requirements: FR-DEV-01–03, FR-BRK-01–02, NFR-SEC-02, NFR-POR-02.
+(b) a sensor is unplugged: the reading is reported as missing, never as zero or as its last value (NFR-SEC-16);
+message format v1 has no missing-value field yet, so the rule is still to be written into C1 (P0.3, P1.8). Requirements: FR-DEV-01–03, FR-BRK-01–02, NFR-SEC-02, NFR-POR-02.
 
 **UC-02 Verify and diagnose a reading.** Actor: none (triggered by UC-01).
 1. The verifier checks signature, sequence and timestamp and stores the accepted reading.
@@ -602,7 +637,7 @@ least one feature. The metric of each single requirement is in its row in §4 an
 
 | Category | Requirements | Main metrics | Experiments |
 |---|---|---|---|
-| Security | NFR-SEC-01–07 | Secrets found; messages above the rate cap; runs against hosts not allowed | E-23 |
+| Security | NFR-SEC-01–34 | Secrets found; messages above the rate cap; runs against hosts not allowed; the threat model's checks (takeovers, untrusted text rendered, trust lowered by someone else's rejects…) | E-04, E-05, E-07–E-12, E-14, E-15, E-17, E-18, E-20, E-23 |
 | Reproducibility (supports F-20, the experiment runner) | NFR-REP-01–05 | Identical reruns; tables reproduced from a clean clone | E-23 |
 | Data and labels | NFR-DAT-01–04 | Label reads in the gateway; days in both train and test | E-23 |
 | Performance and timing | NFR-PRF-01–03 | Processing time per reading; backlog growth; speed-up; publish-to-browser time | E-25 |
@@ -613,8 +648,8 @@ least one feature. The metric of each single requirement is in its row in §4 an
 
 ### 7.3 Coverage
 
-Checked when this version was written: 19 features of plan §2, each with functional requirements; 96 requirements
-(67 functional, 29 non-functional), each with a verification method, a metric and an experiment that exists in
+Checked when this version was written: 19 features of plan §2, each with functional requirements; 123 requirements
+(67 functional, 56 non-functional), each with a verification method, a metric and an experiment that exists in
 [`experiments.md`](../experiments.md); all 26 experiments answer at least one requirement. Each feature names its component and
 the contracts it owns or uses, and all 17 contracts serve at least one feature. When a requirement or an
 experiment changes, update its row and this table in the same PR. `tests/test_srs_traceability.py` checks all of

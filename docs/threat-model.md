@@ -10,12 +10,12 @@ fields and timing rules are P0.3's ([`message-spec.md`](message-spec.md)); inter
 
 - **96 attacks in 11 areas**, each with a security requirement and an experiment. Before any defence, 5 are
   critical, 40 high, 40 medium and 11 low risk.
-- **78 security requirements** (`SR-nn`), each with the task that builds it. 27 of them are not in the
-  [SRS](design/srs.md) yet.
+- **78 security requirements** (`SR-nn`), each with the task that builds it. The 27 that had no
+  [SRS](design/srs.md) requirement became NFR-SEC-08–34 in SRS version 2.
 - Once the defences are built, 6 attacks still leave a high risk. They are listed in
   [What stays dangerous](#what-stays-dangerous) and belong in the final report.
 - **10 problems in the current design** were found on the way ([Design findings](#design-findings)). The first three
-  let an attacker get around the trust check itself. D-07 has since been settled by PR #50; the other nine are open.
+  let an attacker get around the trust check itself. D-07 has since been settled by PR #50 and D-01 by SRS version 2; the other eight are open.
 
 How to use it: find your task id in the "Built by" column of [Security requirements](#security-requirements), then read
 the attacks that point to those requirements.
@@ -310,41 +310,41 @@ has none yet.
 | SR-04 | A message that was already accepted, or is older than the last accepted one of that device, is never accepted again, including after the gateway or the device restarts. | P0.3, P2.2 | FR-VER-02 |
 | SR-05 | A message whose timestamp is outside the window, in the past or the future, is rejected as `stale` or `future` and changes no stored sequence or time. | P0.3, P2.2 | FR-VER-03 |
 | SR-06 | A gap in a device's sequence numbers, or silence longer than a configured time, is recorded as a communication fault, and the missing period never counts as normal. | P0.3, P2.2 | FR-VER-04 |
-| SR-07 | Readings resent after a link loss follow one written rule (stored as late, or rejected), and never change the current trust state. | P0.3, P2.2 | new |
+| SR-07 | Readings resent after a link loss follow one written rule (stored as late, or rejected), and never change the current trust state. | P0.3, P2.2 | NFR-SEC-08 |
 | SR-08 | A message that does not match the format exactly (unknown, missing or repeated field, wrong type, NaN or Infinity, over the size limit) is rejected as `malformed`, and the gateway keeps running. | P1.1, P1.5 | FR-VER-05 |
 | SR-09 | Two different messages never have the same signed bytes. | P0.3, P1.1 | FR-DEV-02 |
 | SR-10 | The topic, `site_id` and `device_id` of a message name the same device, otherwise it is rejected; the last two are part of the signed bytes. | P0.3, P2.2 | FR-DEV-01, FR-DEV-02 |
 | SR-11 | A publish or subscribe outside the written ACL policy has no effect. | P2.1 | FR-BRK-02 |
 | SR-12 | A retained or last-will message on a reading topic is never accepted as a live reading. | P2.1, P2.2 | FR-BRK-02 |
-| SR-13 | A client cannot take over another device's session: the client ID is bound to the certificate. | P2.1 | new |
+| SR-13 | A client cannot take over another device's session: the client ID is bound to the certificate. | P2.1 | NFR-SEC-09 |
 | SR-14 | The broker limits connections, message size and queued messages, and honest nodes are still served during a rate-capped flood. | P2.1 | FR-BRK-05 |
 | SR-15 | The audit script compares the running broker (listeners, ACLs, anonymous access) with the policy and fails on any difference. | P2.1 | FR-BRK-03 |
-| SR-16 | One certificate can be revoked without replacing the others, and the CA's private key is never in Git or readable by the broker process. | P2.1, P6.4 | new |
-| SR-17 | Only the response component's own identity can change what the broker allows. | P2.1, P3.5 | new |
+| SR-16 | One certificate can be revoked without replacing the others, and the CA's private key is never in Git or readable by the broker process. | P2.1, P6.4 | NFR-SEC-10 |
+| SR-17 | Only the response component's own identity can change what the broker allows. | P2.1, P3.5 | NFR-SEC-11 |
 | SR-18 | A main-panel reading that disagrees with the reference in a way no physical fault explains lowers trust, even when its signature is valid. | P2.5, P3.4 | FR-REF-02 |
 | SR-19 | When the two panels disagree, the reference is not assumed to be right: the weather comparison decides which node loses trust, and if it cannot, neither is normal. A slow fall that fits dust is not such a disagreement. | P2.5, P3.4 | FR-REF-02, FR-TRS-01 |
 | SR-20 | Small errors that add up over time raise an alarm, and the miss rate is reported for an attacker who knows the thresholds, with one key and with both. | P2.6, P3.6, P5.3 | FR-TWN-02, FR-REF-02 |
-| SR-21 | A slow fall counts as dust only at a rate dust can have. If output does not recover after a cleaning, the panel is reported as a possible forgery and gets no further cleaning advice until a person checks it. | P3.7, P4.1 | new |
-| SR-22 | A reading whose physics checks were skipped is marked as not checked. It never raises trust, and a skipped period longer than the weather and the battery model explain makes the node suspect. | P1.6, P2.5, P3.4 | new |
+| SR-21 | A slow fall counts as dust only at a rate dust can have. If output does not recover after a cleaning, the panel is reported as a possible forgery and gets no further cleaning advice until a person checks it. | P3.7, P4.1 | NFR-SEC-12 |
+| SR-22 | A reading whose physics checks were skipped is marked as not checked. It never raises trust, and a skipped period longer than the weather and the battery model explain makes the node suspect. | P1.6, P2.5, P3.4 | NFR-SEC-13 |
 | SR-23 | A reading whose power does not match its voltage times its current, beyond the sensor tolerance, is flagged. | P2.5 | FR-REF-03 |
 | SR-24 | Values that stay flat or repeat an earlier day while the reference changes are flagged. | P2.5, P3.1 | FR-REF-02 |
-| SR-25 | A clock jump above a set limit, on a device or the gateway, is logged, and the source of time for each is written down. | P0.3, P2.8 | new |
-| SR-26 | An honest device that restarts is accepted again without manual work, and repeated restarts are reported as a communication fault. | P0.3, P2.8 | new |
-| SR-27 | A sensor that cannot be read is reported as missing, never as zero or as its last value. | P0.3, P1.8 | new |
+| SR-25 | A clock jump above a set limit, on a device or the gateway, is logged, and the source of time for each is written down. | P0.3, P2.8 | NFR-SEC-14 |
+| SR-26 | An honest device that restarts is accepted again without manual work, and repeated restarts are reported as a communication fault. | P0.3, P2.8 | NFR-SEC-15 |
+| SR-27 | A sensor that cannot be read is reported as missing, never as zero or as its last value. | P0.3, P1.8 | NFR-SEC-16 |
 | SR-28 | Shading of the main panel and of both panels are told apart, and a covered reference is reported as a problem with the reference, not with the main panel. | P2.5 | FR-REF-04 |
 | SR-29 | Each real board holds only its own key, so a stolen board exposes one node. | P6.4 | NFR-SEC-03 |
 | SR-30 | A key is rotated only after an admin approves it. Repeated proposals for one node are merged into one, with the reason shown. | P3.5 | FR-RSP-04 |
 | SR-31 | No key, password or token appears in any log, error, serial output, API response or file in Git; firmware source holds only `SIM-ONLY` placeholders. | P0.8, P1.2 | NFR-SEC-01, NFR-SEC-02 |
 | SR-32 | The system refuses to start if two identities have the same key. | P1.2, P1.5 | FR-DEV-01 |
-| SR-33 | A rejected message lowers a node's trust only if it came over that node's own authenticated connection; any other is logged as an attack by an unknown sender. | P2.2, P3.4 | new |
+| SR-33 | A rejected message lowers a node's trust only if it came over that node's own authenticated connection; any other is logged as an attack by an unknown sender. | P2.2, P3.4 | NFR-SEC-17 |
 | SR-34 | An isolated node's messages are still checked but feed no decision. It returns to normal only after an observation period, which gets longer each time it is isolated. | P3.5 | FR-RSP-01, FR-RSP-03 |
 | SR-35 | Trust expires: a node without fresh, checked evidence does not pass the trust gate. | P3.4 | FR-TRS-03 |
 | SR-36 | If any check crashes, times out or returns no result, the trust gate refuses. | P3.4 | FR-TRS-03 |
-| SR-37 | The quarantine log has a size limit and counts repeated rejects instead of storing each one. | P2.2 | new |
-| SR-38 | All gateway state is kept per site and device: an attack on one node changes no other site's state. | P1.5, P3.4 | new |
+| SR-37 | The quarantine log has a size limit and counts repeated rejects instead of storing each one. | P2.2 | NFR-SEC-18 |
+| SR-38 | All gateway state is kept per site and device: an attack on one node changes no other site's state. | P1.5, P3.4 | NFR-SEC-19 |
 | SR-39 | No diagnosis becomes a decision unless the trust gate passes it, and a diagnosis never raises a trust score. | P3.3, P3.4 | FR-TRS-03 |
-| SR-40 | Models and thresholds are trained only on data from recorded runs that the trust gate passed. | P3.1, P6.5 | new |
-| SR-41 | A model file is loaded only if its hash matches the recorded one. | P3.2 | new |
+| SR-40 | Models and thresholds are trained only on data from recorded runs that the trust gate passed. | P3.1, P6.5 | NFR-SEC-20 |
+| SR-41 | A model file is loaded only if its hash matches the recorded one. | P3.2 | NFR-SEC-21 |
 | SR-42 | An input the classifier is unsure about is reported as UNKNOWN, and UNKNOWN for longer than a set time is itself reported. | P3.3 | FR-UNC-02 |
 | SR-43 | No gateway code reads the ground-truth labels. | P3.1 | NFR-DAT-01 |
 | SR-44 | No cleaning is recommended on untrusted data, and never more often than a set minimum interval. | P4.1 | FR-CLN-03 |
@@ -352,18 +352,18 @@ has none yet.
 | SR-46 | An energy decision uses trusted data only and always stays inside the battery's limits. | P4.2 | FR-ENG-02 |
 | SR-47 | Forecast values are range-checked, and a missing or odd forecast alone never starts or cancels an action. | P4.1, P4.2 | FR-CLN-02 |
 | SR-48 | A relay command is carried out only if the gateway signed it, it has not expired and it was not used before. | P0.3, P4.2 | FR-BRK-04 |
-| SR-49 | The relay goes to a safe state by itself when it loses contact with the gateway. | P4.2, P4.8 | new |
+| SR-49 | The relay goes to a safe state by itself when it loses contact with the gateway. | P4.2, P4.8 | NFR-SEC-22 |
 | SR-50 | Every endpoint except login answers `401` without a valid session. | P2.7 | FR-API-02 |
 | SR-51 | An action above the user's role answers `403`, and only an admin can change a role. | P2.7 | FR-API-02 |
-| SR-52 | Repeated failed logins are slowed down or blocked, and no account has a default password. | P2.7 | new |
-| SR-53 | The API accepts connections from other machines only over HTTPS. | P2.7 | new |
-| SR-54 | A session expires, and ends at logout, when the role changes and when the user is disabled. | P2.7 | new |
-| SR-55 | A request that changes something is refused unless it comes from our own page. | P2.7 | new |
-| SR-56 | Text from devices, users, logs and the assistant is always shown as plain text, and loads no link or image. | P2.7, P4.5, P4.6 | new |
-| SR-57 | Every API input is validated, and every database query uses parameters. | P1.5, P1.7 | new |
+| SR-52 | Repeated failed logins are slowed down or blocked, and no account has a default password. | P2.7 | NFR-SEC-23 |
+| SR-53 | The API accepts connections from other machines only over HTTPS. | P2.7 | NFR-SEC-24 |
+| SR-54 | A session expires, and ends at logout, when the role changes and when the user is disabled. | P2.7 | NFR-SEC-25 |
+| SR-55 | A request that changes something is refused unless it comes from our own page. | P2.7 | NFR-SEC-26 |
+| SR-56 | Text from devices, users, logs and the assistant is always shown as plain text, and loads no link or image. | P2.7, P4.5, P4.6 | NFR-SEC-27 |
+| SR-57 | Every API input is validated, and every database query uses parameters. | P1.5, P1.7 | NFR-SEC-28 |
 | SR-58 | An approval decision is final, belongs to one device, is made by an active admin and is used once. | P1.5, P3.5 | FR-RSP-04 |
 | SR-59 | The API starts only saved experiment configs, chosen by name, and a run with attacks needs every condition in `SECURITY.md`. | P4.7 | NFR-SEC-05, NFR-SEC-06 |
-| SR-60 | Every list endpoint caps its row count and time range. | P1.7 | new |
+| SR-60 | Every list endpoint caps its row count and time range. | P1.7 | NFR-SEC-29 |
 | SR-61 | No API response contains a stack trace, a file path or a raw signed message. | P1.7, P2.7 | NFR-SEC-01 |
 | SR-62 | The assistant has no function that changes anything. | P4.6 | FR-AST-04 |
 | SR-63 | The assistant's snapshot holds only numbers and words from fixed lists, never text from a device, a user or a log. | P4.6 | FR-AST-03 |
@@ -372,14 +372,14 @@ has none yet.
 | SR-66 | Free questions are limited per user, and the default questions work without Gemini. | P4.6 | FR-AST-01 |
 | SR-67 | Median and trust-weighted aggregation limit one bad site, and the drop in F1 is reported against plain FedAvg. | P4.4 | FR-FED-03 |
 | SR-68 | A federated update is checked for shape, finite values and size before it is used. | P4.3, P4.4 | FR-FED-03 |
-| SR-69 | Only the known sites take part, each with one update per round, and an update for another round is refused. | P4.3 | new |
+| SR-69 | Only the known sites take part, each with one update per round, and an update for another round is refused. | P4.3 | NFR-SEC-30 |
 | SR-70 | A site's trust weight comes from the gateway, never from the site's own update. | P4.4 | FR-FED-03 |
 | SR-71 | No raw reading leaves a site during federated training. | P4.3 | FR-FED-02 |
-| SR-72 | A new global model replaces the old one only if it is not worse on a fixed test set, and the old one is kept. | P4.4 | new |
-| SR-73 | Only the account that runs the system can write the database file. | P1.5, P5.7 | new |
-| SR-74 | Approvals, responses and decisions record who or what caused them and when, and no API call edits or deletes a log row. | P1.5, P2.7 | new |
+| SR-72 | A new global model replaces the old one only if it is not worse on a fixed test set, and the old one is kept. | P4.4 | NFR-SEC-31 |
+| SR-73 | Only the account that runs the system can write the database file. | P1.5, P5.7 | NFR-SEC-32 |
+| SR-74 | Approvals, responses and decisions record who or what caused them and when, and no API call edits or deletes a log row. | P1.5, P2.7 | NFR-SEC-33 |
 | SR-75 | CI blocks files that look like secrets, and a leaked secret is replaced, not only deleted. | P1.2 | NFR-SEC-01 |
-| SR-76 | Dependencies are pinned by lock files in Git, and an update is a reviewed change. | P0.8, P1.7 | new |
+| SR-76 | Dependencies are pinned by lock files in Git, and an update is a reviewed change. | P0.8, P1.7 | NFR-SEC-34 |
 | SR-77 | A downloaded dataset is used only if its checksum matches. | P0.5 | NFR-DAT-03 |
 | SR-78 | The attacker client refuses any host not on its allow list, and its rate cap and kill switch cannot be turned off by a config. | P2.3 | NFR-SEC-04, NFR-SEC-05 |
 
@@ -433,7 +433,7 @@ check itself, **High** must be settled before P1 and P2 build on it, **Medium** 
 
 | ID | Level | Finding | Attacks | Proposed fix | For |
 |---|---|---|---|---|---|
-| D-01 | Critical | **A stolen main key can imitate dust.** A slow false fall looks like real dust to the twin and to the reference. The target "cleanings under attack = 0" (FR-CLN-03) may not be reachable for this attack. (Evidence: `physics.md` §9: for dust, "both checks agree".) | T-FRG-04, T-DEC-01 | Limit the damage (SR-21, SR-44), and report this attack on its own line in E-15 instead of hiding it in an average. | P0.1, P3.4, P3.7, P4.1, P5.4 |
+| D-01 | Critical | **Settled in SRS version 2 (15 Dec 2026): FR-CLN-03 keeps 0 for attacks the checks can see and reports imitated dust on its own line, with SR-21 (NFR-SEC-12) limiting the damage.** Kept for the record. **A stolen main key can imitate dust.** A slow false fall looks like real dust to the twin and to the reference. The target "cleanings under attack = 0" (FR-CLN-03) may not be reachable for this attack. (Evidence: `physics.md` §9: for dust, "both checks agree".) | T-FRG-04, T-DEC-01 | Limit the damage (SR-21, SR-44), and report this attack on its own line in E-15 instead of hiding it in an average. | P0.1, P3.4, P3.7, P4.1, P5.4 |
 | D-02 | Critical | **The sender can switch off our checks.** The twin, the reference ratio and the V × I check are skipped when the main node itself reports a high voltage (battery full). With the main key, an attacker reports 14.5 V and any current. (Evidence: `physics.md` §7.3, §8.4.) | T-FRG-05 | Count such readings as not checked (SR-22), and estimate the battery state from our own model instead of trusting the message. | P0.3, P1.6, P2.5, P3.4 |
 | D-03 | Critical | **An honest node can be framed.** The trust score uses signature failures, and no rule says they must come from that node's own connection. (Evidence: SRS FR-TRS-01, FR-RSP-01.) | T-TRS-01 | SR-33. | P2.2, P3.4 |
 | D-04 | High | **The database's approval rules have gaps.** With write access to the file, a rejected rotation can be set to approved without a new decision, an approved one can be moved to another device or used twice, and a disabled admin can approve. We know no way to do this through the planned API. (Evidence: tested on an in-memory copy of `schema.sql`, 12 Dec 2026.) | T-API-09, T-SUP-01 | Add triggers: status only moves forward, the device is fixed, one use, the admin is not disabled (SR-58). | P0.7, P1.5, P3.5 |
