@@ -63,7 +63,8 @@ three publish the same signed message to the same broker.
 Three choices shape the deployment:
 
 - **One gateway laptop.** The broker, gateway, API with its SQLite store, plant simulator and federated server
-  run on one laptop as separate processes; the browser runs anywhere on the LAN, emulated boards join from a
+  run on one laptop as separate processes; the browser runs on the laptop until the API has HTTPS (P2.7) and
+  anywhere on the LAN after, emulated boards join from a
   developer PC once the broker has TLS, and the real boards join over Wi-Fi in P6. This matches the project's
   scale and needs no server hosting.
 - **One gateway for three sites.** A single gateway process keeps its state per site. Only federated learning runs
@@ -71,6 +72,11 @@ Three choices shape the deployment:
 - **Trust zones.** Devices, the broker, the browser and external services are treated as untrusted. Data crosses
   into the gateway only through the Verifier, and into the API only through login and roles; decisions use only
   data the trust gate passed. The threat model (P0.4) is drawn on these zones.
+
+The gate P0 review (15 Dec 2026) added the one actuator the requirements need, a load relay on the main node
+commanded by the energy scheduler through the broker; kept the API on localhost until it has HTTPS; counted the
+simulator's `plant-truth.csv` as ground truth next to the labels; and listed the open design questions (relay
+command format, isolation that can recover, which connection a reject came over) with the tasks that decide them.
 
 **Evidence.** `tests/test_architecture.py` checks in CI that every part of the plan's core trust system has a
 component with its host, connections and protocol filled in, and that every component the requirements

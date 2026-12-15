@@ -119,6 +119,22 @@ def test_gateway_source_never_mentions_labels_folder() -> None:
         assert not re.search(r"""["'/\\]labels\b""", text), f"{path.name} refers to labels/"
 
 
+def test_gateway_source_never_mentions_the_plant_truth_file() -> None:
+    # The simulator writes the true plant state (`plant-truth.csv`) next to each run's readings;
+    # it is ground truth like the labels file, so the gateway must never open it (hard rule 1).
+    for path in (SRC / "gateway").rglob("*.py"):
+        text = path.read_text(encoding="utf-8")
+        assert not re.search(r"plant[-_]truth", text), f"{path.name} refers to plant-truth"
+
+
+def test_simulator_depends_only_on_common() -> None:
+    # The simulator knows the injected faults, so it must stay independent of the detectors that
+    # are meant to find them, and of the attacker and the API.
+    used = {m for m in imported_modules("simulator") if m.startswith("trusttwin")}
+    allowed = ("trusttwin.common", "trusttwin.simulator")
+    assert not {m for m in used if not m.startswith(allowed)}, sorted(used)
+
+
 def test_common_depends_on_no_other_trusttwin_package() -> None:
     bad = {m for m in imported_modules("common") if m.startswith("trusttwin.")}
     assert not {m for m in bad if not m.startswith("trusttwin.common")}

@@ -66,7 +66,7 @@ Everything in this section is committed work. Nothing is STRETCH.
 | **Federated learning** | Three simulated sites (one per city, `site_id` in every message) train a small MLP with Flower FedAvg without sharing raw data; a poisoned site is limited by median and trust-weighted aggregation. | P4.3, P4.4, P5.5 |
 | **Autonomous cyber response** | Graded response from the trust score: down-weight, isolate (block the topic), continue on twin estimates, recover automatically. Key rotation waits for human approval. | P3.4, P3.5, P5.3 |
 | **Intelligent cleaning optimization** | Picks the cheapest cleaning day from lost EGP, cleaning cost, water and the Open-Meteo dust-storm forecast. Never cleans when the drop is an attack. | P3.7, P4.1, P5.4 |
-| **Smart energy management** | Battery and load model with a scheduler that uses trusted forecasts only; decisions on untrusted data are rejected. | P4.2, P5.4 |
+| **Smart energy management** | Battery and load model with a scheduler that uses trusted forecasts only; decisions on untrusted data are rejected. The schedule acts through a load relay on the main node, commanded only by the gateway through the broker ([decision 0012](decisions/0012-load-relay-on-the-main-node.md)). | P4.2, P5.4 |
 
 ### 2.3 Assistant
 
