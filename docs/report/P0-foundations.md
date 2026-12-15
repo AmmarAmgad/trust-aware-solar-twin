@@ -152,6 +152,18 @@ the gateway. The main safety rules (the trust-gate check on decisions, the admin
 rotation check, the admin-only approve endpoint, the no-wall-clock rule and the store's import rule) were each
 removed once to confirm their test fails without them. Details:
 [handoff](../handoff/P0/P0.7.md).
+
+The gate P0 review (15 Dec 2026) closed two gaps the threat model had found in this design. First, the store's
+approval table is the only path from a human decision to a key rotation, yet with write access to the database
+file a refused rotation could be turned into an approved one, moved to another device, used twice or approved by a
+disabled admin; testing found five more such edits, including deleting the record. All nine are now refused by the
+database itself (schema version 4), whatever the API does, and each refusal has a test that failed before the fix.
+Second, any operator could start a saved experiment with attacks from the dashboard, while the project's safety
+rules ask for a tested kill switch and a supervising student. Attack runs now have their own endpoint, open only to
+an admin, which names the supervising student and starts only after the broker check and the kill-switch self-test.
+The review also made every list endpoint cap its time range as well as its rows, and made the readings endpoint show
+missing values and late readings as the message format now defines them.
+
 ## Physics spec (P0.6)
 
 **What was built.** `docs/design/physics.md` is the single physics reference for the plant simulator, the digital

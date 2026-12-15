@@ -15,7 +15,7 @@ from os import PathLike
 
 from trusttwin.common.message import REJECT_REASONS
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 # API roles (C12), lowest to highest; each includes the rights of the ones before it.
 ROLES: tuple[str, ...] = ("viewer", "operator", "admin")

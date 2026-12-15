@@ -1,6 +1,6 @@
 # Reading store schema (contract C4)
 
-Task P0.7. Version 3, 15 Dec 2026 (version 1: 12 Dec 2026). Status: **draft**. Handoff: [`../handoff/P0/P0.7.md`](../handoff/P0/P0.7.md).
+Task P0.7. Version 4, 15 Dec 2026 (version 1: 12 Dec 2026). Status: **draft**. Handoff: [`../handoff/P0/P0.7.md`](../handoff/P0/P0.7.md).
 
 The reading store is one SQLite file on the gateway laptop ([architecture](../architecture.md)). The gateway writes
 it; the API, the federated clients and the experiment runner read it; the API also records human approvals in it.
@@ -17,13 +17,17 @@ P1.5 adds the code that writes and reads it.
   new connection otherwise.
 - **The schema enforces the safety rules itself**, so a bug in one task's code cannot store a row that breaks a hard
   rule. Each rule has a test.
-- **Version** in `PRAGMA user_version` (now 3). Code refuses a store from a newer schema, and one from an older
+- **Version** in `PRAGMA user_version` (now 4). Code refuses a store from a newer schema, and one from an older
   schema too: while the schema is a draft there is no migration, so an old development store is deleted and created
   again. A change to a column bumps the version and updates this document and the tests in the same PR.
 - **Version 2** (gate P0 review, 15 Dec 2026): the measurement columns of `readings` may be `NULL`, which means the
   sensor could not give that value (C1 "Missing measurements"). Version 1 had them `NOT NULL`.
 - **Version 3** (gate P0 review, 15 Dec 2026): `readings.late`, 1 for a reading resent after a link loss and older than
   the timestamp window (C1 "Late readings").
+- **Version 4** (gate P0 review, 15 Dec 2026, threat model D-04, SR-58): the approval rules below are triggers, so
+  they hold for anyone who can write the file and for an API with a bug. The same version makes `response_actions`
+  and `decisions` an audit trail (never changed or deleted) and keeps at least one active admin in `users`
+  ([`tests/test_store_audit.py`](../../tests/test_store_audit.py)).
 
 ## Tables
 
@@ -34,10 +38,10 @@ P1.5 adds the code that writes and reads it.
 | `quarantine` | a rejected message and its cause | Verifier (P1.5, P2.2) | API, experiments | cause from a fixed list; keeps the SHA-256 and size of the payload, **never the payload** (C12 never serves raw signed payloads); site and device may be unknown |
 | `trust_states` | a node's trust at one time (C9) | trust score (P3.4) | response, decisions, API | score 0–100; state `normal`, `suspect` or `isolated` |
 | `diagnoses` | a diagnosis of one window (C8) | classifier (P3.1–P3.3) | decisions, API, assistant | `cause` may be `unknown`; confidence 0–1; conformal set and top SHAP features as valid JSON |
-| `decisions` | a cleaning or energy decision with its inputs | P4.1, P4.2 | API, assistant | **`gate_passed` must be 1**: data the trust gate refused cannot become a decision (hard rule 9, FR-TRS-03); inputs as valid JSON |
-| `response_actions` | an autonomous response step with its reason (C10) | response (P3.5) | API | action from a fixed list; **`rotate_key` needs an approved key-rotation request for the same device** (FR-RSP-04) |
-| `approvals` | a request that waits for a human (key rotation) | gateway requests; API decides | gateway, API | starts `pending`; a decided row records who and when; **only an `admin` may decide** (FR-API-02) |
-| `users` | an API user and their role (C12) | admin through the API (P2.7) | API | role `viewer`, `operator` or `admin`; unique username; only a password hash is stored |
+| `decisions` | a cleaning or energy decision with its inputs | P4.1, P4.2 | API, assistant | **`gate_passed` must be 1**: data the trust gate refused cannot become a decision (hard rule 9, FR-TRS-03); inputs as valid JSON; **never changed or deleted** (audit trail) |
+| `response_actions` | an autonomous response step with its reason (C10) | response (P3.5) | API | action from a fixed list; **`rotate_key` needs an approved key-rotation request for the same device** (FR-RSP-04), **at most one per approval**; **never changed or deleted** (audit trail) |
+| `approvals` | a request that waits for a human (key rotation) | gateway requests; API decides | gateway, API | **born `pending`**; a decided row records who and when; **only an active `admin` may decide** (FR-API-02); **a decision is final** (pending → approved or rejected, approved → executed); the request and the decision cannot be edited; **never deleted** (audit trail); a decision is not older than its request |
+| `users` | an API user and their role (C12) | admin through the API (P2.7) | API | role `viewer`, `operator` or `admin`; unique username; only a password hash is stored; **the last active admin cannot be disabled, demoted or deleted** |
 
 ### Columns
 
@@ -85,7 +89,15 @@ goes through the `approvals` table instead of a new network channel:
 2. The dashboard shows pending approvals. An admin approves or rejects through the API (P2.7); the API writes the
    status, the admin's user id and the time. The schema refuses the decision from anyone who is not an admin.
 3. The gateway sees the approved row, rotates the key, writes a `rotate_key` action pointing at the approval and
-   sets the approval to `executed`. The schema refuses `rotate_key` without that approved row.
+   sets the approval to `executed`, in that order. The schema refuses `rotate_key` without that approved row, and a
+   second `rotate_key` for the same approval.
+
+What the schema refuses, so no bug or file edit turns a refusal into a rotation (SR-58,
+[`tests/test_store_approvals.py`](../../tests/test_store_approvals.py)): a row inserted already decided; any status
+change other than pending → approved or rejected and approved → executed; a decision by anyone but an active admin
+(disabling the admin later does not undo it); a change to the request's kind, site, device, time or reason, or to
+who decided and when; a decision dated before the request; deleting a row; using one approval twice or for another
+device.
 
 The table is the record of every rotation and who allowed it. The state diagram is in
 [`interfaces.md`](interfaces.md#key-rotation-approval).
