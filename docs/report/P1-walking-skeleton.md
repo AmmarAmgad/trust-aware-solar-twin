@@ -105,3 +105,36 @@ unverified may reach them; the Verifier therefore fails closed. Four choices mat
 - A search of the whole database after a rejection finds no trace of the payload.
 
 Details, the exact sequence rule and the open points are in the [handoff](../handoff/P1/P1.5.md).
+
+## Python virtual devices (P1.4)
+
+**What was built.** Six software devices (`src/trusttwin/devices/`), a main and a reference one at each of the three
+sites, that stand in for the ESP32 boards. Each takes a reading from its own sensor, has it signed with its own key,
+and publishes it to the broker on its own topic. When the link to the broker is down, a device keeps its signed
+messages in a small buffer and sends them in their original order, unchanged, once the link returns.
+
+**Why.** The gateway should not be able to tell a simulated device from a real one, so that real boards can replace
+these in P6 without changing it. The devices therefore follow the same message format and the same rules as the board
+firmware. Four choices matter:
+- **Nothing is shared between two panels.** Main and reference have separate keys, sensors, connections and topics, and
+  the program refuses to start if two devices hold the same key. The reference panel is only an independent witness if
+  one stolen key cannot speak for both.
+- **A missing value is never invented.** If a sensor cannot be read, the whole reading is skipped, because a filled-in
+  number would be signed as if it were true.
+- **Each message is sent at most once.** A delivery mode that may send a message twice would make the gateway report a
+  duplicate where there was only a network hiccup. The price is that a message lost on the way shows up as a gap.
+- **Time and sensors come from outside.** A device never reads the computer's clock, so a whole simulated day can run
+  quickly.
+
+**Evidence.**
+- Main and reference publish to a simulated broker; each message verifies with its own key and fails with the other
+  panel's (test).
+- The real Verifier (P1.5) accepts every message from all six devices, including after a short link drop and a restart
+  (tests).
+- Two devices given the same key, sensor or connection are refused (tests).
+
+**Limit.** After a longer link drop the buffered readings arrive in order, but the gateway rejects those older than its
+time window (5 s by default) as stale. The outage stays visible, but the data is lost. The threat model records this as
+finding D-06; the rule for late readings is still to be decided.
+
+Details are in the [handoff](../handoff/P1/P1.4.md).
