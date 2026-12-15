@@ -12,6 +12,8 @@ from pathlib import Path
 
 import pytest
 
+from trusttwin.common.message import REJECT_REASONS
+
 ROOT = Path(__file__).resolve().parents[1]
 DOC = (ROOT / "docs" / "threat-model.md").read_text(encoding="utf-8")
 SRS = (ROOT / "docs" / "design" / "srs.md").read_text(encoding="utf-8")
@@ -139,3 +141,15 @@ def test_summaries_match_the_catalogue() -> None:
     ) in summary
     assert f"**{len(REQUIREMENTS)} security requirements**" in summary
     assert f"**{len(FINDINGS)} problems in the current design**" in summary
+
+
+def test_reject_reasons_named_in_the_requirements_are_the_real_ones() -> None:
+    """A requirement that says "rejected as `x`" must name a reason the Verifier can give (C1).
+
+    SR-05 once said `timestamp_out_of_window`, a name P1.5 had already replaced with `stale` and
+    `future`; a requirement naming a reason nobody raises cannot be tested.
+    """
+    named = re.findall(r"rejected as ((?:`[a-z_]+`(?: or )?)+)", DOC)
+    reasons = {r for group in named for r in re.findall(r"`([a-z_]+)`", group)}
+    assert reasons, "no 'rejected as `reason`' found: did the wording change?"
+    assert reasons <= set(REJECT_REASONS), sorted(reasons - set(REJECT_REASONS))

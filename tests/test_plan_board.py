@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime as dt
 import importlib.util
+import io
 import shutil
 import socket
 import sys
@@ -292,6 +293,25 @@ def test_cli_check_and_show(capsys: pytest.CaptureFixture[str]) -> None:
     assert "docs/handoff/P0/P0.2.md" in out and "unlocks: P2.1, P2.3" in out
     assert "same phase (work against the contract, join at the end): P1.1, P1.2, P1.3" in out
     assert "branch: feat/p1.4-" in out
+
+
+def test_cli_prints_non_ascii_on_a_legacy_console(
+    board: tuple[Path, dict], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A Windows console or pipe defaults to cp1252, which has no '↔' (P0.6's done-when line).
+
+    `show` used to crash with UnicodeEncodeError there; the CLI now writes UTF-8 whatever the
+    console's default is.
+    """
+    path, plan = board
+    pb.get_task(plan, "P0.6")["done"] = "Worked example of the 10 W ↔ 100 W Isc normalisation."
+    pb.save_plan(plan, path, today=DAY)
+    monkeypatch.setattr(pb, "DATA_FILE", path)
+    raw = io.BytesIO()
+    monkeypatch.setattr(sys, "stdout", io.TextIOWrapper(raw, encoding="cp1252"))
+    assert pb.main(["show", "P0.6"]) == 0
+    sys.stdout.flush()
+    assert "10 W ↔ 100 W" in raw.getvalue().decode("utf-8")
 
 
 def test_parse_affects_reads_only_the_lead_ids_of_the_section(board: tuple[Path, dict]) -> None:
