@@ -583,7 +583,19 @@ window.PLAN = {
       "owns": [
         "C1"
       ],
-      "uses": []
+      "uses": [],
+      "owner": "Asseel",
+      "status": "done",
+      "handoff": "docs/handoff/P1/P1.1.md",
+      "affects": [
+        "P0.8",
+        "P1.4",
+        "P1.5",
+        "P1.8",
+        "P2.2",
+        "P2.3",
+        "C1"
+      ]
     },
     {
       "id": "P1.2",
