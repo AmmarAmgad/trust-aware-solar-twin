@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-16
 ---
 
 # Dashboard
@@ -19,8 +19,11 @@ The one "where are we now" note. Keep it under a screen; link rather than copy. 
   `SIM-ONLY` keys only ([0010](../docs/decisions/0010-public-repo-and-hardware-simulation-tools.md)). The tools are a
   starting point and the approach is the task owners' ([0011](../docs/decisions/0011-hardware-approach-left-to-the-task-owners.md));
   the earlier tool tests count as nothing done and don't shape the work.
-- **Phase P0 (Foundations)** is next. All eight P0 tasks start together; none has an earlier-phase input.
-- No product code yet beyond package stubs and a smoke test; `scripts/plan_board.py` and the dev dashboard exist.
+- **Phase P0 is closed (16 Dec 2026):** all four gate items met, record in [`docs/gates/P0.md`](../docs/gates/P0.md).
+  Ammar reviewed every P0 task against the code built on it (PRs #55–#66). From P1 on, **each owner reviews their
+  own finished task** at the gate ([0013](../docs/decisions/0013-task-owners-review-their-tasks.md)).
+- **Phase P1** is in progress: P1.1–P1.5 done; P1.6, P1.7 and P1.8 (Ammar) ready. Next: Ammar's code review of
+  P1.1–P1.5 (SR-04 restart gap, F4–F7), see the gate record's open points.
 - **Architecture (P0.2):** one gateway laptop runs every process; one gateway process serves all three sites
   (state per `site_id`); the gateway may import only `trusttwin.common` (tested). Find your component's package
   and process in [`docs/architecture.md`](../docs/architecture.md); `hardware/` layout awaits P0.8.
@@ -41,13 +44,13 @@ The one "where are we now" note. Keep it under a screen; link rather than copy. 
   `TRUSTTWIN_DEV_KEY_<SITE>_<DEVICE>` per device, see `.env.example`), `SteppedClock`, `SystemClock` and
   `SimulatedSensor`. CI runs `scripts/check_secrets.py`.
 - **Hardware simulation (P0.8, PR #44):** firmware, Wokwi and esp32sim in [`hardware/`](../hardware/README.md);
-  the firmware reproduces both C1 vectors. Rules decided there for C1: a reading with a missing sensor is
-  **skipped**, decimals round **half away from zero** (P1.1, P1.4 must match). Waiting on a teammate's fresh-clone
-  check: P0.8 marked done before it (15 Dec), the check is still owed.
+  the firmware reproduces all three C1 vectors. A missing sensor is now sent as an **empty signed value** (#60);
+  decimals round half away from zero (in the spec). The fresh-clone check passed on Ammar's laptop (16 Dec, gate
+  record). Every run writes to its **own new store**: runs repeat byte for byte (#66). P1.8 adds a firmware outbox.
 - **Plant simulator (P1.3):** `uv run python -m trusttwin.simulator --config experiments/configs/p1.3-clean-day.yaml`
   gives a clean day (2023-06-20, set in `src/trusttwin/simulator/plant.yaml`) for all three sites; labels in
-  `experiments/runs/<experiment>/` (C5 `draft-2`, times in ms UTC). Ten physics assumptions (G1–G10) and the battery
-  size (40 Ah vs 1200 Wh) await Tuqa / Ammar ([handoff](../docs/handoff/P1/P1.3.md)). PVGIS has zero-irradiance
+  `experiments/runs/<experiment>/` (C5 `draft-2`, times in ms UTC). G1–G9 are now physics rules; G10 waits for P4.8.
+  Battery settled at 480 Wh; C14 `energy.battery_wh` must equal it (#64) ([handoff](../docs/handoff/P1/P1.3.md)). PVGIS has zero-irradiance
   data gaps (P1.3 handoff, Known limits).
 - **Message signing (P1.1):** `trusttwin.common.message` signs, parses and verifies C1 (stateless; the ts window and
   replay stay in P1.5); rounds like the firmware (rule now in the spec); rejects raise `MessageError(reason)` only.
@@ -55,12 +58,14 @@ The one "where are we now" note. Keep it under a screen; link rather than copy. 
 - **Verifier and store (P1.5):** `Verifier.handle(topic, payload)` stores a reading or quarantines it with one of
   the spec's nine reasons (hash and size only). Equal `seq` = `duplicate`; lower or a past boot = `replay`; **gaps
   are accepted and reported, not rejected** (a proposal for C1's owner to write into the spec). Window from C14
-  `timestamp_window_s`. Read the store through `trusttwin.store.records` ([handoff](../docs/handoff/P1/P1.5.md)).
+  `timestamp_window_s`. Read the store through `trusttwin.store.records` ([handoff](../docs/handoff/P1/P1.5.md)). Readings resent after a
+  link loss are stored with `late=1` (#61). Store schema **v4**: approvals, response actions and decisions are an
+  audit trail the schema protects; an old store is deleted and recreated (#65).
 - **Threat model (P0.4):** [`docs/threat-model.md`](../docs/threat-model.md). Find your task in its "Built by" column: each
-  `SR-nn` is a test to write. Ten design findings (`D-nn`) wait for their owners; D-01 to D-03 get around the trust check.
+  `SR-nn` is a test to write. Of the ten design findings (`D-nn`) only D-09 is still open (P2.1, P3.5).
 - **Virtual devices (P1.4):** `trusttwin.devices.build_devices(...)` makes main and reference per site; call `step()` once
-  per reading. QoS 0, not retained; a NaN value means missing and the reading is skipped. After a long link drop old
-  readings are resent but quarantined as `stale` (D-06 / SR-07 open) ([handoff](../docs/handoff/P1/P1.4.md)).
+  per reading. QoS 0, not retained; a NaN value means missing and is sent as an empty signed value (#60). After a link drop
+  old readings are resent and stored `late` up to 15 min (#61) ([handoff](../docs/handoff/P1/P1.4.md)).
 - GitHub: repo `AmmarAmgad/trust-aware-solar-twin`, MIT license, going public (decision 0010); working branch `dev`
   ([[2026-11-30-dev-working-branch]]). Reviews optional ([0005](../docs/decisions/0005-no-required-pr-review.md)).
 
@@ -79,6 +84,7 @@ The one "where are we now" note. Keep it under a screen; link rather than copy. 
 
 ## Recent notes
 
+- [[2026-12-16-gate-p0-review]]
 - [[2026-12-15-p1.4-virtual-devices]]
 - [[2026-12-15-p1.2-keys-clock-sensor]]
 - [[2026-12-15-p1.5-verifier-and-store]]

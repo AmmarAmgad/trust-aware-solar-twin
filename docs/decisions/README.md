@@ -18,6 +18,7 @@ decision is reversed, write a new record that supersedes the old one.
 | [0010](0010-public-repo-and-hardware-simulation-tools.md) | Public repo under MIT; Wokwi + esp32sim running one firmware in `hardware/` | Accepted; tool rules, version pin, `boot_id` and findings superseded by 0011 |
 | [0011](0011-hardware-approach-left-to-the-task-owners.md) | Hardware approach left to the task owners: tools are a starting point, the tool tests don't shape the work | Accepted |
 | [0012](0012-load-relay-on-the-main-node.md) | A load relay on the main node, commanded by the energy scheduler through the broker, is the one actuator | Accepted |
+| [0013](0013-task-owners-review-their-tasks.md) | Each task's owner reviews it once it is done; Ammar reviewed all of P0 | Accepted |
 
 ## Template
 

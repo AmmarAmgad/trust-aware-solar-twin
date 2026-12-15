@@ -7,7 +7,7 @@ window.PLAN = {
     "project": "Trust-Aware Digital Twin for Solar Microgrids",
     "repo": "https://github.com/AmmarAmgad/trust-aware-solar-twin",
     "branch": "dev",
-    "updated": "2026-12-15",
+    "updated": "2026-12-16",
     "team": [
       "Ammar",
       "Megz",
@@ -124,19 +124,19 @@ window.PLAN = {
       "gate": [
         {
           "text": "Design review: each P0 document reviewed by the owner of a task that uses it",
-          "done": false
+          "done": true
         },
         {
           "text": "Traceability table requirement → component → contract → experiment, with no gaps",
-          "done": false
+          "done": true
         },
         {
           "text": "The emulated node runs from a fresh clone and reproduces the P0.3 test vector",
-          "done": false
+          "done": true
         },
         {
           "text": "Report chapter complete, gate record in `docs/gates/P0.md`, and every P0 handoff written",
-          "done": false
+          "done": true
         }
       ]
     },

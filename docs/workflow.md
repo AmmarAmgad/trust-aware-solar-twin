@@ -34,7 +34,8 @@ built on the handoffs of [decision 0008](decisions/0008-tasks-and-handoffs.md).
 | **Start** | The eight tasks are assigned, one per person. Rotate: don't take the same kind of task (security, physics, AI, dashboard, hardware, experiments) twice in a row, so everyone touches every area. The board refuses a second task for the same person in one phase. |
 | **During** | Everyone works in parallel. A task's earlier-phase inputs are done (that's why it could start); read their handoffs first. **Same-phase links** never wait: build against the contract (C1–C17) or a small fixture, and say in the handoff what the join must check. |
 | **Join** | A short session near the end where the owners connect the real parts in place of the fixtures and fix what doesn't fit. |
-| **Gate** | Run the gate demo once, which is the previous phase's demo plus the new work. Record it in `docs/gates/P<n>.md` (command, commit, result, screenshot or log). Check that all eight handoffs exist and the report chapter is complete. Use the `gate-check` skill, then tick the gate items on the dashboard. |
+| **Review** | Each owner reviews their own finished task ([decision 0013](decisions/0013-task-owners-review-their-tasks.md)): does it fit the other tasks now that they are joined, and does it deliver its output and its "done when"? Fixes go in a small PR. Ammar may review a whole phase himself instead; the gate record says who reviewed what. |
+| **Gate** | Run the gate demo once, which is the previous phase's demo plus the new work. Record it in `docs/gates/P<n>.md` (command, commit, result, screenshot or log, and who reviewed each task). Check that all eight handoffs exist and the report chapter is complete. Use the `gate-check` skill, then tick the gate items on the dashboard. |
 
 ## One task, start to finish
 
