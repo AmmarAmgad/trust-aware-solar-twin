@@ -205,6 +205,12 @@ and shows that a flipped byte or the other panel's key changes the signature. It
 the spec equal the script's output. `scripts/message_vector.py` reproduces the two vectors on a fresh clone. The
 firmware reproducing them is the P0 gate and is P0.8's check. Details: [handoff](../handoff/P0/P0.3.md).
 
+The gate P0 review (15 Dec 2026) reserved the load-relay command topic `twin/v1/{site_id}/main/command`, which
+only the gateway may publish (decision 0012, FR-BRK-04), wrote down where each clock gets its time, and noted that the
+publisher check waits for the broker's TLS identity (P2.1). It also set two C1 changes, each built in its own PR with
+its code: a missing sensor value is sent as an empty, signed value instead of being skipped, and readings resent
+after a link loss are stored as late instead of being lost.
+
 ## Threat model (P0.4)
 
 **What was built.** A threat model ([`docs/threat-model.md`](../threat-model.md)) that lists what the system protects, twelve

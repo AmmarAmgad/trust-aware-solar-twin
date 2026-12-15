@@ -334,7 +334,7 @@ Found in the gate P0 review (15 Dec 2026). The architecture fixes where each pie
 
 | Question | Decided so far | Open, for |
 |---|---|---|
-| Load relay (threat model D-05, [decision 0012](decisions/0012-load-relay-on-the-main-node.md)) | One relay on the main node switches the site's load; the energy scheduler commands it through the broker; only the gateway may command it (FR-BRK-04); it goes to a safe state by itself when it loses the gateway (NFR-SEC-22) | Command topic and ACL (P0.3, C16; P2.1), signed command format (P0.3, C1), the safe state and the part (P4.2, P4.8, parts list) |
+| Load relay (threat model D-05, [decision 0012](decisions/0012-load-relay-on-the-main-node.md)) | One relay on the main node switches the site's load; the energy scheduler commands it through the broker; only the gateway may command it (FR-BRK-04); it goes to a safe state by itself when it loses the gateway (NFR-SEC-22) | Topic reserved in C16 by the P0.3 review: `twin/v1/{site_id}/main/command`, published only by the gateway. Still open: the ACL file (P2.1), the signed command message (P4.2), the safe state and the part (P4.2, P4.8, parts list) |
 | Isolation that can recover (D-09) | Isolate means the node's readings are no longer used (FR-RSP-01) | How to block a node at the broker and still see the readings that show recovery (FR-RSP-03, SR-34): P2.1, P3.5 |
 | Rejects and trust (D-03) | A reject lowers a node's trust only if it came over that node's own connection (NFR-SEC-17) | How the Verifier learns the connection's identity from the broker: P2.1, P2.2 |
 

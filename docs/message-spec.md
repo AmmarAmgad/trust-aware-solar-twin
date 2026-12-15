@@ -40,9 +40,17 @@ device may publish or subscribe across the main and reference panels.
 |---|---|---|---|
 | Main-panel reading | `twin/v1/{site_id}/main/reading` | `device-main` of that site | gateway |
 | Reference-panel reading | `twin/v1/{site_id}/reference/reading` | `device-reference` of that site | gateway |
+| Load-relay command (reserved) | `twin/v1/{site_id}/main/command` | gateway only | `device-main` of that site |
 
 `{site_id}` is one of `cairo`, `aswan`, `alexandria`. The topic's `site_id` and `device_id` must match the payload's
-values and the publisher's identity; a mismatch is rejected.
+values and the publisher's identity; a mismatch is rejected. Until the broker has TLS (P2.1) the gateway cannot
+know the publisher, so only the topic is checked; from P2.1 the publisher's certificate identity is checked too, and a
+reject counts against a node only if it came over that node's own connection (NFR-SEC-17).
+
+The command topic is **reserved** for the load relay ([decision 0012](decisions/0012-load-relay-on-the-main-node.md)):
+only the gateway publishes it, only the site's main node subscribes, and nothing is retained on it. The signed
+command message is not part of v1; P4.2 defines it (a new message type needs its own record, and the gateway signs
+with its own key, never a device's).
 
 ## Fields
 
@@ -138,7 +146,19 @@ now_ms - window_ms <= ts <= now_ms + window_ms
 with `now_ms` from the gateway's `Clock.now_ms()` and `window_ms` configurable, default **5000 ms** (tested at 5 s,
 30 s and under a clock-shift attack in P3.6/P5.2). A `ts` outside the window is rejected as **stale** (too old) or
 **future** (too far ahead). A device whose clock drifts beyond the window produces stale rejections — a communication
-fault, not a forgery — so devices must sync their clock (NTP or the bridge in simulation).
+fault, not a forgery — so devices must sync their clock.
+
+Where each clock gets its time (NFR-SEC-14, SR-25):
+
+| Clock | Source |
+|---|---|
+| Python devices | the `Clock` they are given (C3): `SteppedClock` on the simulated clock, or `SystemClock` |
+| Firmware, emulated | the simulator's own time server set from the run's config (`epoch_s`) in esp32sim; Wokwi's time server in Wokwi (`hardware/README.md`) |
+| Firmware, real boards (P6) | NTP from the gateway laptop's network |
+| Gateway | `SystemClock`, or the run's `SteppedClock` in experiments |
+
+A clock jump above a set limit is logged (NFR-SEC-14), and an honest device that keeps restarting (many new
+`boot_id`s in a short time) is reported as a communication fault (NFR-SEC-15); both are the Verifier's work in P2.2.
 
 ## Verifier checks and reject reasons
 
@@ -239,6 +259,7 @@ sig=066258c7899d80dacfb14464ac4a684e76de3dc2bbbbabef67c8493a26e6f39f
   additive field later; that changes C1 and C4 and needs a decision record. Handed to P1.6/P4.2.
 - **Store unique key** includes `boot_id`: `(site_id, device_id, boot_id, seq)`, done in P1.5.
 - **Clock sync** is assumed within the window; a bad device clock looks like a comm fault.
-- **Retained messages** on reading topics are decided in P2.1 (recommended: not retained).
-- **C5 O1/O2:** the label time basis is `ts` (int ms UTC) and the node field is `device_id`; recorded in the handoff
-  for P0.5, C5 is not edited here.
+- **Retained messages** on reading topics are decided in P2.1 (recommended: not retained); never on the command topic.
+- **Load-relay command:** the topic is reserved; the signed command message is P4.2's (decision 0012).
+- **C5 O1/O2:** the label time basis is `ts` (int ms UTC) and the node field is `device_id`; both are applied in
+  `labels/README.md` (C5 `draft-2`).
