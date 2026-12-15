@@ -27,7 +27,7 @@ from verifier_fixtures import (
 
 from trusttwin.common import DeviceIdentity, SensorSample
 from trusttwin.gateway.config import VerifierConfig
-from trusttwin.gateway.verifier import Verifier
+from trusttwin.gateway.verifier import Accepted, Verifier
 from trusttwin.store import connect, create_schema
 from trusttwin.store.records import StoredReading, read_quarantine, read_readings
 
@@ -72,7 +72,7 @@ def test_a_spec_vector_is_accepted_and_stored_as_sent(
             temperature_c=float(fields["temperature_c"]),
         ),
     )
-    assert result == expected
+    assert result == Accepted(expected, missed=0)
     assert read_readings(db, identity) == [expected]
     assert read_quarantine(db) == []
 
@@ -90,7 +90,8 @@ def test_received_ms_comes_from_the_gateway_clock(db: sqlite3.Connection) -> Non
     verifier = Verifier(db, CONFIG, [main, throwaway_provider(CAIRO_REFERENCE)], clock)
     clock.now = VECTOR_TS + 1_234
     stored = verifier.handle(topic(CAIRO_MAIN), signed(main, ts=VECTOR_TS))
-    assert isinstance(stored, StoredReading)
+    assert isinstance(stored, Accepted)
+    stored = stored.reading
     assert stored.received_ms == VECTOR_TS + 1_234
     assert stored.ts_ms == VECTOR_TS  # the device's own time, kept apart
 
@@ -98,7 +99,7 @@ def test_received_ms_comes_from_the_gateway_clock(db: sqlite3.Connection) -> Non
 def test_a_matching_publisher_is_accepted(verifier: Verifier, db: sqlite3.Connection) -> None:
     # From P2.1 the broker's TLS identity says who published; it must match the payload.
     result = verifier.handle(topic(CAIRO_MAIN), vector_payload("main-cairo"), publisher=CAIRO_MAIN)
-    assert isinstance(result, StoredReading)
+    assert isinstance(result, Accepted)
 
 
 def test_the_verifier_registers_its_known_devices(

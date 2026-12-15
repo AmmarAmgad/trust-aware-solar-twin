@@ -11,10 +11,29 @@ never reaches `readings` (fails closed, FR-VER-05). The checks run in the messag
 3. the device is one of this experiment's (`unknown_device`);
 4. the HMAC matches that device's key (`bad_signature`);
 5. `ts` is inside the window around the gateway's Clock (`stale` / `future`);
-6. `boot_id` and `seq` pass the sequence rule (`replay` / `duplicate` / `sequence_gap`).
+6. `boot_id` and `seq` pass the sequence rule (`replay` / `duplicate`).
 
 Steps 1 and 4 are P1.1's stateless `trusttwin.common.message`; the topic, known devices, time window
 and sequence rule are the Verifier's.
+
+**Sequence rule** (spec "Sequence rule", with the open points decided with the task owner on
+15 Dec 2026). Per device the Verifier remembers the boot it last accepted and its last `seq`:
+
+- same boot, higher `seq`: accepted; skipped numbers are reported as `Accepted.missed`. A gap is
+  detected, not rejected (FR-VER-04 says detect; the spec lets `seq` rise "by at least 1"), so a
+  lost packet never makes the next good reading be thrown away. `sequence_gap` is therefore not
+  raised in P1.5; P2.2 decides whether gaps get their own log.
+- same boot, equal `seq`: `duplicate`; lower `seq`: `replay`.
+- a boot seen before that is not the current one: `replay`, whatever its `seq`.
+- a new boot: accepted as a reboot (its `ts` already passed the window); a first `seq` above 1
+  reports the readings it missed.
+- the first message from a device since the gateway started: accepted with nothing reported, as its
+  history is unknown.
+
+The state is in memory, so it starts empty after a gateway restart; the store's unique key still
+refuses a reading it already holds, which is quarantined as `duplicate`. Only an accepted and
+stored message moves the state, so a rejected one (a forgery with a huge `seq`) cannot lock out the
+real device.
 
 **Publisher identity.** Until the broker has TLS (P2.1), the gateway cannot tell which client
 published a message, so `publisher` is optional and the topic alone is checked. Once P2.1 passes the
@@ -40,11 +59,48 @@ _TOPIC_SUFFIX = "reading"
 
 
 @dataclass(frozen=True, slots=True)
+class Accepted:
+    """A stored reading, and how many readings of this device were skipped just before it."""
+
+    reading: StoredReading
+    missed: int
+
+
+@dataclass(frozen=True, slots=True)
 class Rejection:
     """Why a message was not stored, and which device it claimed to come from (None if unknown)."""
 
     reason: RejectReason
     identity: DeviceIdentity | None
+
+
+class _Sequence:
+    """One device's sequence state: its current boot, last accepted `seq`, and its past boots."""
+
+    def __init__(self) -> None:
+        self.boot_id: str | None = None
+        self.seq = 0
+        self.past_boots: set[str] = set()
+
+    def missed_before(self, message: Message) -> int:
+        """How many readings were skipped before `message`; raises if it must be rejected."""
+        if self.boot_id is None:
+            return 0  # first message since the gateway started: history unknown
+        if message.boot_id == self.boot_id:
+            if message.seq == self.seq:
+                raise MessageError("duplicate")
+            if message.seq < self.seq:
+                raise MessageError("replay")
+            return message.seq - self.seq - 1
+        if message.boot_id in self.past_boots:
+            raise MessageError("replay")
+        return message.seq - 1  # a reboot; seq starts at 1
+
+    def accept(self, message: Message) -> None:
+        if self.boot_id is not None and message.boot_id != self.boot_id:
+            self.past_boots.add(self.boot_id)
+        self.boot_id = message.boot_id
+        self.seq = message.seq
 
 
 class Verifier:
@@ -61,29 +117,30 @@ class Verifier:
         self._config = config
         self._clock = clock
         self._providers = _one_provider_per_device(providers, config)
+        self._sequences = {identity: _Sequence() for identity in config.known_devices}
         for identity in sorted(config.known_devices, key=str):
             register_device(conn, identity)
 
     def handle(
         self, topic: str, payload: bytes, publisher: DeviceIdentity | None = None
-    ) -> StoredReading | Rejection:
+    ) -> Accepted | Rejection:
         """Verify one message from `topic`; store it, or quarantine it and say why."""
         received_ms = self._clock.now_ms()
-        claimed = topic_identity(topic)
         try:
-            message = self._check(topic, payload, publisher, received_ms)
+            message, missed = self._check(topic, payload, publisher, received_ms)
+            reading = _to_reading(message, received_ms)
+            _store_once(self._conn, reading)
         except MessageError as err:
             # The claim is what the payload says if it parsed far enough, else the topic's.
-            identity = _claimed_identity(payload) or claimed
+            identity = _claimed_identity(payload) or topic_identity(topic)
             quarantine(self._conn, payload, err.reason, received_ms=received_ms, identity=identity)
             return Rejection(err.reason, identity)
-        reading = _to_reading(message, received_ms)
-        store_reading(self._conn, reading)
-        return reading
+        self._sequences[message.identity].accept(message)  # only a stored message moves it
+        return Accepted(reading, missed)
 
     def _check(
         self, topic: str, payload: bytes, publisher: DeviceIdentity | None, now_ms: int
-    ) -> Message:
+    ) -> tuple[Message, int]:
         message, _sig = parse(payload)  # 1. malformed / unknown_device (not main or reference)
         identity = message.identity
         if topic_identity(topic) != identity or publisher not in (None, identity):
@@ -97,7 +154,18 @@ class Verifier:
             raise MessageError("stale")
         if message.ts > now_ms + window:
             raise MessageError("future")
-        return message
+        missed = self._sequences[identity].missed_before(message)  # 6. replay / duplicate
+        return message, missed
+
+
+def _store_once(conn: sqlite3.Connection, reading: StoredReading) -> None:
+    """Store `reading`; one already in the store (after a gateway restart) is a duplicate."""
+    try:
+        store_reading(conn, reading)
+    except sqlite3.IntegrityError as err:
+        if "UNIQUE" not in str(err):
+            raise  # any other schema refusal is a bug here, not a message to quarantine
+        raise MessageError("duplicate") from None
 
 
 def topic_identity(topic: str) -> DeviceIdentity | None:
@@ -152,4 +220,4 @@ def _one_provider_per_device(
     return by_device
 
 
-__all__ = ["Rejection", "Verifier", "topic_identity"]
+__all__ = ["Accepted", "Rejection", "Verifier", "topic_identity"]
