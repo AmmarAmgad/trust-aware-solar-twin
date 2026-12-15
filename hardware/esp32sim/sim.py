@@ -10,8 +10,8 @@ nodes, the readings per node and the emulated clock. For each node it builds the
 with an emulated INA226 and DS18B20 (patch 0003), and waits until it has published that many
 readings to the Mosquitto broker on this laptop (127.0.0.1:1883, which must be running). Each
 reading's signature is then checked here, in Python, with the node's own placeholder key, as the
-gateway's Verifier will, in message format v1 (docs/message-spec.md) through P0.3's reference,
-scripts/message_vector.py. The exit status is 0 only if every reading verifies.
+gateway's Verifier will, in message format v1 (docs/message-spec.md) through the signing library,
+trusttwin.common.message (P1.1). The exit status is 0 only if every reading verifies.
 `--verify-with SITE/DEVICE` checks them all with one node's key instead: that run must fail, which
 shows a wrong key is caught.
 
@@ -26,7 +26,6 @@ this script runs it inside WSL (hardware/README.md).
 import argparse
 import hashlib
 import hmac
-import importlib.util
 import json
 import re
 import socket
@@ -36,6 +35,9 @@ from datetime import UTC, datetime
 from pathlib import Path, PureWindowsPath
 
 import yaml
+
+from trusttwin.common import DeviceIdentity
+from trusttwin.common.message import MessageError, parse, verify
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
@@ -66,44 +68,41 @@ def load_sim_keys(path: Path = SIM_KEYS_H) -> dict[tuple[str, str], bytes]:
     return {(site, device): key.encode() for site, device, key in found}
 
 
-def _load_message_vector():
-    """P0.3's reference for message format v1 (scripts/message_vector.py), loaded by path.
+class SimKeyProvider:
+    """A C2 KeyProvider over one emulated board's `SIM-ONLY` placeholder key (never a real key)."""
 
-    One Python copy of the format until P1.1's library exists; then this script should use that.
-    """
-    path = REPO / "scripts" / "message_vector.py"
-    spec = importlib.util.spec_from_file_location("message_vector", path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    def __init__(self, site: str, device: str, key: bytes) -> None:
+        self._identity = DeviceIdentity(site, device)
+        self.__key = key
 
+    @property
+    def identity(self) -> DeviceIdentity:
+        return self._identity
 
-message_vector = _load_message_vector()
+    def mac(self, data: bytes) -> bytes:
+        return hmac.new(self.__key, data, hashlib.sha256).digest()
+
+    def __repr__(self) -> str:
+        return f"SimKeyProvider({self._identity})"
 
 
 def parse_payload(payload: str) -> dict[str, str]:
-    """The fields of a v1 payload, as text. Raises ValueError unless it is exactly the ten
-    canonical lines in order and a final `sig` line, each `name=value`."""
-    names = [*message_vector.FIELDS, "sig"]
-    lines = payload.split("\n")
-    if len(lines) != len(names):
-        raise ValueError(f"{len(lines)} lines, v1 has {len(names)}")
-    fields = {}
-    for name, line in zip(names, lines, strict=True):
-        key, sep, value = line.partition("=")
-        if key != name or not sep or not value:
-            raise ValueError(f"expected {name}=..., got {line!r}")
-        fields[name] = value
-    return fields
-
-
-def verifies(payload: str, key: bytes) -> bool:
-    """True when `payload` is a well-formed v1 payload whose signature is right under `key`."""
+    """The fields of a v1 payload, as text, in spec order with `sig` last. Raises ValueError (the
+    library's reject reason) unless the library parses it."""
     try:
-        fields = parse_payload(payload)
-    except ValueError:
+        message, sig = parse(payload)
+    except MessageError as err:
+        raise ValueError(err.reason) from None
+    return {**message.values(), "sig": sig}
+
+
+def verifies(payload: str, key: tuple[str, str], keys: dict[tuple[str, str], bytes]) -> bool:
+    """True when `payload` is a v1 payload from node `key` (site, device), signed with its key."""
+    try:
+        verify(payload, SimKeyProvider(*key, keys[key]))
+    except MessageError:
         return False
-    return hmac.compare_digest(message_vector.sign(fields, key), fields["sig"])
+    return True
 
 
 def published_messages(console: str) -> list[str]:
@@ -214,7 +213,8 @@ def run_node(site: str, device: str, cfg: dict, verify_with: tuple[str, str], ke
             entry["readings"].append({"message": payload, "verified": False, "malformed": str(err)})
             print(f"   malformed payload ({err}): REJECTED")
             continue
-        good = verifies(payload, keys[verify_with]) and (msg["site_id"], msg["device_id"]) == (
+        # Checked with the `verify_with` node's key; a payload from another node is wrong_topic.
+        good = verifies(payload, verify_with, keys) and (msg["site_id"], msg["device_id"]) == (
             site,
             device,
         )

@@ -46,6 +46,9 @@ The one "where are we now" note. Keep it under a screen; link rather than copy. 
   `experiments/runs/<experiment>/` (C5 `draft-2`, times in ms UTC). Ten physics assumptions (G1–G10) and the battery
   size (40 Ah vs 1200 Wh) await Tuqa / Ammar ([handoff](../docs/handoff/P1/P1.3.md)). PVGIS has zero-irradiance
   data gaps (P1.3 handoff, Known limits).
+- **Message signing (P1.1):** `trusttwin.common.message` signs, parses and verifies C1 (stateless; the ts window and
+  replay stay in P1.5); rounds like the firmware (rule now in the spec); rejects raise `MessageError(reason)` only.
+  `sim.py` verifies through it ([handoff](../docs/handoff/P1/P1.1.md)).
 - GitHub: repo `AmmarAmgad/trust-aware-solar-twin`, MIT license, going public (decision 0010); working branch `dev`
   ([[2026-11-30-dev-working-branch]]). Reviews optional ([0005](../docs/decisions/0005-no-required-pr-review.md)).
 
@@ -64,6 +67,7 @@ The one "where are we now" note. Keep it under a screen; link rather than copy. 
 
 ## Recent notes
 
+- [[2026-12-15-p1.1-message-signing]]
 - [[2026-12-15-p1.3-plant-simulator]]
 - [[2026-12-14-p0.3-message-format]]
 - [[2026-12-12-p0.7-interfaces]]

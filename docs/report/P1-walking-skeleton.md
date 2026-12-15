@@ -43,3 +43,33 @@ Ten cases the physics spec leaves open, such as what a panel reports in the dark
 
 Details and the open assumptions are in the [handoff](../handoff/P1/P1.3.md). These numbers rest on placeholder
 parts; P5 reports the experimental results from `experiments/`.
+
+## Message signing library (P1.1)
+
+**What was built.** The Python implementation of message format v1 (contract C1), `trusttwin.common.message`. It
+turns a sensor reading into the exact bytes a device signs and publishes, signs them with the device's own key
+through the KeyProvider interface, and on the gateway side parses a payload strictly and checks its HMAC-SHA256
+signature. Any bad payload is rejected with one reason code from the spec (`malformed`, `unknown_device`,
+`wrong_topic`, `bad_signature`) and nothing else, so a rejected message can be logged without leaking its content or
+a key.
+
+**Why.** The simulated devices, the gateway's Verifier and the ESP32 firmware must agree on every byte, or a genuine
+reading looks forged. Two choices make that hold:
+- **One rounding rule, written down.** A sensor gives floating-point values, the message carries fixed decimals. The
+  library rounds exactly as the firmware does (half away from zero, after a step that removes floating-point noise),
+  and the rule is now in the spec, so any future implementation can match it.
+- **Strict parsing.** The same number written differently (`31.2` instead of `31.20`), a reordered field or a
+  Windows line ending is rejected outright rather than repaired, because the signature covers the exact text.
+
+The library holds no state: the timestamp window and replay checks need the gateway's clock and memory, so they
+stay in the Verifier (P1.5).
+
+**Evidence.**
+- Both known-answer vectors from the spec are reproduced byte for byte.
+- Each of the 218 single-byte flips of a real payload, every swap of two adjacent fields, a wrong key and the other panel's
+  key are all rejected (tests).
+- Messages recorded from the emulated ESP32 boards (esp32sim and Wokwi) verify through the library and fail under
+  every other node's key, so Python and the firmware agree on real firmware output.
+- The firmware's own rounding table gives the same text in Python.
+
+Details are in the [handoff](../handoff/P1/P1.1.md).

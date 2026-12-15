@@ -2,7 +2,8 @@
 
 **Owner tasks:** P0.3 drafts it, P1.1 implements and tests it in Python, P0.8 and P1.8 implement it in the ESP32
 firmware; it is frozen once P1 is done and P2 starts using it.
-**Status:** draft, v1 content specified 2026-12-13; P1.1 implements it.
+**Status:** draft, v1 content specified 2026-12-13; implemented in Python by P1.1 in
+[`trusttwin.common.message`](../src/trusttwin/common/message.py).
 
 Changes after v1 is frozen need a record in [`decisions/`](decisions/README.md) and must update this spec, the
 signing code, the firmware and their tests in the same PR. The test vectors below are the known-answer check every
@@ -81,6 +82,13 @@ Value encoding rules, checked by the Verifier and by every encoder:
   leading `-` only where the value is negative. Example: `13.500`, `0.503`, `-0.250`, `31.20`.
 - String fields: `site_id` and `device_id` from their sets; `boot_id` exactly 16 lowercase hex digits.
 - No whitespace, `=`, or LF inside a value. Field names are exactly as listed.
+- **Rounding a measured value** (a float from the sensor) to its fixed digits, so Python and the firmware write
+  the same text: multiply by 10⁹ in double precision and take the nearest integer, halves away from zero (C
+  `llround`); then round that integer of nano-units to the field's digits, halves away from zero. A value that
+  rounds to zero is written without a minus sign (`-0.0004` → `0.000`). Examples: `4.2105` → `4.211`, `-4.2105` →
+  `-4.211`, `-5.125` → `-5.13`. A NaN or infinite value is never encoded. (Added in P1.1; this is what the P0.8
+  firmware already does.)
+- A payload longer than **512 bytes** is rejected as `malformed` before it is parsed (a real one is about 220).
 
 ## Signature
 
@@ -133,6 +141,11 @@ In order; the first failure wins. The quarantine cause mapping is provisional fo
 | HMAC matches under the device's key (`compare_digest`) | `bad_signature` | `INTEGRITY_VIOLATION` |
 | `ts` inside the window | `stale` / `future` | `COMM_FAULT` |
 | `seq`/`boot_id` accepted by the sequence rule | `replay` / `duplicate` / `sequence_gap` | `COMM_FAULT` |
+
+`trusttwin.common.message.verify` (P1.1) runs the stateless checks and raises `MessageError` with the reason
+code only: `malformed`, `unknown_device` (a `device_id` other than `main`/`reference`), `wrong_topic` (the payload
+names another device than the key the caller chose) and `bad_signature`. Whether a well-formed `site_id` is a known
+site, the topic and publisher checks, the timestamp window and the sequence rule are the Verifier's (P1.5).
 
 A rejected payload is written to quarantine with the payload's SHA-256 only, never stored in `readings` (hard rule 9
 and C4).

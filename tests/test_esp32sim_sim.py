@@ -10,6 +10,8 @@ from pathlib import Path
 
 import pytest
 
+from trusttwin.common.message import FIELDS
+
 REPO = Path(__file__).resolve().parents[1]
 _spec = importlib.util.spec_from_file_location("sim", REPO / "hardware" / "esp32sim" / "sim.py")
 sim = importlib.util.module_from_spec(_spec)
@@ -54,14 +56,14 @@ def test_one_placeholder_key_per_node(keys):
 @pytest.mark.parametrize("name", list(RECORDED))
 def test_recorded_messages_verify_only_with_their_own_key(keys, name):
     node, payload = RECORDED[name]
-    assert sim.verifies(payload, keys[node])
+    assert sim.verifies(payload, node, keys)
     others = [k for k in keys if k != node]
-    assert not any(sim.verifies(payload, keys[other]) for other in others)
+    assert not any(sim.verifies(payload, other, keys) for other in others)
 
 
 def test_payload_fields_are_the_v1_lines_in_order():
     fields = sim.parse_payload(CAIRO_MAIN)
-    assert list(fields) == [*sim.message_vector.FIELDS, "sig"]
+    assert list(fields) == [*FIELDS, "sig"]
     assert fields["boot_id"] == "1d874c26d53ea561"
     assert fields["temperature_c"] == "31.50"
 
@@ -79,7 +81,7 @@ def test_payload_fields_are_the_v1_lines_in_order():
 def test_a_changed_value_is_rejected(keys, old, new):
     tampered = CAIRO_MAIN.replace(old, new)
     assert tampered != CAIRO_MAIN
-    assert not sim.verifies(tampered, keys[("cairo", "main")])
+    assert not sim.verifies(tampered, ("cairo", "main"), keys)
 
 
 @pytest.mark.parametrize(
@@ -93,7 +95,7 @@ def test_a_changed_value_is_rejected(keys, old, new):
     ],
 )
 def test_a_malformed_payload_never_verifies(keys, payload):
-    assert not sim.verifies(payload, keys[("cairo", "main")])
+    assert not sim.verifies(payload, ("cairo", "main"), keys)
 
 
 def test_published_messages_are_found_in_noisy_console_output():
