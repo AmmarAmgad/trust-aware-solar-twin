@@ -195,6 +195,33 @@ and shows that a flipped byte or the other panel's key changes the signature. It
 the spec equal the script's output. `scripts/message_vector.py` reproduces the two vectors on a fresh clone. The
 firmware reproducing them is the P0 gate and is P0.8's check. Details: [handoff](../handoff/P0/P0.3.md).
 
+## Threat model (P0.4)
+
+**What was built.** A threat model ([`docs/threat-model.md`](../threat-model.md)) that lists what the system protects, twelve
+kinds of attacker and every point where data enters a more trusted part of the system. Its catalogue has 96 attacks in
+eleven areas: the network, the broker, forgery with a stolen key, the devices and their clocks, the trust score, the AI
+diagnosis, the decisions, the API, the assistant, federated learning and the supply chain. Each attack leads to at least
+one of 78 security requirements and to an experiment, and each requirement names the task that builds it.
+
+**Why.** Security requirements are only useful if each one answers a real attack and can be tested. The attacks were found
+by taking each entry point in the architecture and asking the six STRIDE questions about it (false identity, changed data,
+denied actions, leaks, loss of service, gained rights), then adding what STRIDE misses: physical tricks on the panels,
+attacks on the AI, and attacks that turn our own defences against us. Risk is impact times ease, both scored from 1 to 3
+before any defence. This gives 5 critical, 40 high, 40 medium and 11 low attacks, and tells the team what to build first.
+We assume the attacker has read our code, since the repository is public.
+
+Writing it exposed ten problems in the design while they are still cheap to fix. Three of them get around the trust check
+itself. A stolen main-panel key can fake a slow loss that both the twin and the reference panel read as dust. The physics
+checks are skipped when the main node reports a full battery, so the sender can switch them off. And nothing yet stops an
+attacker from sending bad messages in an honest node's name until the system isolates it.
+
+**Limits.** Six attacks keep a high risk even after every requirement is met, among them imitated dust and a forgery made
+with both keys of a site. The experiments measure how often the forgeries succeed instead of claiming they are stopped.
+
+**Evidence.** `tests/test_threat_model.py` checks in CI that every attack has a requirement and an existing experiment, that
+every requirement is used and has a task, that each risk level follows from its scores, and that the coverage table is up
+to date. It was shown to fail for 15 planted mistakes. Details: [handoff](../handoff/P0/P0.4.md).
+
 ## Hardware-simulation baseline (P0.8)
 
 **What was built.** One firmware for the ESP32-S3 boards that will sit on every panel, and two simulators that

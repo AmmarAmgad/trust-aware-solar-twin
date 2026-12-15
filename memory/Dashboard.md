@@ -53,6 +53,8 @@ The one "where are we now" note. Keep it under a screen; link rather than copy. 
   the spec's nine reasons (hash and size only). Equal `seq` = `duplicate`; lower or a past boot = `replay`; **gaps
   are accepted and reported, not rejected** (a proposal for C1's owner to write into the spec). Window from C14
   `timestamp_window_s`. Read the store through `trusttwin.store.records` ([handoff](../docs/handoff/P1/P1.5.md)).
+- **Threat model (P0.4):** [`docs/threat-model.md`](../docs/threat-model.md). Find your task in its "Built by" column: each
+  `SR-nn` is a test to write. Ten design findings (`D-nn`) wait for their owners; D-01 to D-03 get around the trust check.
 - GitHub: repo `AmmarAmgad/trust-aware-solar-twin`, MIT license, going public (decision 0010); working branch `dev`
   ([[2026-11-30-dev-working-branch]]). Reviews optional ([0005](../docs/decisions/0005-no-required-pr-review.md)).
 
@@ -75,6 +77,7 @@ The one "where are we now" note. Keep it under a screen; link rather than copy. 
 - [[2026-12-15-p1.1-message-signing]]
 - [[2026-12-15-p1.3-plant-simulator]]
 - [[2026-12-14-p0.3-message-format]]
+- [[2026-12-12-p0.4-threat-model]]
 - [[2026-12-12-p0.7-interfaces]]
 - [[2026-12-12-p0.6-physics-spec]]
 - [[2026-12-11-p0.2-architecture]]
