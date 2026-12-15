@@ -132,7 +132,10 @@ def test_devices_publish_only_their_own_panel_topic() -> None:
             assert f"twin/v1/{site}/{panel}/reading" in publish
             other = "reference" if panel == "main" else "main"
             assert f"/{other}/" not in publish
-            assert subscribe == "\u2014", f"{identity} must not subscribe"
+            assert "command" not in publish, f"{identity} must never publish a command"
+            # The one subscribe grant is a main node's own relay-command topic (decision 0012).
+            allowed = f"`twin/v1/{site}/main/command`" if panel == "main" else "\u2014"
+            assert subscribe == allowed, f"{identity} may subscribe only to {allowed}"
 
 
 def test_gateway_reads_both_panels_and_never_publishes_a_reading() -> None:
@@ -142,4 +145,17 @@ def test_gateway_reads_both_panels_and_never_publishes_a_reading() -> None:
     subscribe = rows["gateway"][2]
     assert "/main/reading" in subscribe
     assert "/reference/reading" in subscribe
-    assert publish == "\u2014"
+    # The gateway does not sign readings; its only publish grants are the relay commands.
+    assert "reading" not in publish
+    assert all(topic.endswith("/main/command`") for topic in publish.split(", "))
+
+
+def test_only_the_gateway_publishes_relay_commands() -> None:
+    """FR-BRK-04: the command topic is reserved for the gateway (decision 0012)."""
+    template = "twin/v1/{site_id}/main/command"
+    assert template in SPEC and template in ACL
+    rows = _acl_rows()
+    publishers = {identity for identity, cells in rows.items() if "/command" in cells[1]}
+    assert publishers == {"gateway"}
+    for site in ("cairo", "aswan", "alexandria"):
+        assert f"twin/v1/{site}/main/command" in rows["gateway"][1]
