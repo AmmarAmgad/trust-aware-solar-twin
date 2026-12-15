@@ -201,8 +201,8 @@ def test_firmware_canonical_string_is_pinned(signing_binary: tuple[HostBuild, st
 
 
 def test_firmware_reproduces_the_spec_vectors(signing_binary: tuple[HostBuild, str]) -> None:
-    """P0.8's "done when": the firmware's payloads for the spec's two vectors equal, byte for byte,
-    P0.3's reference and the signatures written in docs/message-spec.md."""
+    """P0.8's "done when": the firmware's payloads for the spec's vectors (three since the gate P0
+    review) equal, byte for byte, P0.3's reference and the signatures in docs/message-spec.md."""
     build, binary = signing_binary
     result = build.run([binary, "c1-vectors"])
     assert result.returncode == 0, result.stderr

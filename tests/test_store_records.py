@@ -13,6 +13,7 @@ Fresh in-memory databases, except the commit test, which needs two connections t
 """
 
 import hashlib
+import math
 import sqlite3
 from collections.abc import Iterator
 
@@ -126,6 +127,21 @@ def test_odd_measurements_are_stored_as_they_came(db: sqlite3.Connection) -> Non
     odd = SensorSample(voltage_v=-0.25, current_a=0.0, power_w=999.999, temperature_c=-40.5)
     store_reading(db, reading(1, sample=odd))
     assert read_readings(db, MAIN)[0].sample == odd
+
+
+def test_a_missing_measurement_is_stored_as_null_and_read_back_as_nan(
+    db: sqlite3.Connection,
+) -> None:
+    # C3: NaN means missing; C4 keeps it as NULL, never as a number.
+    gone = SensorSample(
+        voltage_v=math.nan, current_a=math.inf, power_w=-math.inf, temperature_c=31.2
+    )
+    store_reading(db, reading(1, sample=gone))
+    row = db.execute("SELECT voltage_v, current_a, power_w, temperature_c FROM readings").fetchone()
+    assert row == (None, None, None, 31.2)
+    back = read_readings(db, MAIN)[0].sample
+    assert math.isnan(back.voltage_v) and math.isnan(back.current_a) and math.isnan(back.power_w)
+    assert back.temperature_c == 31.2
 
 
 # Quarantine

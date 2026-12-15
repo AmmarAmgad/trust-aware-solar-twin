@@ -9,7 +9,7 @@
 //                                       ("-" stands for empty); tests/test_firmware_signing.py compares them with
 //                                       Python's hmac on random inputs
 //   ./test_signing canonical            print the canonical string of a fixed reading
-//   ./test_signing c1-vectors           print the payloads of message format v1's two test vectors, built by the
+//   ./test_signing c1-vectors           print the payloads of message format v1's three test vectors, built by the
 //                                       firmware; tests/test_firmware_signing.py compares them with the spec
 #include <cmath>
 #include <cstdio>
@@ -158,10 +158,19 @@ static std::vector<C1Vector> c1_vectors() {
   ref.current_a = 0.503;
   ref.power_w = 6.791;
   ref.temperature_c = 34.7;
+  Reading missing = main;  // vector 3: the next reading, the INA226 did not answer
+  missing.seq = 43;
+  missing.ts_ms = 1700000001000LL;
+  missing.voltage_v.reset();
+  missing.current_a.reset();
+  missing.power_w = std::numeric_limits<double>::quiet_NaN();  // non-finite is missing too
+  missing.temperature_c = 31.25;
   return {{"SIM-ONLY-NOT-A-REAL-KEY-main-0001", main,
            "0f92767eaf7b16b5380541d2dec860d40841c2beb566638a552006e2627a9b89"},
           {"SIM-ONLY-NOT-A-REAL-KEY-reference-0001", ref,
-           "066258c7899d80dacfb14464ac4a684e76de3dc2bbbbabef67c8493a26e6f39f"}};
+           "066258c7899d80dacfb14464ac4a684e76de3dc2bbbbabef67c8493a26e6f39f"},
+          {"SIM-ONLY-NOT-A-REAL-KEY-main-0001", missing,
+           "c67ddb0b0afcd0299e67f1854cccff22624486f809c035d61f5533d6c059798c"}};
 }
 
 static std::string c1_sign(const C1Vector& v) {
@@ -176,6 +185,10 @@ static void test_c1_vectors() {
            "v=1\nsite_id=cairo\ndevice_id=main\nboot_id=0123456789abcdef\nseq=42\nts=1700000000000\n"
            "voltage_v=13.500\ncurrent_a=4.210\npower_w=56.835\ntemperature_c=31.20",
            "c1 vector 1 canonical");
+  check_eq(trusttwin::canonical_string(vectors[2].reading),
+           "v=1\nsite_id=cairo\ndevice_id=main\nboot_id=0123456789abcdef\nseq=43\nts=1700000001000\n"
+           "voltage_v=\ncurrent_a=\npower_w=\ntemperature_c=31.25",
+           "c1 vector 3 canonical (missing values are empty)");
   for (const auto& v : vectors) check_eq(c1_sign(v), v.sig, "c1 vector signature");
   // Negative: the other panel's key, or one changed byte, must not give the spec's signature.
   C1Vector swapped = vectors[0];
@@ -191,10 +204,13 @@ static void test_canonical_known_answer() {
 }
 
 static void test_canonical_missing_values() {
-  // v1 has no missing value: such a reading has no canonical string, and the node skips it.
+  // A missing value is sent empty, never skipped and never a number (C1 "Missing measurements").
   Reading r = sample();
   r.temperature_c.reset();
-  check_eq(trusttwin::canonical_string(r), "", "no canonical string with a missing temperature");
+  check_eq(trusttwin::canonical_string(r),
+           "v=1\nsite_id=cairo\ndevice_id=main\nboot_id=deadbeef00c0ffee\nseq=42\nts=1797087987123\n"
+           "voltage_v=18.250\ncurrent_a=5.420\npower_w=98.912\ntemperature_c=",
+           "a missing temperature is an empty value");
   check_eq(trusttwin::missing_measurements(r), "temperature_c", "missing temperature is named");
   r.voltage_v = std::numeric_limits<double>::quiet_NaN();
   r.current_a = std::numeric_limits<double>::infinity();

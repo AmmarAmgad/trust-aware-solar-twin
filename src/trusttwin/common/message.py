@@ -10,8 +10,13 @@ memory of earlier readings, so they live in the Verifier (P1.5). Everything here
 
 Errors on the wire raise `MessageError` carrying only a reason code from the spec's table, never
 the payload or any key material, so a rejected payload can be logged by its reason without leaking
-anything (hard rule 2). A mistake by the caller (signing with the other panel's key, a NaN reading)
-raises `ValueError` instead: that is a bug, not a reject.
+anything (hard rule 2). A mistake by the caller (signing with the other panel's key, a value too
+large to be a measurement) raises `ValueError` instead: that is a bug, not a reject.
+
+A measurement the sensor could not give (NaN or infinite in the `SensorSample`, C3) is **missing**:
+it is written as an empty value (`voltage_v=`) and signed like every other field, so the gateway
+learns exactly which sensor failed. It is never written as 0 or as the last value (NFR-SEC-16,
+SR-27).
 """
 
 from __future__ import annotations
@@ -117,12 +122,18 @@ def _format_decimal(value: Decimal) -> str:
     return text[1:] if text.startswith("-") and value.is_zero() else text
 
 
+def _format_measurement(value: Decimal | None) -> str:
+    """A measurement's wire text: its fixed decimal, or empty when it is missing."""
+    return "" if value is None else _format_decimal(value)
+
+
 @dataclass(frozen=True, slots=True)
 class Message:
     """One reading in message format v1, without its signature.
 
     Measured values are `Decimal` with the spec's exact number of fractional digits, so a parsed
-    message turns back into the very same text. Build one from a sensor reading with
+    message turns back into the very same text, or `None` when the sensor could not give the value
+    (written as an empty value on the wire). Build one from a sensor reading with
     `Message.from_sample`; construction checks every field so an invalid message cannot exist.
     """
 
@@ -131,10 +142,10 @@ class Message:
     boot_id: str
     seq: int
     ts: int
-    voltage_v: Decimal
-    current_a: Decimal
-    power_w: Decimal
-    temperature_c: Decimal
+    voltage_v: Decimal | None
+    current_a: Decimal | None
+    power_w: Decimal | None
+    temperature_c: Decimal | None
 
     def __post_init__(self) -> None:
         DeviceIdentity(self.site_id, self.device_id)  # raises ValueError if either is invalid
@@ -146,6 +157,8 @@ class Message:
             raise ValueError("ts must be an int of milliseconds, 0 or more")
         for name, places in DECIMAL_PLACES.items():
             value = getattr(self, name)
+            if value is None:
+                continue  # missing: the sensor gave no value
             if not isinstance(value, Decimal) or not value.is_finite():
                 raise ValueError(f"{name} must be a finite Decimal")
             if value.as_tuple().exponent != -places:
@@ -155,20 +168,33 @@ class Message:
     def from_sample(
         cls, identity: DeviceIdentity, boot_id: str, seq: int, ts: int, sample: SensorSample
     ) -> Message:
-        """The message for one sensor reading, its floats rounded the firmware's way."""
+        """The message for one sensor reading, its floats rounded the firmware's way.
+
+        A NaN or infinite value is a measurement the sensor could not give: it becomes `None`
+        (missing), never a number.
+        """
+        values = {name: getattr(sample, name) for name in DECIMAL_PLACES}
         return cls(
             site_id=identity.site_id,
             device_id=identity.device_id,
             boot_id=boot_id,
             seq=seq,
             ts=ts,
-            **{name: fixed_decimal(getattr(sample, name), p) for name, p in DECIMAL_PLACES.items()},
+            **{
+                name: fixed_decimal(value, DECIMAL_PLACES[name]) if math.isfinite(value) else None
+                for name, value in values.items()
+            },
         )
 
     @property
     def identity(self) -> DeviceIdentity:
         """The device that sent (or will send) this reading."""
         return DeviceIdentity(self.site_id, self.device_id)
+
+    @property
+    def missing(self) -> tuple[str, ...]:
+        """The measurements the sensor could not give, in spec order (empty when none)."""
+        return tuple(name for name in DECIMAL_PLACES if getattr(self, name) is None)
 
     def values(self) -> dict[str, str]:
         """The ten canonical fields as their wire text, in spec order."""
@@ -179,7 +205,7 @@ class Message:
             "boot_id": self.boot_id,
             "seq": str(self.seq),
             "ts": str(self.ts),
-            **{name: _format_decimal(getattr(self, name)) for name in DECIMAL_PLACES},
+            **{name: _format_measurement(getattr(self, name)) for name in DECIMAL_PLACES},
         }
 
 
@@ -214,8 +240,9 @@ def parse(payload: bytes | str) -> tuple[Message, str]:
     """The message and its hex signature from a payload, checked strictly against the spec.
 
     Raises `MessageError("malformed")` for anything that is not exactly the eleven lines in order
-    with well-formed values, and `MessageError("unknown_device")` for a well-formed payload whose
-    `device_id` is not `main` or `reference`. Whether the site is a known one is the Verifier's
+    with well-formed values (only a measurement may be empty, meaning missing), and
+    `MessageError("unknown_device")` for a well-formed payload whose `device_id` is not `main` or
+    `reference`. Whether the site is a known one is the Verifier's
     check. Does not check the signature: use `verify`.
     """
     lines = _decode(payload).split("\n")
@@ -225,8 +252,10 @@ def parse(payload: bytes | str) -> tuple[Message, str]:
     text: dict[str, str] = {}
     for name, line in zip(names, lines, strict=True):
         key, sep, value = line.partition("=")
-        if key != name or not sep or not value or "=" in value:
+        if key != name or not sep or "=" in value:
             raise MessageError("malformed")
+        if not value and name not in DECIMAL_PLACES:
+            raise MessageError("malformed")  # only a measurement may be empty (missing)
         text[name] = value
 
     well_formed = (
@@ -238,7 +267,7 @@ def parse(payload: bytes | str) -> tuple[Message, str]:
         and text["seq"] != "0"
         and _INTEGER.fullmatch(text["ts"])
         and _SIG.fullmatch(text["sig"])
-        and all(_DECIMAL[name].fullmatch(text[name]) for name in DECIMAL_PLACES)
+        and all(not text[n] or _DECIMAL[n].fullmatch(text[n]) for n in DECIMAL_PLACES)
         # "a leading - only where the value is negative": -0.000 is not a v1 value
         and not any(text[n].startswith("-") and Decimal(text[n]).is_zero() for n in DECIMAL_PLACES)
     )
@@ -253,7 +282,7 @@ def parse(payload: bytes | str) -> tuple[Message, str]:
         boot_id=text["boot_id"],
         seq=int(text["seq"]),
         ts=int(text["ts"]),
-        **{name: Decimal(text[name]) for name in DECIMAL_PLACES},
+        **{name: Decimal(text[name]) if text[name] else None for name in DECIMAL_PLACES},
     )
     return message, text["sig"]
 

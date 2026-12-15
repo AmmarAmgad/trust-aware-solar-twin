@@ -93,7 +93,7 @@ def test_schema_creates_every_table(db: sqlite3.Connection) -> None:
 
 
 def test_schema_records_its_version(db: sqlite3.Connection) -> None:
-    assert db.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 1
+    assert db.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 2
 
 
 def test_creating_twice_is_safe_and_keeps_data(db: sqlite3.Connection) -> None:
@@ -106,6 +106,14 @@ def test_refuses_a_database_from_a_newer_schema() -> None:
     conn = connect(":memory:")
     conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION + 1}")
     with pytest.raises(RuntimeError, match="newer"):
+        create_schema(conn)
+
+
+def test_refuses_a_database_from_an_older_schema() -> None:
+    # Version 1 had NOT NULL measurements; IF NOT EXISTS would keep that table under version 2.
+    conn = connect(":memory:")
+    conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION - 1}")
+    with pytest.raises(RuntimeError, match="older"):
         create_schema(conn)
 
 
@@ -197,14 +205,26 @@ def test_readings_columns_match_the_sensor_sample(db: sqlite3.Connection) -> Non
     columns = {row[1]: row for row in db.execute("PRAGMA table_info(readings)")}
     for field in dataclasses.fields(SensorSample):
         assert field.name in columns, f"readings has no {field.name} column"
-        assert columns[field.name][2] == "REAL" and columns[field.name][3] == 1  # type, NOT NULL
+        # REAL and nullable: NULL is a value the sensor could not give (C1 "Missing measurements").
+        assert columns[field.name][2] == "REAL" and columns[field.name][3] == 0
+        assert columns[field.name][4] is None, "no default: a missing value is never a number"
 
 
-def test_a_reading_without_power_is_refused(db: sqlite3.Connection) -> None:
-    with pytest.raises(sqlite3.IntegrityError):
+def test_a_missing_power_is_stored_as_null_never_as_a_number(db: sqlite3.Connection) -> None:
+    db.execute(
+        "INSERT INTO readings (site_id, device_id, boot_id, seq, ts_ms, received_ms, voltage_v,"
+        " current_a, temperature_c) VALUES ('cairo', 'main', ?, 1, ?, ?, 18.2, 5.1, 41.5)",
+        (BOOT, T0, T0),
+    )
+    assert db.execute("SELECT power_w FROM readings").fetchone() == (None,)
+
+
+def test_a_measurement_must_still_be_a_number_or_null(db: sqlite3.Connection) -> None:
+    with pytest.raises(sqlite3.Error):
         db.execute(
             "INSERT INTO readings (site_id, device_id, boot_id, seq, ts_ms, received_ms, voltage_v,"
-            " current_a, temperature_c) VALUES ('cairo', 'main', ?, 1, ?, ?, 18.2, 5.1, 41.5)",
+            " current_a, power_w, temperature_c)"
+            " VALUES ('cairo', 'main', ?, 1, ?, ?, 'n/a', 5.1, 93.0, 41.5)",
             (BOOT, T0, T0),
         )
 

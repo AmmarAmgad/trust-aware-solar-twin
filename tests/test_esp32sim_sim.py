@@ -104,7 +104,7 @@ def test_published_messages_are_found_in_noisy_console_output():
         [
             "[emu] virtual AP 'esp32sim' bssid 02:53:49:4d:00:01 channel 1 (WPA2-PSK)",
             "publish: waiting for the clock (NTP)",
-            "publish: skipped, sensor missing: temperature_c",
+            "publish: sensor missing: temperature_c",
             f"publish: ok seq=1 {one_line}",
             "mqtt: connected to 10.0.2.2:1883",
             f"publish: FAILED seq=2 {one_line}",
@@ -167,3 +167,12 @@ def test_the_smoke_config_loads():
 def test_a_config_the_emulated_boards_cannot_follow_is_refused(tmp_path, change, message):
     with pytest.raises(ValueError, match=message):
         sim.load_config(_write_config(tmp_path, **change))
+
+
+def test_a_reading_with_a_missing_sensor_is_found_and_parsed():
+    """Empty values survive the firmware's one-line serial log (LF written as a space)."""
+    payload = CAIRO_MAIN.replace("temperature_c=31.50", "temperature_c=")
+    one_line = payload.replace("\n", " ")
+    console = f"publish: sensor missing: temperature_c\npublish: ok seq=1 {one_line}"
+    assert sim.published_messages(console) == [payload]
+    assert sim.parse_payload(payload)["temperature_c"] == ""

@@ -1,6 +1,6 @@
 # Reading store schema (contract C4)
 
-Task P0.7. Version 1, 12 Dec 2026. Status: **draft**. Handoff: [`../handoff/P0/P0.7.md`](../handoff/P0/P0.7.md).
+Task P0.7. Version 2, 15 Dec 2026 (version 1: 12 Dec 2026). Status: **draft**. Handoff: [`../handoff/P0/P0.7.md`](../handoff/P0/P0.7.md).
 
 The reading store is one SQLite file on the gateway laptop ([architecture](../architecture.md)). The gateway writes
 it; the API, the federated clients and the experiment runner read it; the API also records human approvals in it.
@@ -17,8 +17,11 @@ P1.5 adds the code that writes and reads it.
   new connection otherwise.
 - **The schema enforces the safety rules itself**, so a bug in one task's code cannot store a row that breaks a hard
   rule. Each rule has a test.
-- **Version** in `PRAGMA user_version` (now 1). Code refuses a store from a newer schema. A change to a column
-  bumps the version and updates this document and the tests in the same PR.
+- **Version** in `PRAGMA user_version` (now 2). Code refuses a store from a newer schema, and one from an older
+  schema too: while the schema is a draft there is no migration, so an old development store is deleted and created
+  again. A change to a column bumps the version and updates this document and the tests in the same PR.
+- **Version 2** (gate P0 review, 15 Dec 2026): the measurement columns of `readings` may be `NULL`, which means the
+  sensor could not give that value (C1 "Missing measurements"). Version 1 had them `NOT NULL`.
 
 ## Tables
 
@@ -42,7 +45,8 @@ The SQL file is the reference for exact types and constraints; this is what each
 number within that boot, from 1), `ts_ms` (the device's timestamp from the message),
 `received_ms` (the gateway's clock when it accepted the reading), `voltage_v`, `current_a`, `power_w` (the
 sensor's own power reading, for the V/I/P check), `temperature_c`: exactly `SensorSample`'s fields (C3; a test
-keeps the two in step).
+keeps the two in step). A measurement is `NULL` when the sensor could not give it (an empty value in C1, NaN in a
+`SensorSample`); it is never stored as 0 or as the last value, and has no default (NFR-SEC-16).
 
 **`quarantine`**: `received_ms`, `site_id` and `device_id` (null when unknown), `cause`, `detail` (free text for
 humans), `payload_sha256`, `payload_size`. Causes are the message spec's reject reasons (C1), in check order:

@@ -15,7 +15,7 @@ from os import PathLike
 
 from trusttwin.common.message import REJECT_REASONS
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 # API roles (C12), lowest to highest; each includes the rights of the ones before it.
 ROLES: tuple[str, ...] = ("viewer", "operator", "admin")
@@ -38,12 +38,19 @@ def create_schema(conn: sqlite3.Connection) -> None:
     """Create every table, index and trigger if missing. Safe to run on an existing store.
 
     Refuses a database written by a newer schema, rather than running old code against tables it
-    does not understand.
+    does not understand, and one from an older schema: `CREATE TABLE IF NOT EXISTS` would leave its
+    old tables in place under the new version number. There is no migration while the schema is a
+    draft; an old development store is deleted and created again.
     """
     found = conn.execute("PRAGMA user_version").fetchone()[0]
     if found > SCHEMA_VERSION:
         raise RuntimeError(
             f"store has schema version {found}, newer than this code's {SCHEMA_VERSION}"
+        )
+    if 0 < found < SCHEMA_VERSION:
+        raise RuntimeError(
+            f"store has schema version {found}, older than this code's {SCHEMA_VERSION};"
+            " delete it and create it again"
         )
     sql = resources.files(__package__).joinpath("schema.sql").read_text(encoding="utf-8")
     conn.executescript(sql)

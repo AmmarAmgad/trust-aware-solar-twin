@@ -45,9 +45,11 @@ Each device is checked with its own KeyProvider and never another's (hard rule 3
 
 from __future__ import annotations
 
+import math
 import sqlite3
 from collections.abc import Iterable
 from dataclasses import dataclass
+from decimal import Decimal
 
 from trusttwin.common import Clock, DeviceIdentity, KeyProvider, SensorSample
 from trusttwin.common.message import Message, MessageError, RejectReason, parse, verify
@@ -187,7 +189,8 @@ def _claimed_identity(payload: bytes) -> DeviceIdentity | None:
 
 
 def _to_reading(message: Message, received_ms: int) -> StoredReading:
-    # The store keeps REAL columns (C4); the Decimal text has at most 3 fractional digits.
+    # The store keeps REAL columns (C4); the Decimal text has at most 3 fractional digits. A missing
+    # value (empty in C1) is NaN in the sample, C3's convention, and NULL in the store.
     return StoredReading(
         identity=message.identity,
         boot_id=message.boot_id,
@@ -195,12 +198,16 @@ def _to_reading(message: Message, received_ms: int) -> StoredReading:
         ts_ms=message.ts,
         received_ms=received_ms,
         sample=SensorSample(
-            voltage_v=float(message.voltage_v),
-            current_a=float(message.current_a),
-            power_w=float(message.power_w),
-            temperature_c=float(message.temperature_c),
+            voltage_v=_measured(message.voltage_v),
+            current_a=_measured(message.current_a),
+            power_w=_measured(message.power_w),
+            temperature_c=_measured(message.temperature_c),
         ),
     )
+
+
+def _measured(value: Decimal | None) -> float:
+    return math.nan if value is None else float(value)
 
 
 def _one_provider_per_device(

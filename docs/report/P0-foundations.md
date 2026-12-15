@@ -208,8 +208,11 @@ firmware reproducing them is the P0 gate and is P0.8's check. Details: [handoff]
 The gate P0 review (15 Dec 2026) reserved the load-relay command topic `twin/v1/{site_id}/main/command`, which
 only the gateway may publish (decision 0012, FR-BRK-04), wrote down where each clock gets its time, and noted that the
 publisher check waits for the broker's TLS identity (P2.1). It also set two C1 changes, each built in its own PR with
-its code: a missing sensor value is sent as an empty, signed value instead of being skipped, and readings resent
-after a link loss are stored as late instead of being lost.
+its code. First, a measurement the sensor could not give is sent as an empty, signed value (`voltage_v=`) instead of
+the whole reading being skipped, so the gateway sees which sensor failed and never a made-up number (NFR-SEC-16).
+The spec gained a third test vector for it, which the Python library and the firmware both reproduce, and the store
+(C4 version 2) keeps the value as `NULL`. Second, readings resent after a link loss are stored as late instead of
+being lost.
 
 ## Threat model (P0.4)
 
