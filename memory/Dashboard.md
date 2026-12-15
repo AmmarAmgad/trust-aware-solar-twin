@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 
 # Dashboard
@@ -41,6 +41,11 @@ The one "where are we now" note. Keep it under a screen; link rather than copy. 
   the firmware reproduces both C1 vectors. Rules decided there for C1: a reading with a missing sensor is
   **skipped**, decimals round **half away from zero** (P1.1, P1.4 must match). Waiting on a teammate's fresh-clone
   check: P0.8 marked done before it (15 Dec), the check is still owed.
+- **Plant simulator (P1.3):** `uv run python -m trusttwin.simulator --config experiments/configs/p1.3-clean-day.yaml`
+  gives a clean day (2023-06-20, set in `src/trusttwin/simulator/plant.yaml`) for all three sites; labels in
+  `experiments/runs/<experiment>/` (C5 `draft-2`, times in ms UTC). Ten physics assumptions (G1–G10) and the battery
+  size (40 Ah vs 1200 Wh) await Tuqa / Ammar ([handoff](../docs/handoff/P1/P1.3.md)). PVGIS has zero-irradiance
+  data gaps (P1.3 handoff, Known limits).
 - GitHub: repo `AmmarAmgad/trust-aware-solar-twin`, MIT license, going public (decision 0010); working branch `dev`
   ([[2026-11-30-dev-working-branch]]). Reviews optional ([0005](../docs/decisions/0005-no-required-pr-review.md)).
 
@@ -59,6 +64,7 @@ The one "where are we now" note. Keep it under a screen; link rather than copy. 
 
 ## Recent notes
 
+- [[2026-12-15-p1.3-plant-simulator]]
 - [[2026-12-14-p0.3-message-format]]
 - [[2026-12-12-p0.7-interfaces]]
 - [[2026-12-12-p0.6-physics-spec]]

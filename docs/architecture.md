@@ -16,8 +16,9 @@ P0.7's, and the threat catalogue is P0.4's.
 - **Devices are swappable:** Python devices, ESP32-S3 firmware in emulation, and real boards (P6) all publish
   the same signed message (C1) to the same broker. The gateway does not change between them.
 - **The browser** runs the React dashboard on any machine on the LAN and talks only to the API.
-- **Ground truth stays out:** the simulator writes labels to `labels/`; only the experiment runner reads them, at
-  evaluation time. The gateway never does.
+- **Ground truth stays out:** the simulator writes each run's labels file (C5, format in `labels/README.md`) into
+  the run's folder `experiments/runs/<experiment>/`, apart from the readings; only the experiment runner reads it,
+  at evaluation time. The gateway never does.
 
 ## Component diagram
 
@@ -47,7 +48,7 @@ flowchart TB
   end
 
   subgraph TRUTH["Ground truth (evaluation only)"]
-    LABELS[("labels/")]
+    LABELS[("labels file (C5)<br/>experiments/runs/")]
     RUNNER["Experiment runner"]
   end
 
@@ -115,7 +116,7 @@ assistant and the experiment runner (§5) have theirs too. "Runs on" names the m
 
 | Component | Plan §2.1 part | Package / folder | Runs on | Talks to | How | Tasks |
 |---|---|---|---|---|---|---|
-| Plant simulator | Plant simulator | `trusttwin.simulator` | Gateway laptop, plant process | device-main, device-reference (gives them values); Bridge; `labels/` (writes) | In-process Sensor and Clock (C3); label files (C5); reads the PVGIS files | P1.3, P2.4 |
+| Plant simulator | Plant simulator | `trusttwin.simulator` | Gateway laptop, plant process | device-main, device-reference (gives them values); Bridge; the run's labels file in `experiments/runs/` (writes) | In-process Sensor and Clock (C3); label files (C5); reads the PVGIS files | P1.3, P2.4 |
 | device-main | Devices | `trusttwin.devices` | Gateway laptop, plant process; one per site | Mosquitto broker | MQTT publish of signed message v1 (C1) with its own key (C2), certificate and topic scope | P1.4 |
 | device-reference | Devices | `trusttwin.devices` | Gateway laptop, plant process; one per site | Mosquitto broker | Same as device-main with a separate key, certificate and topic scope (hard rule 3) | P1.4 |
 | Firmware | Virtual hardware | `hardware/firmware/` | Emulated ESP32-S3 in Wokwi or esp32sim; real boards from P6 | Mosquitto broker; reads the emulated or real INA226 and DS18B20 | MQTT publish of the same message v1 (C1); `SIM-ONLY` keys in emulation, provisioned keys on real boards (P6.4) | P0.8, P1.8, P2.8, P6.2–P6.5 |
@@ -140,7 +141,7 @@ assistant and the experiment runner (§5) have theirs too. "Runs on" names the m
 | Assistant | — (plan §2.3) | `trusttwin.api` | Gateway laptop, API process | Reading store (builds the snapshot); Gemini; Chat panel through the API | Numbers-only snapshot (C13) over HTTPS to Gemini; key in the server's `.env`; never triggers actions | P4.6 |
 | Chat panel | — (plan §2.3) | `web/` | Browser on any machine on the LAN | Assistant, through the API | HTTP/JSON (C12) | P4.6 |
 | Attacker client | Attacker client | `trusttwin.attacker` | Gateway laptop, attacker process, only during an experiment | Mosquitto broker on localhost or an isolated broker; emulated boards for device attacks | MQTT with a hard rate cap, kill switch, seeded config (C14) and a log of every run (hard rule 6) | P2.3, P2.8, P3.6 |
-| Experiment runner | — (plan §5) | `experiments/` | Gateway laptop, command line | Plant simulator and Attacker client (drives them); Reading store (results); `labels/` (joins at evaluation); `experiments/results/` | Seeded configs (C14); runs systems A–E on the same data | P4.7 |
+| Experiment runner | — (plan §5) | `experiments/` | Gateway laptop, command line | Plant simulator and Attacker client (drives them); Reading store (results); labels files (joins at evaluation); `experiments/results/` | Seeded configs (C14); runs systems A–E on the same data | P4.7 |
 
 ## Deployment
 
@@ -161,7 +162,7 @@ flowchart TB
     P_FED["federated: 1 server +<br/>3 site clients"]
     P_ATK["attacker process<br/>(experiments only)"]
     P_RUN["experiment runner<br/>(command line)"]
-    FILES[("data/ weather files<br/>labels/ ground truth<br/>experiments/results/")]
+    FILES[("data/ weather files<br/>experiments/runs/ readings + labels<br/>experiments/results/")]
   end
 
   subgraph DEVPC["Developer PC (or the laptop until P2.1)"]
@@ -216,7 +217,7 @@ the attacks on each crossing.
 | API process | API, Assistant, the Gemini key | Yes | Login and roles on every call (C12); the assistant only reads a numbers-only snapshot (C13) |
 | Browser | Frontend, Chat panel | No: user input is data, never instructions | Only HTTP/JSON to the API; it never receives a key |
 | External services | Gemini, Open-Meteo, PVGIS | No | Answers are data; Gemini sees only the snapshot |
-| Ground truth | `labels/`, Experiment runner | Kept apart from the gateway | Labels are joined with detector output only in `experiments/`, at evaluation (hard rule 1) |
+| Ground truth | Labels files (C5) in `experiments/runs/`, Experiment runner | Kept apart from the gateway | Labels are joined with detector output only in `experiments/`, at evaluation (hard rule 1) |
 
 ## Data flow of one reading
 
