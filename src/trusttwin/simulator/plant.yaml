@@ -1,0 +1,110 @@
+# Plant parameters for the simulator (task P1.3). Every value comes from docs/design/physics.md; the
+# section is given on each block. Values marked PLACEHOLDER there stay placeholders here until P4.8 / P5.8
+# choose the real parts: replacing one is an edit to this file, never to the code.
+#
+# Loaded by trusttwin.simulator.params.load_plant(). Unknown or missing keys are refused, so a typo cannot
+# silently fall back to a default. Units are in the key names; percentages are stored as fractions.
+
+simulation:
+  # Simulator-only setting (decided 15 Dec 2026, not part of C14): the UTC calendar day the run starts on.
+  # 2023-06-20 is gap-free at all three sites and has a smooth clear sky (see the P1.3 handoff).
+  start_date: 2023-06-20
+  weather_years: [2019, 2023]       # the PVGIS files downloaded by P0.5 (data/README.md)
+  gap_min_elevation_deg: 5.0        # an hour with zero irradiance and the sun above this is a data gap (refused)
+  index_min_elevation_deg: 10.0     # assumption G6: clear-sky index used only above this sun height
+
+sites:                              # §3.1; tilt ~ latitude, facing south; albedo PLACEHOLDER
+  cairo: {latitude: 30.0444, longitude: 31.2357, altitude_m: 22.0, tilt_deg: 30.0, azimuth_deg: 180.0, albedo: 0.25}
+  aswan: {latitude: 24.0889, longitude: 32.8998, altitude_m: 107.0, tilt_deg: 24.0, azimuth_deg: 180.0, albedo: 0.25}
+  alexandria: {latitude: 31.2001, longitude: 29.9187, altitude_m: 10.0, tilt_deg: 31.0, azimuth_deg: 180.0, albedo: 0.25}
+
+panels:                             # §4, all PLACEHOLDER; coefficients as fractions per degC
+  main:
+    pmp_stc_w: 100.0
+    vmp_stc_v: 18.0
+    imp_stc_a: 5.56
+    voc_stc_v: 22.0
+    isc_stc_a: 5.90
+    cells_in_series: 36
+    alpha_isc_per_c: 0.0005
+    beta_voc_per_c: -0.0030
+    gamma_pmp_per_c: -0.0040
+    noct_c: 45.0
+    area_m2: 0.67
+    fuse_a: 10.0
+  reference:
+    pmp_stc_w: 10.0
+    vmp_stc_v: 18.0
+    imp_stc_a: 0.56
+    voc_stc_v: 21.6
+    isc_stc_a: 0.62
+    cells_in_series: 36
+    alpha_isc_per_c: 0.0005
+    beta_voc_per_c: -0.0030
+    gamma_pmp_per_c: -0.0040
+    noct_c: 45.0
+    area_m2: 0.09
+    fuse_a: 2.0
+
+thermal:                            # §5.1, §5.2, §5.4 (model constants; wind exponent and height configurable)
+  faiman_u0: 25.0
+  faiman_u1: 6.84
+  module_height_m: 1.5
+  wind_reference_height_m: 10.0
+  wind_exponent: 0.142857142857
+  back_gap_c_at_1000: 3.0           # T_c = T_m + (G_poa / 1000) x 3 degC
+
+optics:                             # §6.2, pvlib iam.physical defaults
+  iam_n: 1.526
+  iam_k_per_m: 4.0
+  iam_l_m: 0.002
+
+wiring:                             # §6.4, PLACEHOLDER
+  r_wire_ohm: 0.05
+  v_ctrl_v: 0.2
+
+battery:                            # §10.2, PLACEHOLDER (40 Ah chosen over the C14 example's 1200 Wh, 15 Dec 2026)
+  nominal_v: 12.0
+  capacity_ah: 40.0
+  ocv_empty_v: 11.8                 # V_oc(SOC) = 11.8 + 1.0 x SOC
+  ocv_slope_v: 1.0
+  r_int_ohm: 0.02
+  charge_efficiency: 0.85
+  discharge_efficiency: 1.0
+  v_abs_25c_v: 14.4
+  v_float_25c_v: 13.6
+  temp_comp_v_per_c: -0.024
+  initial_soc: 0.7
+
+controller:                         # §10.3; type PWM (MPPT is a parameter in the spec, not built in P1.3)
+  type: pwm
+  absorption_soc: 0.85
+  float_soc: 1.0
+  taper_end_a: 0.4                  # C/100 at SOC 1.0
+  self_consumption_a: 0.010         # PLACEHOLDER
+
+load:                               # §10.4, local time Africa/Cairo, PLACEHOLDER
+  timezone: Africa/Cairo
+  parts:
+    - {name: router, power_w: 8.0, start_hour: 0, end_hour: 24}
+    - {name: lights, power_w: 20.0, start_hour: 18, end_hour: 23}
+    - {name: nodes, power_w: 1.0, start_hour: 0, end_hour: 24}
+  disconnect_soc: 0.5
+  reconnect_soc: 0.6
+
+sensors:                            # §11
+  ina226:
+    shunt_ohm: {main: 0.01, reference: 0.1}   # PLACEHOLDER, kept by P0.8 (Q3)
+    shunt_full_scale_v: 0.08192
+    shunt_lsb_v: 0.0000025
+    bus_lsb_v: 0.00125
+    bus_full_scale_v: 36.0
+    averaging: 16
+    power_lsb_per_current_lsb: 25
+    gain_sigma: 0.005                # per run
+    offset_sigma_v: 0.0000025        # per run, on the shunt voltage
+    bus_gain_sigma: 0.001            # per run
+  ds18b20:
+    offset_max_c: 0.5                # per run, Uniform(-0.5, +0.5)
+    resolution_c: 0.0625
+    time_constant_s: 420.0           # PLACEHOLDER
