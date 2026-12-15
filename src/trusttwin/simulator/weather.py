@@ -10,9 +10,9 @@ simulator needs the light reaching the cells of a tilted panel every `timestep_s
 2. Resample by interpolating the clear-sky index k = GHI / GHI_clear (§3.4), so sunrise and sunset
    follow the sun instead of a straight line between hourly points. The diffuse share DHI / GHI is
    carried the same way, because the beam/diffuse split is needed for the transposition.
-   **Assumption G6 (pending P0.6 review):** k and the diffuse share are taken only from hours with
-   the sun above `index_min_elevation_deg`; nearer the horizon the clear-sky model is tiny and k can
-   reach 15, so the nearest valid value is held there instead.
+   **Rule G6 (accepted into physics §3.4 by the gate P0 review):** k and the diffuse share are
+   taken only from hours with the sun above `index_min_elevation_deg`; nearer the horizon the
+   clear-sky model is tiny and k can reach 15, so the nearest valid value is held there instead.
 3. Transpose to the panel with Perez (§3.3, simulator side; the twin uses isotropic on purpose).
 4. Apply incidence-angle losses (§6.2): physical IAM on the beam, Marion's integrals on the diffuse.
 """

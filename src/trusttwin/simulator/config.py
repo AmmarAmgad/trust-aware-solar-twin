@@ -5,9 +5,11 @@ ignoring it, because a config that lists a fault and gets a clean day would prod
 look valid and are not:
 
 - `faults`: injected by P2.4, not built yet.
-- `energy`: its `battery_wh` (1200 Wh in the C14 example) conflicts with the physics spec's 40 Ah
-  battery (§10.2), which this simulator uses. Until the owners settle it, a config with an `energy`
-  section is refused so the two values never compete.
+- `energy`: settled in the gate P0 review (15 Dec 2026): the physics spec's battery wins, 40 Ah at
+  12 V = 480 Wh (§10.2). A `battery_wh` is accepted only if it equals the plant file's battery
+  (checked in `simulate`), and `load_profile` only if it is `small_home`, the one load profile the
+  physics spec defines (§10.4). Any other value is refused, never silently replaced, until P4.2
+  makes the battery a per-run setting. `trust_gate` belongs to the decisions, not the simulator.
 
 Attacks are run by the attacker client, not the simulator, so they are left alone.
 """
@@ -24,6 +26,7 @@ from trusttwin.simulator.params import ParameterError
 
 SITE_ORDER: tuple[str, ...] = ("cairo", "aswan", "alexandria")  # fixed order: output and seeding
 DAY_S = 86_400
+LOAD_PROFILES: tuple[str, ...] = ("small_home",)  # physics §10.4
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,6 +36,7 @@ class Experiment:
     sites: tuple[str, ...]
     duration_days: float
     timestep_s: float
+    battery_wh: float | None = None  # C14 `energy.battery_wh`; must match the plant (simulate)
 
     @property
     def timestep_ms(self) -> int:
@@ -56,11 +60,7 @@ def experiment_from_mapping(cfg: Any) -> Experiment:
             raise ParameterError(f"config is missing {key}")
     if cfg.get("faults"):
         raise ParameterError("config lists faults; fault injection is P2.4 and not built yet")
-    if "energy" in cfg:
-        raise ParameterError(
-            "config has an energy section; its battery_wh conflicts with physics.md §10.2 "
-            "(40 Ah) and is refused until the C14 and physics owners settle it"
-        )
+    battery_wh = _energy(cfg.get("energy"))
     seed, name = cfg["seed"], cfg["experiment"]
     if isinstance(seed, bool) or not isinstance(seed, int) or seed < 0:
         raise ParameterError("seed must be a non-negative integer")
@@ -88,4 +88,23 @@ def experiment_from_mapping(cfg: Any) -> Experiment:
         sites=tuple(s for s in SITE_ORDER if s in sites),
         duration_days=float(duration),
         timestep_s=float(step),
+        battery_wh=battery_wh,
     )
+
+
+def _energy(energy: Any) -> float | None:
+    """The `energy` section's battery size, after checking what the simulator can honour."""
+    if energy is None:
+        return None
+    if not isinstance(energy, dict):
+        raise ParameterError("energy must be a mapping")
+    profile = energy.get("load_profile", LOAD_PROFILES[0])
+    if profile not in LOAD_PROFILES:
+        known = list(LOAD_PROFILES)
+        raise ParameterError(f"unknown energy.load_profile {profile!r}; known: {known}")
+    battery_wh = energy.get("battery_wh")
+    if battery_wh is None:
+        return None
+    if isinstance(battery_wh, bool) or not isinstance(battery_wh, int | float) or battery_wh <= 0:
+        raise ParameterError("energy.battery_wh must be a positive number")
+    return float(battery_wh)

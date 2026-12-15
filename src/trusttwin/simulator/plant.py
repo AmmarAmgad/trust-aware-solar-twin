@@ -36,7 +36,7 @@ from trusttwin.simulator.panel import (
     module_wind,
     shorted_current,
 )
-from trusttwin.simulator.params import Load, Plant
+from trusttwin.simulator.params import Load, ParameterError, Plant
 from trusttwin.simulator.power import PowerStep, PowerSystem
 from trusttwin.simulator.sensors import Readings, device_rng, read_sensors
 from trusttwin.simulator.weather import (
@@ -47,9 +47,9 @@ from trusttwin.simulator.weather import (
     step_times,
 )
 
-# Spec gaps filled by assumptions, not stated physics; see the P1.3 handoff. G1-G9 await P0.6
-# (physics) review; G10 is physics Q4, a P4.8 decision.
-ASSUMPTIONS = ("G1", "G2", "G3", "G4", "G5", "G6", "G7", "G8", "G9", "G10")
+# Spec gaps P1.3 filled with assumptions. G1-G9 were accepted into the physics spec by the gate P0
+# review (15 Dec 2026); G10 is physics Q4, still a P4.8 decision.
+ASSUMPTIONS = ("G10",)
 READINGS_FILE, TRUTH_FILE, RUN_FILE = "readings.csv", "plant-truth.csv", "run.json"
 
 
@@ -119,6 +119,7 @@ class PlantDay:
 
 def simulate(experiment: Experiment, plant: Plant, weather_dir: Path) -> PlantDay:
     """Simulate every configured site over the run. Deterministic for the same inputs and seed."""
+    _check_battery(experiment, plant)
     times = step_times(plant.simulation.start_date, experiment.steps, experiment.timestep_ms)
     demand = load_demand(times, plant.load)
     sites, hashes = {}, {}
@@ -129,6 +130,18 @@ def simulate(experiment: Experiment, plant: Plant, weather_dir: Path) -> PlantDa
         sites[name] = _simulate_site(name, weather, demand, plant, experiment)
     times_ms = tuple(int(t.value // 1_000_000) for t in times)
     return PlantDay(experiment, plant, times_ms, sites, hashes)
+
+
+def _check_battery(experiment: Experiment, plant: Plant) -> None:
+    """A config's battery_wh must be the plant's battery: two sizes must never compete (§10.2)."""
+    if experiment.battery_wh is None:
+        return
+    plant_wh = plant.battery.capacity_ah * plant.battery.nominal_v
+    if abs(experiment.battery_wh - plant_wh) > 1e-6:
+        raise ParameterError(
+            f"energy.battery_wh is {experiment.battery_wh:g} Wh but the plant battery is "
+            f"{plant_wh:g} Wh (physics.md §10.2); a per-run battery size is P4.2's"
+        )
 
 
 def load_demand(times: pd.DatetimeIndex, load: Load) -> NDArray[np.float64]:

@@ -1,6 +1,8 @@
 # Physics spec
 
-- **Task:** P0.6 · **Owner:** Tuqa · **Status:** draft, complete (all 13 sections)
+- **Task:** P0.6 · **Owner:** Tuqa · **Status:** draft, complete (all 13 sections); revised by the gate P0 review
+  (15 Dec 2026, Ammar): P1.3's rules G1–G9 accepted, the battery settled at 480 Wh, a one-sided reference check on
+  controller-limited steps (§7.3), missing values (§8.2), and §13 brought up to date
 - **Used by:** P0.8 and P5.8 (panel and sensor ratings), P1.3 (plant simulator), P1.6 (digital twin), P2.4 (fault
   injection), P2.5 (reference and V/I/P checks), P2.6 (CUSUM), P4.2 and P4.8 (battery, controller, load).
 - **Contracts:** this document is not a contract (C1–C17). It is the physics reference the contracts and the code
@@ -150,6 +152,9 @@ Resampling is P1.3's choice; this spec only sets the rules it must respect:
 - Sub-hourly cloud variability is not in PVGIS. If P1.3 adds it, it is seeded noise on k, and it is applied to both
   panels at a site identically (they see the same sky), never to one only.
 - After resampling, recompute sun position at each step; do not interpolate angles.
+- **G6 (from P1.3, accepted):** take k and the diffuse share DHI / GHI only from hours with the sun above 10°
+  (`index_min_elevation_deg`). Nearer the horizon the clear-sky value is tiny and k can reach 15; hold the nearest
+  valid value there instead.
 
 ### 3.5 Does the physics need anything else?
 
@@ -321,6 +326,11 @@ The charge controller decides where on the I–V curve the panel sits:
 Parameters: R_wire = 0.05 Ω (panel to controller, both ways), V_ctrl = 0.2 V (controller drop), both `PLACEHOLDER`;
 battery voltage and the throttling rule come from §10.
 
+**G1 (from P1.3, accepted): darkness and very weak light.** When the panel's open-circuit voltage is below the
+voltage it is connected to, the formula would give a small negative current (and pvlib divides by zero at exactly
+0 W/m²). Real charge controllers block reverse current, so I = 0, and the voltage the main node measures is the
+panel's own open-circuit voltage (0 V in darkness).
+
 Under PWM the panel runs well below Vmp: at 800 W/m², T_c = 50 °C and V_pv = 13.5 V, the 100 W panel gives
 4.72 A × 13.5 V = 63.7 W, while its maximum power at that point would be 73.2 W. That 13 % gap is normal PWM loss,
 not a fault, and the twin must predict the same quantity the panel delivers (§7.2).
@@ -390,7 +400,20 @@ with T_a from the weather (not from the reading). At 25 °C the threshold is 14.
 above the highest bulk voltage. Above the threshold the twin marks the step "controller-limited" and makes no fault
 claim; the reference ratio r (§8) is skipped on the same steps, because the main panel's current is limited there
 too. Cost: no fault detection on the main panel while the battery is full; §10.4 sizes the load so this happens
-mainly on clear summer afternoons, and §13 asks whether to close the gap. (Open question for P0.3 and P1.6 in §13:
+mainly on clear summer afternoons, and §13 asks whether to close the gap.
+
+**One-sided check on controller-limited steps (gate P0 review, threat model D-02).** The rule above is decided by a
+voltage the main node itself reports, so a forger with the main key could report a battery-full voltage to switch the
+checks off. Throttling can only ever *lower* the panel's current, never raise it, so on these steps the reference
+still bounds it from above:
+
+```
+I_main ≤ I_main,exp × (1 + band)        and        V_meas,main ≤ Voc(T_c,main)
+```
+
+with I_main,exp and the band from §8.2. A reading above either bound is flagged as on any other step. Only a forged
+*low* current stays unprovable, and such steps count as **not checked**, never as passed (threat model SR-22): they
+never raise trust, and a run of them longer than the weather and the battery model explain makes the node suspect. (Open question for P0.3 and P1.6 in §13:
 whether the message should carry the controller state instead.)
 
 ### 7.4 Twin versus simulator
@@ -457,6 +480,14 @@ Inputs, all from the two nodes' readings: I_ref, T_m,ref (reference node), I_mai
 The temperature terms are deliberately small: α_Isc = 0.05 %/°C, so even a 40 °C error in a temperature reading
 (sensor fault or forgery) moves the expectation by only 2 %. Irradiance dominates, which is what makes Isc a good
 witness.
+
+**Missing values** (message spec "Missing measurements"). A missing **temperature** moves the result by only
+α_Isc per °C, so the twin's weather-based cell temperature (§5.3) stands in for T_c, at a cost of about 1 % at
+worst. A missing **current or voltage** on either panel means r cannot be computed: the step is **not checked**
+(SR-22), never passed, and never treated as zero.
+
+**Pairing.** r compares one main reading with one reference reading of the same moment. Clouds change the light in
+seconds, so the two must be close in time; the pairing window is open (§13 Q13).
 
 Acceptance band (proposal for P2.5): |r − 1| ≤ 0.03 on clean days, from κ's ±1 % (§7.2), the sensors' ±0.5 %
 (§11) and the remaining model mismatch. P2.5 sets the final threshold from clean-day runs (E-25).
@@ -589,9 +620,9 @@ panel's own α_Isc in steps 1 and 2 and recompute κ from the main panel's curve
 
 ### 8.4 V/I/P consistency check
 
-The Sensor interface (C3, P0.7, `trusttwin.common.sensing.SensorSample`) carries `voltage_v`, `current_a` and
-`temperature_c`, **no power**. Check 1 below therefore applies only if the INA226's own power register is added to
-the sample and the message (C3 and C1 owners, §13 Q12); without it, only check 2 applies. Two checks for P2.5:
+The Sensor interface (C3, `trusttwin.common.sensing.SensorSample`) and message format v1 (C1) carry `power_w`, the
+INA226's own power register, next to `voltage_v`, `current_a` and `temperature_c` (§13 Q12, answered). Two checks
+for P2.5:
 
 1. **Arithmetic:** |P − V × I| ≤ tolerance from the sensor resolutions (§11). The INA226 computes P from its own
    V and I, so a mismatch means the payload was built by something other than the sensor (a forgery that changed one
@@ -724,7 +755,7 @@ fault acts on the sensor model of §11, before the node builds its message.
 A bias is applied to the **measured analogue quantity, before the INA226 computes power**, because that is where a
 real sensor fault happens. Power then stays consistent with the reported V and I (§8.4 passes). A forgery that edits
 one field of the message breaks that consistency: this is one of the features that separates a sensor fault from an
-attack, available only if the reading carries the INA226's power (§8.4, Q12).
+attack, available because the reading carries the INA226's power (§8.4).
 
 A temperature bias moves the Isc normalisation only by α_Isc per °C (0.05 %/°C, §8.2): a +5 °C bias is a 0.25 %
 effect, so temperature faults mostly show in the voltage check (§8.4), not in r.
@@ -755,7 +786,7 @@ and the load.
 | Parameter | Value | Unit | Note |
 |---|---|---|---|
 | Nominal voltage | 12 | V | |
-| Capacity C | 40 | Ah | ≈ 480 Wh |
+| Capacity C | 40 | Ah | 480 Wh; C14's `energy.battery_wh` must equal this (gate P0 review: the C14 example's 1200 Wh was replaced) |
 | Usable state-of-charge window | 0.5–1.0 | — | 50 % depth of discharge, for lead-acid life |
 | Open-circuit voltage V_oc(SOC) | 11.8 + 1.0 × SOC | V | linear: 11.8 V empty, 12.8 V full |
 | Internal resistance R_int | 0.02 | Ω | |
@@ -791,12 +822,24 @@ absorption and float the controller pulses the switch with duty d = min(1, I_acc
 the main node measures are I = d × I_pv and V = d × V_pv + (1 − d) × Voc. Self-consumption of the controller: 10 mA
 from the battery (`PLACEHOLDER`).
 
+Three cases the stage table leaves open, filled by P1.3 and accepted by the gate P0 review:
+
+- **G2:** in absorption or float, if the panel cannot supply what the battery would accept plus the load, the battery
+  cannot be held at V_abs / V_float. The switch stays closed and the battery sits at its natural voltage,
+  V_oc(SOC) + I × R_int, as in bulk.
+- **G3:** "current accepted" in absorption is the battery's charging current; the load and the controller's own draw
+  are supplied on top of it.
+- **G4:** in float, the panel covers the controller's self-consumption as well as the load whenever it can, so the
+  10 mA does not pull SOC just below 1.0 every step and make the controller flicker between float and absorption.
+
 **MPPT (parameter).** The panel sits at its MPP; the battery receives P_batt = η_mppt × P_mp with η_mppt = 0.95,
 limited by the same stage rules; the panel moves off its MPP (towards Voc) when the battery cannot take all of it.
 
 ### 10.4 Load
 
-A DC load fed from the battery, in local time (`Africa/Cairo`, §2):
+A DC load fed from the battery, in local time (`Africa/Cairo`, §2). This profile is named `small_home`, the value
+of C14's `energy.load_profile`, and is the only one defined. **G7 (from P1.3, accepted):** each part draws constant
+power, so its current is P / V_batt.
 
 | Part | Power | Hours (local) | Energy/day |
 |---|---|---|---|
@@ -829,6 +872,13 @@ P_pv,delivered  =  P_wire + P_ctrl + P_batt,in + P_load,served + P_ctrl,self
 
 The simulator checks that this balance closes to within 10⁻⁹ relative at every step (FR-SIM-02's test), and logs
 SOC, stage, d, curtailed and unserved energy per step.
+
+Two readings of "averaged over the step", from P1.3 and accepted by the gate P0 review:
+
+- **G8:** curtailed power is (1 − d) × V_on × I_on, what the panel would have given at the switch-on point during the
+  off part of the PWM cycle; reported only, outside the balance.
+- **G9:** every step is solved once, at the step's weather and the SOC it starts with, and those values are held for
+  the whole step.
 
 ## 11. Sensors
 
@@ -867,7 +917,7 @@ Simulator model per reading (all random draws from the run's seeded generator):
    R_shunt, so ε_g survives as a gain error, which is realistic).
 4. Bus voltage: V × (1 + Normal(0, 0.1 %) once per run), quantised to 1.25 mV.
 5. Power = reported current × reported bus voltage (as the INA226 does), quantised to its power LSB (25 × current
-   LSB). Only needed if power is added to the sample (§8.4, Q12); C3 today carries V, I and temperature.
+   LSB). It is the sample's and the message's `power_w` (§8.4).
 
 ### 11.2 DS18B20 temperature sensor (one per node, on the panel back)
 
@@ -880,7 +930,8 @@ Simulator model per reading (all random draws from the run's seeded generator):
 
 Simulator model: the back-of-panel temperature follows the steady-state T_m (§5.2, §5.4) through a first-order lag
 with time constant τ (this is one more detail the twin does not have); per device a fixed offset drawn once per run
-from Uniform(−0.5, +0.5) °C; quantised to 0.0625 °C.
+from Uniform(−0.5, +0.5) °C; quantised to 0.0625 °C. **G5 (from P1.3, accepted):** the lag starts at the
+steady-state value of the first step, as if the panel had been in those conditions for a while.
 
 ### 11.3 Missing values
 
@@ -941,19 +992,21 @@ not be stored as separate config.
 
 ## 13. Open questions for downstream tasks
 
-Items this spec could not settle, each with the task that should. None blocks P1.3 or P1.6 from starting.
+Items this spec could not settle, each with the task that should. None blocks P1.3 or P1.6 from starting. The
+gate P0 review (15 Dec 2026) marked the ones answered since; they stay listed for the record.
 
 | # | Question | Who | Why it matters |
 |---|---|---|---|
-| Q1 | Should the main node's message carry the charge-controller state (bulk / absorption / float, or duty d)? Today the twin infers it from the panel voltage (§7.3). | P0.3 (C1), P1.6 | A field would make the controller-limited rule exact, but it is device-reported and therefore forgeable. |
+| Q1 | Should the main node's message carry the charge-controller state (bulk / absorption / float, or duty d)? Today the twin infers it from the panel voltage (§7.3). **Answered (P0.3):** not in v1; the message spec lists it as an additive field for later (P1.6, P4.2), and §7.3's one-sided check covers the forgery case. | P0.3 (C1), P1.6 | A field would make the controller-limited rule exact, but it is device-reported and therefore forgeable. |
 | Q2 | Close the detection gap while the battery is full: accept it, size a larger load, or add a dump load so the panel stays in bulk? | P4.8, P4.2 | No fault or forgery detection on the main panel on controller-limited steps (§7.3). |
-| Q3 | Shunt values: keep 0.01 Ω / 0.1 Ω (brief clipping above ≈ 1300 W/m²) or take smaller ones? | P0.8 | Clipping hides edge-of-cloud peaks; a change updates §6.5, §8.3's snippet and §11.1. |
+| Q3 | Shunt values: keep 0.01 Ω / 0.1 Ω (brief clipping above ≈ 1300 W/m²) or take smaller ones? **Answered (P0.8):** keep 0.01 Ω / 0.1 Ω; revisit with the real parts in P5.8. | P0.8 | Clipping hides edge-of-cloud peaks; a change updates §6.5, §8.3's snippet and §11.1. |
 | Q4 | Are the nodes exempt from the load disconnect (they must keep reporting)? Do they run from the site battery at all? | P4.8 | Changes the load and what happens to telemetry on a flat battery. |
 | Q5 | Substring (bypass-diode) shading model, in addition to uniform shading? | P2.4 | Under PWM, one bypassed substring drops the panel below battery voltage and the current collapses (§9.2): a strong, realistic signature. |
 | Q6 | The **proposal** parameters (`S_min`, `reset_on_clean`, `storm_loss`, `ramp_s`, `channel`, `offset`, `gain`): accept into C14? | P2.4, C14 owner (P0.1 → P4.7) | The experiment config needs names for them before P2.4's tests. |
 | Q7 | Soiling-rate range for Cairo, Aswan and Alexandria: find a published source and narrow 0.1–1 %/day. | P2.4 (or P3.7) | Drives the dust experiments and the soiling forecast (E-24). |
 | Q8 | Final agreement band for r and its dependence on irradiance (low sun, high angle of incidence). | P2.5 | §8.2's ±0.03 is a proposal from the noise budget. |
-| Q9 | Check pvlib's sun position against PVGIS `H_sun` (within 1° above 5° elevation) and the column names on the real files. | P1.3 | The weather files were not downloaded while this spec was written; §3.2 follows `data/README.md`. |
-| Q10 | Hourly → `timestep_s`: clear-sky-index interpolation as §3.4 recommends, and whether to add seeded sub-hourly cloud noise. | P1.3 | Sets how realistic the fast dynamics are for CUSUM and the reference check. |
+| Q9 | Check pvlib's sun position against PVGIS `H_sun` (within 1° above 5° elevation) and the column names on the real files. **Answered (P1.3):** at most 0.44° at all three sites, tested on the real files in CI. | P1.3 | The weather files were not downloaded while this spec was written; §3.2 follows `data/README.md`. |
+| Q10 | Hourly → `timestep_s`: clear-sky-index interpolation as §3.4 recommends, and whether to add seeded sub-hourly cloud noise. **Answered (P1.3):** clear-sky-index interpolation (with G6); no sub-hourly cloud noise yet. | P1.3 | Sets how realistic the fast dynamics are for CUSUM and the reference check. |
 | Q11 | Replace every `PLACEHOLDER` with the chosen parts' datasheets and rerun §8.3's snippet. | P5.8 (panels, sensors), P4.8 (power side) | Hard rule 8 and NFR-SAF-02 depend on real ratings. |
-| Q12 | Add the INA226's power register to the sensor sample and the message (`power_w`)? C3 (P0.7) has only V, I and temperature. | P0.3 (C1), C3 owner (P0.7) | Without it the V/I/P arithmetic check (§8.4) and the sensor-fault vs forgery feature (§9.4) are lost. |
+| Q12 | Add the INA226's power register to the sensor sample and the message (`power_w`)? C3 (P0.7) has only V, I and temperature. **Answered (P0.3, P1.2):** `power_w` is in C1 and C3. | P0.3 (C1), C3 owner (P0.7) | Without it the V/I/P arithmetic check (§8.4) and the sensor-fault vs forgery feature (§9.4) are lost. |
+| Q13 | Pairing window for r: how close in time a main and a reference reading must be to be compared, and what happens to a reading with no partner. | P2.5 | Clouds change the light in seconds; an unpaired or badly paired reading is not checked (§8.2), never passed. |

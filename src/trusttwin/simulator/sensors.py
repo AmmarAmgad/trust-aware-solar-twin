@@ -79,8 +79,8 @@ def first_order_lag(
 ) -> NDArray[np.float64]:
     """Panel back temperature seen through the module's thermal lag (§11.2), exact discretisation.
 
-    **Assumption G5 (pending P0.6 review):** the lag starts at the steady-state value of the first
-    step, as if the panel had been in those conditions for a while.
+    **Rule G5 (accepted into physics §11.2 by the gate P0 review):** the lag starts at the
+    steady-state value of the first step, as if the panel had been in those conditions for a while.
     """
     out = np.empty_like(values)
     if len(values) == 0:

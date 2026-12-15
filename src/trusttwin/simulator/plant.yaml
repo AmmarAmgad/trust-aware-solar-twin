@@ -63,7 +63,7 @@ wiring:                             # §6.4, PLACEHOLDER
   r_wire_ohm: 0.05
   v_ctrl_v: 0.2
 
-battery:                            # §10.2, PLACEHOLDER (40 Ah chosen over the C14 example's 1200 Wh, 15 Dec 2026)
+battery:                            # §10.2, PLACEHOLDER (40 Ah = 480 Wh; C14 energy.battery_wh must match, gate P0 review)
   nominal_v: 12.0
   capacity_ah: 40.0
   ocv_empty_v: 11.8                 # V_oc(SOC) = 11.8 + 1.0 x SOC

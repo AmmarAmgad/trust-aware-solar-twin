@@ -34,7 +34,7 @@ field adds it to the example, this table and the test, with a note to the tasks 
 | `response` | no | `enabled`: autonomous response on or off (E-14). |
 | `prices` | no | `electricity_egp_per_kwh`, `cleaning_egp`, `water_l_per_cleaning`. In the config so every result records the prices behind it. **Example values are placeholders.** |
 | `cleaning` | no | `baseline_fixed_interval_days`, `dust_storm_forecast`, `trust_gate` (E-15). |
-| `energy` | no | `battery_wh`, `load_profile`, `trust_gate` (E-16). |
+| `energy` | no | `battery_wh` (must equal the physics spec's battery, 480 Wh, until P4.2 makes it a per-run setting), `load_profile` (`small_home`, physics §10.4), `trust_gate` (E-16). |
 | `federated` | no | `rounds`, `aggregation` methods, `poisoned_sites` (E-17). |
 | `assistant` | no | `question_set` (`default`, `free`, `injection`), `answerer` (`offline`, `gemini`) (E-18). |
 | `hil` | with `run_path: hil` | `nodes` (`site/device`, sites from `sites`), `readings` per node, `epoch_s` (the emulated network's clock at power-on), optional `temperature_c` (what the emulated DS18B20 reads, default 25.0). Read by `hardware/esp32sim/sim.py` (P0.8). |
