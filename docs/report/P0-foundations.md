@@ -247,6 +247,16 @@ with both keys of a site. The experiments measure how often the forgeries succee
 every requirement is used and has a task, that each risk level follows from its scores, and that the coverage table is up
 to date. It was shown to fail for 15 planted mistakes. Details: [handoff](../handoff/P0/P0.4.md).
 
+The gate P0 review (15 Dec 2026) brought the threat model in line with the rest of Phase 0. Six of the ten design
+problems are now settled in the design documents, among them framing an honest node (only rejects from a node's own
+connection count against it) and passwords on the LAN (the API stays on localhost until it has HTTPS); four remain
+for the tasks that build the fixes. Every requirement that depends on the message format was checked again against
+its final rules. That check found one new attack, which our own missing-value rule opens: with a stolen key, an
+attacker can leave the measurements empty so the physics checks have nothing to compare. It is now attack 97,
+answered by the rule that a reading whose checks were skipped never raises trust. It also found a narrow gap in the
+Verifier code: after a gateway restart, a message held back for under five seconds is accepted out of order, which
+the code review of P1.5 fixes.
+
 ## Hardware-simulation baseline (P0.8)
 
 **What was built.** One firmware for the ESP32-S3 boards that will sit on every panel, and two simulators that
