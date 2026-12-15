@@ -71,9 +71,12 @@ below (Git Bash rewrites `/mnt/...` paths it passes to `wsl`).
    arduino-cli config init
    arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
    arduino-cli core update-index
+   arduino-cli lib update-index
    arduino-cli core install esp32:esp32@3.3.13
    ```
-   About 2.5 GB. The libraries come with the first build (the `sketch.yaml` profile). If you also use the Arduino
+   About 2.5 GB. The libraries come with the first build (the `sketch.yaml` profile); `lib update-index` matters
+   if the Arduino IDE was installed before, because its old library index does not know the pinned versions and
+   the build then stops with "Library 'DallasTemperature' not found". If you also use the Arduino
    IDE, it shares this folder: its `esp32:esp32` core becomes 3.3.13 too.
 3. **WSL 2 with Ubuntu** (only for esp32sim; Wokwi does not need it). In PowerShell **as administrator**:
    ```powershell
@@ -82,6 +85,9 @@ below (Git Bash rewrites `/mnt/...` paths it passes to `wsl`).
    Restart. If `wsl --status` then says *virtualization is not enabled* or the Virtual Machine Platform is still
    pending, a Windows Update is waiting in front of it: **Settings → Windows Update → Restart now** (a plain
    restart is not enough), then `wsl --install -d Ubuntu`. Create your Linux user and password when Ubuntu opens.
+   Then make Ubuntu the **default** distribution, because `sim.py` runs `wsl` without naming one, and Docker
+   Desktop, if you have it, makes its own distribution the default: `wsl --set-default Ubuntu`. Check with
+   `wsl -l -v`: Ubuntu has the `*`.
 4. **Mirrored networking**, so Ubuntu reaches the broker on Windows' `127.0.0.1`. Create
    `%USERPROFILE%\.wslconfig` with:
    ```ini

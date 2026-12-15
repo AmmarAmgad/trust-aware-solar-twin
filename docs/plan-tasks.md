@@ -44,10 +44,10 @@ Team: Ammar, Megz, Bondok, Omar, Asseel, Tuqa, Tasbih, Mohamed.
 
 **Gate P0:**
 
-- [ ] Design review: each P0 document reviewed by the owner of a task that uses it
-- [ ] Traceability table requirement → component → contract → experiment, with no gaps
-- [ ] The emulated node runs from a fresh clone and reproduces the P0.3 test vector
-- [ ] Report chapter complete, gate record in `docs/gates/P0.md`, and every P0 handoff written
+- [x] Design review: each P0 document reviewed by the owner of a task that uses it
+- [x] Traceability table requirement → component → contract → experiment, with no gaps
+- [x] The emulated node runs from a fresh clone and reproduces the P0.3 test vector
+- [x] Report chapter complete, gate record in `docs/gates/P0.md`, and every P0 handoff written
 
 **Report chapter:** Introduction, requirements, design.
 
