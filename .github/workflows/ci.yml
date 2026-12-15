@@ -26,6 +26,9 @@ jobs:
       - name: Install
         run: uv sync --locked
 
+      - name: No secrets written into tracked files (SR-75)
+        run: uv run python scripts/check_secrets.py
+
       - name: Lint
         run: uv run ruff check .
 

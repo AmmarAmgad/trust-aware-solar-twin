@@ -138,3 +138,25 @@ time window (5 s by default) as stale. The outage stays visible, but the data is
 finding D-06; the rule for late readings is still to be decided.
 
 Details are in the [handoff](../handoff/P1/P1.4.md).
+
+## Keys, clock and sensor (P1.2)
+
+**What was built.** The working versions of the three interfaces every other part already used through stand-ins:
+a key provider that loads each device's development key from its own environment variable
+(`TRUSTTWIN_DEV_KEY_<SITE>_<DEVICE>`), a simulated clock that steps through the simulated day plus the computer's
+clock for live runs, and a simulated sensor that reports what the plant simulator says a device reads at the
+clock's time (`src/trusttwin/common/`). A CI step now refuses any tracked file that contains a filled-in key.
+
+**Why.** The project's security rests on each panel having its own secret key that never leaks (hard rules 2
+and 3). The provider therefore never stores the key: it keeps a keyed HMAC object and copies it for every signature,
+and it refuses to be printed with its key, pickled or copied. It fails closed at start-up: a missing, empty, padded,
+quoted or too-short key, or two devices with the same key, stops the program with a message that names the setting
+and never the value (threat model SR-31, SR-32). The key is the setting's text itself, as the emulated boards use
+their placeholder keys, so the Python devices, the gateway and the firmware sign the same bytes. Between two
+simulation steps the sensor holds the last reading, as a real sensor shows its last measurement.
+
+**Evidence.** Tests run the contract checks P0.7 wrote on every site and sweep every failure case for leaks. A join
+test runs a simulated day from all six devices, built by P1.4, through P1.5's Verifier using only the real parts: all
+288 messages were accepted and stored, and with the main and reference keys swapped at the gateway all were rejected.
+27 deliberate breaks of the new code were each caught by the tests, except two that change nothing. Details are in
+the [handoff](../handoff/P1/P1.2.md).
