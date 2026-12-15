@@ -1,6 +1,6 @@
 # Reading store schema (contract C4)
 
-Task P0.7. Version 2, 15 Dec 2026 (version 1: 12 Dec 2026). Status: **draft**. Handoff: [`../handoff/P0/P0.7.md`](../handoff/P0/P0.7.md).
+Task P0.7. Version 3, 15 Dec 2026 (version 1: 12 Dec 2026). Status: **draft**. Handoff: [`../handoff/P0/P0.7.md`](../handoff/P0/P0.7.md).
 
 The reading store is one SQLite file on the gateway laptop ([architecture](../architecture.md)). The gateway writes
 it; the API, the federated clients and the experiment runner read it; the API also records human approvals in it.
@@ -17,11 +17,13 @@ P1.5 adds the code that writes and reads it.
   new connection otherwise.
 - **The schema enforces the safety rules itself**, so a bug in one task's code cannot store a row that breaks a hard
   rule. Each rule has a test.
-- **Version** in `PRAGMA user_version` (now 2). Code refuses a store from a newer schema, and one from an older
+- **Version** in `PRAGMA user_version` (now 3). Code refuses a store from a newer schema, and one from an older
   schema too: while the schema is a draft there is no migration, so an old development store is deleted and created
   again. A change to a column bumps the version and updates this document and the tests in the same PR.
 - **Version 2** (gate P0 review, 15 Dec 2026): the measurement columns of `readings` may be `NULL`, which means the
   sensor could not give that value (C1 "Missing measurements"). Version 1 had them `NOT NULL`.
+- **Version 3** (gate P0 review, 15 Dec 2026): `readings.late`, 1 for a reading resent after a link loss and older than
+  the timestamp window (C1 "Late readings").
 
 ## Tables
 
@@ -46,7 +48,10 @@ number within that boot, from 1), `ts_ms` (the device's timestamp from the messa
 `received_ms` (the gateway's clock when it accepted the reading), `voltage_v`, `current_a`, `power_w` (the
 sensor's own power reading, for the V/I/P check), `temperature_c`: exactly `SensorSample`'s fields (C3; a test
 keeps the two in step). A measurement is `NULL` when the sensor could not give it (an empty value in C1, NaN in a
-`SensorSample`); it is never stored as 0 or as the last value, and has no default (NFR-SEC-16).
+`SensorSample`); it is never stored as 0 or as the last value, and has no default (NFR-SEC-16). `late` is 1 for a
+reading accepted after the timestamp window as a late reading (C1), 0 otherwise. **A late reading is never used for the
+current trust state or a decision** (NFR-SEC-08): the twin, CUSUM, trust score and decisions read `late = 0` for the
+present and may use late rows only to fill in history.
 
 **`quarantine`**: `received_ms`, `site_id` and `device_id` (null when unknown), `cause`, `detail` (free text for
 humans), `payload_sha256`, `payload_size`. Causes are the message spec's reject reasons (C1), in check order:
@@ -112,6 +117,7 @@ erDiagram
         REAL current_a
         REAL power_w
         REAL temperature_c
+        INTEGER late "1: resent after the window"
     }
     quarantine {
         INTEGER id PK

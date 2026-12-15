@@ -46,6 +46,7 @@ class StoredReading:
     ts_ms: int
     received_ms: int
     sample: SensorSample
+    late: bool = False  # resent after the timestamp window; never for trust or decisions
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,8 +87,8 @@ def store_reading(conn: sqlite3.Connection, reading: StoredReading) -> int:
     with conn:
         cur = conn.execute(
             "INSERT INTO readings (site_id, device_id, boot_id, seq, ts_ms, received_ms,"
-            " voltage_v, current_a, power_w, temperature_c)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " voltage_v, current_a, power_w, temperature_c, late)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 reading.identity.site_id,
                 reading.identity.device_id,
@@ -96,6 +97,7 @@ def store_reading(conn: sqlite3.Connection, reading: StoredReading) -> int:
                 reading.ts_ms,
                 reading.received_ms,
                 *values,
+                int(reading.late),
             ),
         )
     return _row_id(cur)
@@ -148,7 +150,8 @@ def read_readings(
     the order they were taken.
     """
     rows = conn.execute(
-        "SELECT boot_id, seq, ts_ms, received_ms, voltage_v, current_a, power_w, temperature_c"
+        "SELECT boot_id, seq, ts_ms, received_ms, late,"
+        " voltage_v, current_a, power_w, temperature_c"
         " FROM readings WHERE site_id = ? AND device_id = ?"
         " AND (? IS NULL OR ts_ms >= ?) AND (? IS NULL OR ts_ms <= ?)"
         " ORDER BY ts_ms, id",
@@ -162,8 +165,9 @@ def read_readings(
             ts_ms=ts_ms,
             received_ms=received_ms,
             sample=SensorSample(*(_loaded(value) for value in measurements)),
+            late=bool(late),
         )
-        for boot_id, seq, ts_ms, received_ms, *measurements in rows
+        for boot_id, seq, ts_ms, received_ms, late, *measurements in rows
     ]
 
 

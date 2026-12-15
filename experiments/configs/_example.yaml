@@ -15,6 +15,7 @@ run_path: python               # python | hil (emulated ESP32 firmware, P3.8) | 
 # --- Optional -------------------------------------------------------------------------------
 description: Shows every C14 section. Not a real experiment.
 timestamp_window_s: 5          # verifier window; tested at 5 and 30 (E-07, E-12)
+late_max_s: 900                # resent readings up to 15 min old are stored as late (message spec)
 
 broker:                        # required when attacks are listed
   host: localhost              # localhost | 127.0.0.1 | ::1; any other host needs isolated_network: true

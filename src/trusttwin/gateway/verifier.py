@@ -10,7 +10,8 @@ never reaches `readings` (fails closed, FR-VER-05). The checks run in the messag
    (`wrong_topic`);
 3. the device is one of this experiment's (`unknown_device`);
 4. the HMAC matches that device's key (`bad_signature`);
-5. `ts` is inside the window around the gateway's Clock (`stale` / `future`);
+5. `ts` is inside the window around the gateway's Clock (`stale` / `future`), or is a late
+   reading (below);
 6. `boot_id` and `seq` pass the sequence rule (`replay` / `duplicate`).
 
 Steps 1 and 4 are P1.1's stateless `trusttwin.common.message`; the topic, known devices, time window
@@ -34,6 +35,15 @@ The state is in memory, so it starts empty after a gateway restart; the store's 
 refuses a reading it already holds, which is quarantined as `duplicate`. Only an accepted and
 stored message moves the state, so a rejected one (a forgery with a huge `seq`) cannot lock out the
 real device.
+
+**Late readings** (spec "Late readings", gate P0 review M2). A device resends what it buffered
+during a link loss with the original `ts`, which is older than the window. Such a reading is stored
+and marked `late` when it belongs to the device's **current** boot (one the Verifier accepted with a
+fresh `ts`, so a replay cannot open a boot in the past) and is at most `late_max_ms` old (default
+15 min); the sequence rule still applies, so a resent copy is `duplicate` or `replay`. Anything
+else older than the window is `stale`, including every old reading after a gateway restart, when no
+boot is current yet. A late reading moves the sequence state like any other, but is never used for
+the current trust state or a decision (NFR-SEC-08): its readers filter on `late`.
 
 **Publisher identity.** Until the broker has TLS (P2.1), the gateway cannot tell which client
 published a message, so `publisher` is optional and the topic alone is checked. Once P2.1 passes the
@@ -64,7 +74,7 @@ _TOPIC_SUFFIX = "reading"
 class Accepted:
     """A stored reading, and how many readings of this device were skipped just before it."""
 
-    reading: StoredReading
+    reading: StoredReading  # `reading.late` says whether it came after the window
     missed: int
 
 
@@ -98,6 +108,10 @@ class _Sequence:
             raise MessageError("replay")
         return message.seq - 1  # a reboot; seq starts at 1
 
+    def is_current_boot(self, message: Message) -> bool:
+        """True when `message` belongs to the boot this device last had accepted."""
+        return self.boot_id is not None and message.boot_id == self.boot_id
+
     def accept(self, message: Message) -> None:
         if self.boot_id is not None and message.boot_id != self.boot_id:
             self.past_boots.add(self.boot_id)
@@ -129,8 +143,8 @@ class Verifier:
         """Verify one message from `topic`; store it, or quarantine it and say why."""
         received_ms = self._clock.now_ms()
         try:
-            message, missed = self._check(topic, payload, publisher, received_ms)
-            reading = _to_reading(message, received_ms)
+            message, missed, late = self._check(topic, payload, publisher, received_ms)
+            reading = _to_reading(message, received_ms, late)
             _store_once(self._conn, reading)
         except MessageError as err:
             # The claim is what the payload says if it parsed far enough, else the topic's.
@@ -142,7 +156,7 @@ class Verifier:
 
     def _check(
         self, topic: str, payload: bytes, publisher: DeviceIdentity | None, now_ms: int
-    ) -> tuple[Message, int]:
+    ) -> tuple[Message, int, bool]:
         message, _sig = parse(payload)  # 1. malformed / unknown_device (not main or reference)
         identity = message.identity
         if topic_identity(topic) != identity or publisher not in (None, identity):
@@ -152,12 +166,16 @@ class Verifier:
         message = verify(payload, self._providers[identity])  # 4. bad_signature
         # 5. Only after the signature: an unsigned payload must not learn the window.
         window = self._config.window_ms
-        if message.ts < now_ms - window:
-            raise MessageError("stale")
+        sequence = self._sequences[identity]
         if message.ts > now_ms + window:
             raise MessageError("future")
-        missed = self._sequences[identity].missed_before(message)  # 6. replay / duplicate
-        return message, missed
+        late = message.ts < now_ms - window
+        if late and (
+            now_ms - message.ts > self._config.late_max_ms or not sequence.is_current_boot(message)
+        ):
+            raise MessageError("stale")
+        missed = sequence.missed_before(message)  # 6. replay / duplicate
+        return message, missed, late
 
 
 def _store_once(conn: sqlite3.Connection, reading: StoredReading) -> None:
@@ -188,7 +206,7 @@ def _claimed_identity(payload: bytes) -> DeviceIdentity | None:
         return None
 
 
-def _to_reading(message: Message, received_ms: int) -> StoredReading:
+def _to_reading(message: Message, received_ms: int, late: bool) -> StoredReading:
     # The store keeps REAL columns (C4); the Decimal text has at most 3 fractional digits. A missing
     # value (empty in C1) is NaN in the sample, C3's convention, and NULL in the store.
     return StoredReading(
@@ -203,6 +221,7 @@ def _to_reading(message: Message, received_ms: int) -> StoredReading:
             power_w=_measured(message.power_w),
             temperature_c=_measured(message.temperature_c),
         ),
+        late=late,
     )
 
 

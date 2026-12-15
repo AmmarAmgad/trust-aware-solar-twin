@@ -29,6 +29,7 @@ RUN_PATHS = {"python", "hil", "hardware"}
 OPTIONAL_SECTIONS = {
     "description",
     "timestamp_window_s",
+    "late_max_s",
     "broker",
     "faults",
     "attacks",

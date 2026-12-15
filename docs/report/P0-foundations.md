@@ -212,7 +212,13 @@ its code. First, a measurement the sensor could not give is sent as an empty, si
 the whole reading being skipped, so the gateway sees which sensor failed and never a made-up number (NFR-SEC-16).
 The spec gained a third test vector for it, which the Python library and the firmware both reproduce, and the store
 (C4 version 2) keeps the value as `NULL`. Second, readings resent after a link loss are stored as late instead of
-being lost.
+being lost (threat-model finding D-06). Before, a device's buffered readings came back with their original
+timestamps and every one was rejected as stale, so a short network cut lost the data for good. Now a reading older
+than the 5 s window is stored and marked late when it belongs to the device's current boot and is at most 15 minutes
+old (configurable); a new boot must still start with a fresh timestamp, so an old capture cannot be replayed as
+late. Late readings are kept for history but never feed the trust state or a decision (NFR-SEC-08). A test that
+cuts a Python device's link for five minutes shows all five buffered readings stored as late, where the old Verifier
+rejected all five.
 
 ## Threat model (P0.4)
 
