@@ -700,14 +700,15 @@ the same fault shows directly as lost power. P3.1 should expect series resistanc
 from dust under PWM; its distinguishing feature is that the loss grows with current (midday) and does not grow day
 by day.
 
-### 9.4 Sensor faults (stuck, bias)
+### 9.4 Sensor faults (stuck, bias, missing)
 
-C14: `{type: sensor, site, panel, start_day, mode}`, `mode` is `stuck` or `bias`. The physics is unchanged; the
+C14: `{type: sensor, site, panel, start_day, mode}`, `mode` is `stuck`, `bias` or `missing` (`missing` added by the
+gate P0 review, 15 Dec 2026). The physics is unchanged; the
 fault acts on the sensor model of §11, before the node builds its message.
 
 | Parameter | Value / range | Unit | Note |
 |---|---|---|---|
-| `mode` | `stuck` or `bias` | — | C14 |
+| `mode` | `stuck`, `bias` or `missing` | — | C14 |
 | `channel` (**proposal**) | `current` (or `voltage`, `temperature`, `all`) | — | which measured quantity fails; default `current` |
 | `offset` (**proposal**, bias) | e.g. +0.2 A, +0.5 V, +5 °C | channel unit | added to the true value |
 | `gain` (**proposal**, bias) | e.g. 0.95 | — | multiplies the true value; default 1 |
@@ -715,6 +716,10 @@ fault acts on the sensor model of §11, before the node builds its message.
 - **Stuck:** the channel reports the value it had at onset, forever. Physical cause: a frozen ADC, a crashed sensor
   task re-sending its last value.
 - **Bias:** reported = gain × true + offset. Physical cause: shunt resistor drift, a bad thermal contact.
+- **Missing:** the channel gives no value (NaN in the `SensorSample`, C3), which the node sends as an empty value
+  (message spec "Missing measurements"), never as 0 or the last value. With `channel: current` or `voltage` the
+  INA226 does not answer, so voltage, current and power are all missing; `temperature` is the DS18B20 alone.
+  Physical cause: an unplugged or shorted sensor, a broken I²C or 1-Wire line (SRS use case 1, alternative b).
 
 A bias is applied to the **measured analogue quantity, before the INA226 computes power**, because that is where a
 real sensor fault happens. Power then stays consistent with the reported V and I (§8.4 passes). A forgery that edits
@@ -879,8 +884,9 @@ from Uniform(−0.5, +0.5) °C; quantised to 0.0625 °C.
 
 ### 11.3 Missing values
 
-What a node sends when a sensor does not answer is defined by the message spec (P0.3, C1), not here; the simulator
-produces it on the sensor-unplugged scenario (SRS use case 1, alternative b).
+What a node sends when a sensor does not answer is defined by the message spec (P0.3, C1): an empty value, signed.
+The simulator produces it with the sensor fault's `missing` mode (§9.4), the sensor-unplugged scenario (SRS use
+case 1, alternative b).
 
 ## 12. Parameter summary
 
@@ -913,7 +919,7 @@ to choose; the values and units are fixed here.
 | Fault | dust `S_min` | 0.50 | — | — | M | 9.1 |
 | Fault | shading `loss` / `duration_s` / `ramp_s` | 0.1–0.9 / 300–14 400 / 60 | same | — / s / s | C | 9.2 |
 | Fault | series resistance `added_ohm` | 0.1–2.0 (0.5) | — | Ω | C | 9.3 |
-| Fault | sensor `mode` / `channel` / `offset` / `gain` | stuck, bias / current / — / 1 | same | — | C | 9.4 |
+| Fault | sensor `mode` / `channel` / `offset` / `gain` | stuck, bias, missing / current / — / 1 | same | — | C | 9.4 |
 | Battery | type, C | AGM lead-acid, 40 | — | Ah | P | 10.2 |
 | Battery | V_oc(SOC) | 11.8 + 1.0 × SOC | — | V | P | 10.2 |
 | Battery | R_int / η_c / η_d | 0.02 / 0.85 / 1.0 | — | Ω / — / — | P | 10.2 |
