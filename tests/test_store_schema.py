@@ -4,7 +4,7 @@ P0.7 is done when "the schema creates a database" (this file). Beyond creating t
 schema itself refuses rows that would break a hard rule or a requirement, so a bug in P1.5, P3.5
 or P4.x cannot store them either:
 
-- a duplicate (site, device, seq) reading (FR-VER-02);
+- a duplicate (site, device, boot, seq) reading (FR-VER-02; `seq` restarts each boot, C1);
 - a decision whose trust gate did not pass (hard rule 9, FR-TRS-03);
 - a key rotation without an approved request, or an approval by a non-admin (FR-RSP-04, FR-API-02);
 - unknown roles, states, causes and statuses, and scores outside 0-100.
@@ -13,13 +13,15 @@ Every test uses a fresh in-memory database (tests instructions: no files, no net
 """
 
 import dataclasses
+import re
 import sqlite3
 from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 
 from trusttwin.common import DEVICE_IDS, SensorSample, TrustState
-from trusttwin.store import ROLES, SCHEMA_VERSION, connect, create_schema
+from trusttwin.store import QUARANTINE_CAUSES, ROLES, SCHEMA_VERSION, connect, create_schema
 
 T0 = 1_765_500_000_000
 TABLES = {
@@ -34,6 +36,8 @@ TABLES = {
     "users",
 }
 SHA = "ab" * 32
+BOOT = "0123456789abcdef"
+MESSAGE_SPEC = Path(__file__).resolve().parents[1] / "docs" / "message-spec.md"
 
 
 @pytest.fixture
@@ -60,11 +64,14 @@ def user_id(conn: sqlite3.Connection, name: str) -> int:
     return conn.execute("SELECT id FROM users WHERE username = ?", (name,)).fetchone()[0]
 
 
-def add_reading(conn: sqlite3.Connection, seq: int, device: str = "main") -> None:
+def add_reading(
+    conn: sqlite3.Connection, seq: int, device: str = "main", boot_id: str = BOOT
+) -> None:
     conn.execute(
-        "INSERT INTO readings (site_id, device_id, seq, ts_ms, received_ms, voltage_v, current_a,"
-        " power_w, temperature_c) VALUES ('cairo', ?, ?, ?, ?, 18.2, 5.1, 92.82, 41.5)",
-        (device, seq, T0 + seq, T0 + seq + 20),
+        "INSERT INTO readings (site_id, device_id, boot_id, seq, ts_ms, received_ms, voltage_v,"
+        " current_a, power_w, temperature_c)"
+        " VALUES ('cairo', ?, ?, ?, ?, ?, 18.2, 5.1, 92.82, 41.5)",
+        (device, boot_id, seq, T0 + seq, T0 + seq + 20),
     )
 
 
@@ -124,8 +131,10 @@ def test_tables_are_strict(db: sqlite3.Connection) -> None:
     # STRICT tables refuse a string where a number belongs instead of silently storing it.
     with pytest.raises(sqlite3.IntegrityError):
         db.execute(
-            "INSERT INTO readings (site_id, device_id, seq, ts_ms, received_ms, voltage_v,"
-            " current_a, power_w, temperature_c) VALUES ('cairo', 'main', 1, 'noon', 0, 1, 1, 1, 1)"
+            "INSERT INTO readings (site_id, device_id, boot_id, seq, ts_ms, received_ms, voltage_v,"
+            " current_a, power_w, temperature_c)"
+            " VALUES ('cairo', 'main', ?, 1, 'noon', 0, 1, 1, 1, 1)",
+            (BOOT,),
         )
 
 
@@ -194,20 +203,46 @@ def test_readings_columns_match_the_sensor_sample(db: sqlite3.Connection) -> Non
 def test_a_reading_without_power_is_refused(db: sqlite3.Connection) -> None:
     with pytest.raises(sqlite3.IntegrityError):
         db.execute(
-            "INSERT INTO readings (site_id, device_id, seq, ts_ms, received_ms, voltage_v,"
-            " current_a, temperature_c) VALUES ('cairo', 'main', 1, ?, ?, 18.2, 5.1, 41.5)",
-            (T0, T0),
+            "INSERT INTO readings (site_id, device_id, boot_id, seq, ts_ms, received_ms, voltage_v,"
+            " current_a, temperature_c) VALUES ('cairo', 'main', ?, 1, ?, ?, 18.2, 5.1, 41.5)",
+            (BOOT, T0, T0),
         )
 
 
 # Verifier (FR-VER-02, FR-VER-05)
 
 
-def test_a_sequence_number_is_stored_once_per_device(db: sqlite3.Connection) -> None:
+def test_a_sequence_number_is_stored_once_per_device_and_boot(db: sqlite3.Connection) -> None:
+    # C1: `seq` restarts at 1 on every boot, so uniqueness is per (site, device, boot, seq).
     add_reading(db, 7)
     add_reading(db, 7, device="reference")  # other device, same seq: fine
+    add_reading(db, 7, boot_id="fedcba9876543210")  # same device after a reboot: fine
     with pytest.raises(sqlite3.IntegrityError):
         add_reading(db, 7)
+
+
+def test_a_reading_needs_its_boot_id(db: sqlite3.Connection) -> None:
+    with pytest.raises(sqlite3.IntegrityError):
+        db.execute(
+            "INSERT INTO readings (site_id, device_id, seq, ts_ms, received_ms, voltage_v,"
+            " current_a, power_w, temperature_c)"
+            " VALUES ('cairo', 'main', 1, ?, ?, 18.2, 5.1, 92.82, 41.5)",
+            (T0, T0),
+        )
+
+
+@pytest.mark.parametrize(
+    "boot_id", ["0123456789ABCDEF", "0123456789abcde", "0123456789abcdefa", "g" * 16]
+)
+def test_boot_id_is_16_lowercase_hex_digits(db: sqlite3.Connection, boot_id: str) -> None:
+    with pytest.raises(sqlite3.IntegrityError):
+        add_reading(db, 1, boot_id=boot_id)
+
+
+def test_seq_starts_at_1(db: sqlite3.Connection) -> None:
+    add_reading(db, 1)
+    with pytest.raises(sqlite3.IntegrityError):
+        add_reading(db, 0)
 
 
 def test_quarantine_keeps_a_cause_and_a_hash_not_the_payload(db: sqlite3.Connection) -> None:
@@ -226,6 +261,34 @@ def test_quarantine_keeps_a_cause_and_a_hash_not_the_payload(db: sqlite3.Connect
                 " VALUES (?, ?, ?, 10)",
                 (T0, values["cause"], values["payload_sha256"]),
             )
+
+
+def spec_reject_reasons() -> list[str]:
+    """The reject reasons in the message spec's Verifier table, in order."""
+    text = MESSAGE_SPEC.read_text(encoding="utf-8")
+    section = text.split("## Verifier checks and reject reasons")[1].split("\n## ")[0]
+    reasons: list[str] = []
+    for row in re.findall(r"^\|[^|\n]+\|([^|\n]+)\|[^|\n]+\|$", section, flags=re.MULTILINE):
+        reasons += re.findall(r"`([a-z_]+)`", row)
+    return reasons
+
+
+def test_quarantine_causes_are_the_message_spec_reject_reasons() -> None:
+    # One name per reject from the Verifier to the store, the API and P2.2: the spec's reasons.
+    assert list(QUARANTINE_CAUSES) == spec_reject_reasons()
+    assert len(QUARANTINE_CAUSES) == 9
+
+
+def test_quarantine_accepts_exactly_its_causes(db: sqlite3.Connection) -> None:
+    insert = (
+        "INSERT INTO quarantine (received_ms, cause, payload_sha256, payload_size)"
+        " VALUES (?, ?, ?, 10)"
+    )
+    for cause in QUARANTINE_CAUSES:
+        db.execute(insert, (T0, cause, SHA))
+    for retired in ("old_sequence", "timestamp_out_of_window", "INTEGRITY_VIOLATION"):
+        with pytest.raises(sqlite3.IntegrityError):
+            db.execute(insert, (T0, retired, SHA))
 
 
 # Diagnoses: UNKNOWN allowed, JSON columns must be JSON.

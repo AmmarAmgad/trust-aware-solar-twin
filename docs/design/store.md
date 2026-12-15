@@ -25,7 +25,7 @@ P1.5 adds the code that writes and reads it.
 | Table | One row is | Written by | Read by | Rules the schema enforces |
 |---|---|---|---|---|
 | `devices` | a device identity (site, `main` or `reference`) | setup (P1.5) | everyone | `device_id` is `main` or `reference`; main and reference are separate rows (hard rule 3) |
-| `readings` | an accepted, verified reading | Verifier (P1.5) | twin, witness, API, federated, experiments | one row per `(site_id, device_id, seq)`, so a replay cannot be stored twice (FR-VER-02); only verified readings (FR-VER-05/06) |
+| `readings` | an accepted, verified reading | Verifier (P1.5) | twin, witness, API, federated, experiments | one row per `(site_id, device_id, boot_id, seq)`, so a replay cannot be stored twice (FR-VER-02); `seq` restarts each boot (C1); only verified readings (FR-VER-05/06) |
 | `quarantine` | a rejected message and its cause | Verifier (P1.5, P2.2) | API, experiments | cause from a fixed list; keeps the SHA-256 and size of the payload, **never the payload** (C12 never serves raw signed payloads); site and device may be unknown |
 | `trust_states` | a node's trust at one time (C9) | trust score (P3.4) | response, decisions, API | score 0–100; state `normal`, `suspect` or `isolated` |
 | `diagnoses` | a diagnosis of one window (C8) | classifier (P3.1–P3.3) | decisions, API, assistant | `cause` may be `unknown`; confidence 0–1; conformal set and top SHAP features as valid JSON |
@@ -38,14 +38,16 @@ P1.5 adds the code that writes and reads it.
 
 The SQL file is the reference for exact types and constraints; this is what each column means.
 
-**`readings`**: `seq` (the device's sequence number), `ts_ms` (the device's timestamp from the message),
+**`readings`**: `boot_id` (16 lowercase hex digits, random per device boot, C1), `seq` (the device's sequence
+number within that boot, from 1), `ts_ms` (the device's timestamp from the message),
 `received_ms` (the gateway's clock when it accepted the reading), `voltage_v`, `current_a`, `power_w` (the
 sensor's own power reading, for the V/I/P check), `temperature_c`: exactly `SensorSample`'s fields (C3; a test
 keeps the two in step).
 
 **`quarantine`**: `received_ms`, `site_id` and `device_id` (null when unknown), `cause`, `detail` (free text for
-humans), `payload_sha256`, `payload_size`. Causes: `malformed`, `unknown_device`, `bad_signature`,
-`old_sequence`, `timestamp_out_of_window`.
+humans), `payload_sha256`, `payload_size`. Causes are the message spec's reject reasons (C1), in check order:
+`malformed`, `wrong_topic`, `unknown_device`, `bad_signature`, `stale`, `future`, `replay`, `duplicate`,
+`sequence_gap` (`trusttwin.store.QUARANTINE_CAUSES`; a test keeps the code, the schema and the spec in step).
 
 **`trust_states`**: `ts_ms`, `score`, `state`.
 
@@ -98,7 +100,8 @@ erDiagram
     }
     readings {
         INTEGER id PK
-        INTEGER seq "unique per device"
+        TEXT boot_id "random per boot"
+        INTEGER seq "unique per device and boot"
         INTEGER ts_ms
         INTEGER received_ms
         REAL voltage_v
@@ -158,7 +161,7 @@ owner updates the schema, this document and the tests in the same PR, and bumps 
 
 | Part | Depends on | Owner |
 |---|---|---|
-| `readings` measurement columns; the `UNIQUE (site_id, device_id, seq)` rule | C1 measurement fields and what a device restart does to `seq` | P0.3 (draft), P1.1 |
+| `readings` measurement columns; `boot_id` and the `UNIQUE (site_id, device_id, boot_id, seq)` rule | C1 measurement fields and its restart-safe sequence rule | P0.3 (draft), P1.1 |
 | `quarantine.cause` values | the Verifier's reject causes | P1.5, P2.2 |
 | `diagnoses` columns | C8 diagnosis result | P3.1–P3.3 |
 | `response_actions.action` values | C10 response and approval API | P3.5 |

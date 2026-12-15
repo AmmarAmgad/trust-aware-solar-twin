@@ -15,23 +15,27 @@ CREATE TABLE IF NOT EXISTS devices (
 -- Accepted readings only (FR-VER-06). A rejected message never lands here (FR-VER-05).
 -- Measurement columns are SensorSample's fields (C3, tested) and are aligned with C1 (P0.3).
 -- power_w is what the sensor reported, kept so the V/I/P check (physics spec §8.4) can run.
+-- seq restarts at 1 on every boot (C1 sequence rule), so a reading is unique per boot_id and seq.
 CREATE TABLE IF NOT EXISTS readings (
     id            INTEGER PRIMARY KEY,
     site_id       TEXT    NOT NULL,
     device_id     TEXT    NOT NULL,
-    seq           INTEGER NOT NULL CHECK (seq >= 0),
+    boot_id       TEXT    NOT NULL CHECK (   -- 16 lowercase hex digits, random per boot (C1)
+                      length(boot_id) = 16 AND boot_id NOT GLOB '*[^0-9a-f]*'),
+    seq           INTEGER NOT NULL CHECK (seq >= 1),
     ts_ms         INTEGER NOT NULL,          -- the device's timestamp, from the message
     received_ms   INTEGER NOT NULL,          -- the gateway's clock when it was accepted
     voltage_v     REAL    NOT NULL,
     current_a     REAL    NOT NULL,
     power_w       REAL    NOT NULL,          -- the sensor's own power reading (Q12)
     temperature_c REAL    NOT NULL,
-    UNIQUE (site_id, device_id, seq),        -- a replay cannot be stored twice (FR-VER-02)
+    UNIQUE (site_id, device_id, boot_id, seq),  -- a replay cannot be stored twice (FR-VER-02)
     FOREIGN KEY (site_id, device_id) REFERENCES devices (site_id, device_id)
 ) STRICT;
 CREATE INDEX IF NOT EXISTS readings_by_device_time ON readings (site_id, device_id, ts_ms);
 
 -- Rejected messages with their cause (FR-VER-05). The device may be unknown, so no foreign key.
+-- Causes are the message spec's reject reasons (C1), kept equal to QUARANTINE_CAUSES (tested).
 -- Only a SHA-256 of the payload is kept: the API never serves raw signed payloads (C12).
 CREATE TABLE IF NOT EXISTS quarantine (
     id             INTEGER PRIMARY KEY,
@@ -39,8 +43,8 @@ CREATE TABLE IF NOT EXISTS quarantine (
     site_id        TEXT,
     device_id      TEXT,
     cause          TEXT    NOT NULL CHECK (cause IN (
-                       'malformed', 'unknown_device', 'bad_signature',
-                       'old_sequence', 'timestamp_out_of_window')),
+                       'malformed', 'wrong_topic', 'unknown_device', 'bad_signature',
+                       'stale', 'future', 'replay', 'duplicate', 'sequence_gap')),
     detail         TEXT,
     payload_sha256 TEXT    NOT NULL CHECK (
                        length(payload_sha256) = 64 AND payload_sha256 NOT GLOB '*[^0-9a-f]*'),
