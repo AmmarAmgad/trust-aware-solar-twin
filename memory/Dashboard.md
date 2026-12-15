@@ -35,8 +35,8 @@ The one "where are we now" note. Keep it under a screen; link rather than copy. 
 - **Message format (P0.3):** C1 [`docs/message-spec.md`](../docs/message-spec.md) and C16
   [`broker/acl-policy.md`](../broker/acl-policy.md) are drafted: topic `twin/v1/{site_id}/{device_id}/reading`,
   HMAC-SHA256 over fixed-order lines, a per-boot `boot_id` with `seq` from 1, a 5 s `ts` window, and two test
-  vectors recomputed by [`scripts/message_vector.py`](../scripts/message_vector.py). Follow-up: the `readings`
-  unique key must gain `boot_id` (P0.7/P1.5).
+  vectors recomputed by [`scripts/message_vector.py`](../scripts/message_vector.py). The `readings` unique key
+  now includes `boot_id` (P1.5).
 - **Hardware simulation (P0.8, PR #44):** firmware, Wokwi and esp32sim in [`hardware/`](../hardware/README.md);
   the firmware reproduces both C1 vectors. Rules decided there for C1: a reading with a missing sensor is
   **skipped**, decimals round **half away from zero** (P1.1, P1.4 must match). Waiting on a teammate's fresh-clone
@@ -49,6 +49,10 @@ The one "where are we now" note. Keep it under a screen; link rather than copy. 
 - **Message signing (P1.1):** `trusttwin.common.message` signs, parses and verifies C1 (stateless; the ts window and
   replay stay in P1.5); rounds like the firmware (rule now in the spec); rejects raise `MessageError(reason)` only.
   `sim.py` verifies through it ([handoff](../docs/handoff/P1/P1.1.md)).
+- **Verifier and store (P1.5):** `Verifier.handle(topic, payload)` stores a reading or quarantines it with one of
+  the spec's nine reasons (hash and size only). Equal `seq` = `duplicate`; lower or a past boot = `replay`; **gaps
+  are accepted and reported, not rejected** (a proposal for C1's owner to write into the spec). Window from C14
+  `timestamp_window_s`. Read the store through `trusttwin.store.records` ([handoff](../docs/handoff/P1/P1.5.md)).
 - GitHub: repo `AmmarAmgad/trust-aware-solar-twin`, MIT license, going public (decision 0010); working branch `dev`
   ([[2026-11-30-dev-working-branch]]). Reviews optional ([0005](../docs/decisions/0005-no-required-pr-review.md)).
 
@@ -67,6 +71,7 @@ The one "where are we now" note. Keep it under a screen; link rather than copy. 
 
 ## Recent notes
 
+- [[2026-12-15-p1.5-verifier-and-store]]
 - [[2026-12-15-p1.1-message-signing]]
 - [[2026-12-15-p1.3-plant-simulator]]
 - [[2026-12-14-p0.3-message-format]]

@@ -73,3 +73,35 @@ stay in the Verifier (P1.5).
 - The firmware's own rounding table gives the same text in Python.
 
 Details are in the [handoff](../handoff/P1/P1.1.md).
+
+## Verifier and reading storage (P1.5)
+
+**What was built.** The gateway's first line of defence, the Verifier (`trusttwin.gateway.verifier`), and the
+code that writes and reads the reading store (`trusttwin.store.records`). Every incoming message is checked in a
+fixed order: it must parse as message format v1, arrive on its own device's topic, come from a device the
+experiment knows, carry a valid signature under that device's own key, have a timestamp within a configurable
+window of the gateway's clock, and not repeat or go back in its device's sequence. A message that passes is stored
+as a reading; anything else is written to the quarantine log with the reason, and only a SHA-256 fingerprint and
+the size of the payload, never the payload itself.
+
+**Why.** Every later layer (the twin, diagnosis, trust, decisions) works only on stored readings, so nothing
+unverified may reach them; the Verifier therefore fails closed. Four choices matter:
+- **The signature is checked before the time.** A message with a bad signature is rejected as forged even if it is
+  also old, so an attacker learns nothing about the time window from unsigned guesses.
+- **Sequence numbers restart at each boot.** A device draws a new random boot id when it starts, so the store keeps
+  readings unique per device, boot and sequence number, and a reboot is never mistaken for a replay; a message from
+  an earlier boot is.
+- **A gap is reported, not rejected.** When sequence numbers are skipped (a lost packet, or a failed publish on the
+  emulated boards), the next good reading is kept and the gap is reported, because rejecting it would throw away
+  real data. A repeated number is a duplicate; a lower one, a replay.
+- **The time window is a setting.** It comes from the experiment config (5 s by default), because experiment 12
+  compares a 5 s and a 30 s window on the same data.
+
+**Evidence.**
+- One test per reject reason, each checking that exactly one quarantine entry with the right reason is written and
+  no reading is stored: malformed, wrong topic, unknown device, bad signature, stale, future, replay and duplicate.
+- Both known-answer messages from the spec are accepted and stored with exactly their values.
+- Each check was removed in turn and the tests failed every time, so no check is untested.
+- A search of the whole database after a rejection finds no trace of the payload.
+
+Details, the exact sequence rule and the open points are in the [handoff](../handoff/P1/P1.5.md).
