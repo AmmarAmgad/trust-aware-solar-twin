@@ -1,6 +1,6 @@
 ---
 name: inbox
-description: Read and send dev-dashboard inbox messages between teammates (requests and notes kept on the repo's `inbox` branch). Use when someone says "check my inbox", "I got a notification", "read inbox message m-12", pastes a message that starts "Inbox request m-…", or says "send Tasbih a message", "notify Tasbih about…", "tell Ammar what I changed".
+description: Read and send dev-dashboard inbox messages between teammates (requests and notes kept on the repo's `inbox` branch), and hand review or gate findings to their owners. Use when someone says "check my inbox", "I got a notification", "read inbox message m-12", pastes a message that starts "Inbox request m-…", says "send Tasbih a message", "notify Tasbih about…", "tell Ammar what I changed", or "send these findings to their owners".
 ---
 
 # Inbox
@@ -47,6 +47,36 @@ uv run python scripts/plan_board.py inbox done m-12 --me <name>       # recipien
 2. **Show the draft and ask before sending.** It is pushed to the shared repo and is public like everything in it:
    nothing private in it.
 3. Send with `inbox send`, then say the message id.
+
+## "Hand findings to their owners" (after a review or a gate check)
+
+Used by `task-review` and `gate-check`, or when the user asks to pass a list of problems on.
+
+1. **Owner:** map each finding to the task whose code or doc must change (`plan_board.py show <id>` gives the
+   owner; a contract goes to the task that owns it). Several findings for one owner and task can share a message.
+2. **Re-check every claim against the code before drafting**: open the file, run the command. A message must say
+   what is wrong with evidence (path, command output, contract line), why it matters, what done means, and what to
+   read. Drop or rephrase anything that turns out not to hold.
+3. **Message or issue**, decided per finding, with the reason shown in the draft:
+   - **Inbox request** (the default): a clear fix inside one owned task.
+   - **GitHub issue**, linked from the message with `--issue <n>` when the task has an owner, when the finding
+     - needs more than one PR, or work from several people;
+     - needs a discussion before anyone fixes it;
+     - belongs to a later task **nobody owns yet** (a message needs a recipient; an issue waits for the owner);
+     - should be tracked publicly on the phase milestone.
+
+     An issue gets the phase label and milestone and the owner as assignee when there is one; it never gets a new
+     label (only the repo owner creates labels).
+4. **One approval for everything:** show every draft in one table, then the full text of each:
+
+   ```
+   | # | To | Task | Message / issue (why) | Title |
+   ```
+
+   The user answers once: "send all", or names the ones to change or drop. Nothing is sent and no issue is opened
+   before that answer (creating issues is outward-facing, AGENTS.md).
+5. Open the approved issues first (`gh issue create`), then send the messages with their `--issue`, and report the
+   message ids and issue links. They go into the review's record in the handoff (`task-review`, step 6).
 
 If it fails: the clone needs the `origin` remote and push rights. "Who resolved what" also needs `gh auth status`.
 Without `gh` the inbox still works, but "done by PR" waits.

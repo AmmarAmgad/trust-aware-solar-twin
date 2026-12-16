@@ -199,7 +199,7 @@ Before editing a folder, read its rules in [`.github/instructions/`](.github/ins
 
 Shared workflows live in [`.claude/skills/`](.claude/skills/README.md) and are mirrored to `.agents/skills/` for
 tools other than Claude Code. Use the one that matches the task: `dashboard` when someone asks to open the
-dashboard, `inbox` for messages between teammates ("check my inbox"), `task-start` when starting a task, `task-handoff` when finishing one, `experiment-run` for experiments,
+dashboard, `inbox` for messages between teammates ("check my inbox"), `task-start` when starting a task, `task-handoff` when finishing one, `task-review` when an owner reviews their merged task, `experiment-run` for experiments,
 `pr-ready` before a PR, `gate-check` before closing a phase. Skills are workflows; rules stay in this file. After
 editing a skill, run the sync script and commit both folders.
 

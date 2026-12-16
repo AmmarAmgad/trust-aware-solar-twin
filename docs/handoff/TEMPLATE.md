@@ -41,3 +41,6 @@ phase or later) that must know about it. Start each line with the ids it is for,
 `plan_board.py done` reads these ids and stores them on the board, so those tasks see "affected by" this one when
 they start (`plan_board.py show`, the dashboard) and before their PR. Only the bold lead counts; ids later in the
 line do not. Nothing to pass on? Write `- none`.
+
+<!-- After the task and its linked tasks have merged, its owner reviews it with the `task-review` skill, which
+appends a `## Review (<date>, <reviewer>)` section here. The gate check looks for it. -->

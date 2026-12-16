@@ -1,6 +1,6 @@
 # Shared agent skills
 
-21 project skills, committed so every student and every AI tool gets the same versions. A skill is a
+22 project skills, committed so every student and every AI tool gets the same versions. A skill is a
 **workflow** that activates when a task matches its `description`; permanent rules live in
 [`AGENTS.md`](../../AGENTS.md) and are never copied into a skill.
 
@@ -19,11 +19,12 @@ Never edit `.agents/skills/` by hand. Where third-party skills came from: [`THIR
 | Skill | Use when |
 |---|---|
 | `dashboard` | "Open the dashboard": update from `dev`, run the editable board, share board changes as a PR |
-| `inbox` | "Check my inbox", a pasted inbox message, "notify Tasbih about…": requests and notes between teammates |
+| `inbox` | "Check my inbox", a pasted inbox message, "notify Tasbih about…", handing findings to their owners |
 | `task-start` | Starting a task ("I'm starting P0.5"): board, input handoffs, contracts, plan, branch |
 | `experiment-run` | Adding or running an experiment, producing a table or figure, checking a reported number |
 | `task-handoff` | Finishing a task: handoff note, report section, `plan_board.py done`, one PR with all of it |
-| `gate-check` | "Are we ready for the gate?", "what's left this phase?"; prepares `docs/gates/P<n>.md` |
+| `task-review` | "Review my task P1.5": the owner's review after merge (decision 0013); fixes own findings, hands others theirs, records it in the handoff |
+| `gate-check` | "Are we ready for the gate?", "close the gate": items, owner reviews, then the gate record with approval per tick |
 | `pr-ready` | Right before opening or updating a PR |
 | `pr-review` | When someone asks for a review of a PR or branch (read-only; reviews are optional) |
 
