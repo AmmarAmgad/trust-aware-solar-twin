@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "messages": [
+    {
+      "id": "m-1",
+      "kind": "request",
+      "from": "Ammar",
+      "to": "Tasbih",
+      "task": "P1.5",
+      "issue": null,
+      "title": "Verifier forgets replay state after a gateway restart (SR-04)",
+      "body": "Found in the gate P0 review. When the gateway restarts, the P1.5 Verifier starts with no sequence state. A message held back for less than the time window and released just after the restart is accepted, even though a newer one from the same device was already accepted. SR-04 says that must never happen, \"including after the gateway or the device restarts\".\n\nIt also affects P1.8, which drives the emulated boards through restarts.\n\nWhat done means:\n- On start, the Verifier reloads each device's last accepted boot_id and seq from the store.\n- A message older than that is rejected after a restart, just as before one.\n- A test that fails before the fix and passes after: accept, restart the Verifier on the same store, replay the older message → rejected.\n\nRead: docs/threat-model.md (SR-04, and the gate review note in the \"Recheck against the message format\" section), docs/gates/P0.md (\"SR-04 gap\"), src/trusttwin/gateway/verifier.py, docs/message-spec.md.",
+      "sent": "2026-12-16T12:21:23Z",
+      "read": null,
+      "done": null,
+      "done_seen": null
+    }
+  ]
+}
