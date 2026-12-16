@@ -23,10 +23,12 @@ from trusttwin.common import DeviceIdentity, SensorSample
 from trusttwin.store import QUARANTINE_CAUSES, connect, create_schema
 from trusttwin.store.records import (
     QuarantineEntry,
+    SequenceHistory,
     StoredReading,
     quarantine,
     read_quarantine,
     read_readings,
+    read_sequence_history,
     register_device,
     store_reading,
 )
@@ -219,3 +221,21 @@ def test_writes_are_committed_for_other_connections(tmp_path) -> None:
     finally:
         reader.close()
         writer.close()
+
+
+# Sequence history (reloaded by the Verifier on start, SR-04)
+
+
+def test_a_device_with_no_readings_has_no_history(db: sqlite3.Connection) -> None:
+    assert read_sequence_history(db, MAIN) is None
+
+
+def test_history_is_the_reading_stored_last_and_the_other_boots(db: sqlite3.Connection) -> None:
+    other, newest = "aaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbb"
+    for r in (reading(7, boot_id=other), reading(41), reading(2, boot_id=newest)):
+        store_reading(db, r)
+    store_reading(db, reading(99, identity=REFERENCE))  # another device's numbers do not count
+    assert read_sequence_history(db, MAIN) == SequenceHistory(
+        boot_id=newest, seq=2, past_boots=frozenset({other, BOOT})
+    )
+    assert read_sequence_history(db, REFERENCE) == SequenceHistory(BOOT, 99, frozenset())
