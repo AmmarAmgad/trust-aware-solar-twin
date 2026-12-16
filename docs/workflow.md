@@ -15,7 +15,7 @@ built on the handoffs of [decision 0008](decisions/0008-tasks-and-handoffs.md).
 | Asseel | [@asseeltarek123](https://github.com/asseeltarek123) |
 | Tuqa | [@tuqamohamed5](https://github.com/tuqamohamed5) |
 | Tasbih | [@taspiihalazap](https://github.com/taspiihalazap) |
-| Mohamed | _invite pending_ |
+| Mohamed | [@muhammeedd1](https://github.com/muhammeedd1) |
 
 ## The model
 
