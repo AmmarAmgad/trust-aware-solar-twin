@@ -28,22 +28,25 @@ and sequence rule are the Verifier's.
 - a boot seen before that is not the current one: `replay`, whatever its `seq`.
 - a new boot: accepted as a reboot (its `ts` already passed the window); a first `seq` above 1
   reports the readings it missed.
-- the first message from a device since the gateway started: accepted with nothing reported, as its
-  history is unknown.
+- the first message from a device the store holds no reading of: accepted with nothing reported, as
+  its history is unknown.
 
-The state is in memory, so it starts empty after a gateway restart; the store's unique key still
-refuses a reading it already holds, which is quarantined as `duplicate`. Only an accepted and
-stored message moves the state, so a rejected one (a forgery with a huge `seq`) cannot lock out the
-real device.
+The state is kept in memory and **reloaded from the store when the Verifier starts** (SR-04, gate
+P0 review, inbox m-1): each device's current boot and `seq` are those of its reading stored last,
+and every other boot it has readings from is a past boot. So a message held back across a gateway
+restart is still a `replay`, and the boot stored last can still send late readings. The store's
+unique key also refuses a reading it already holds (`duplicate`). Only an accepted and stored
+message moves the state, so a rejected one (a forgery with a huge `seq`) cannot lock out the real
+device.
 
 **Late readings** (spec "Late readings", gate P0 review M2). A device resends what it buffered
 during a link loss with the original `ts`, which is older than the window. Such a reading is stored
 and marked `late` when it belongs to the device's **current** boot (one the Verifier accepted with a
 fresh `ts`, so a replay cannot open a boot in the past) and is at most `late_max_ms` old (default
 15 min); the sequence rule still applies, so a resent copy is `duplicate` or `replay`. Anything
-else older than the window is `stale`, including every old reading after a gateway restart, when no
-boot is current yet. A late reading moves the sequence state like any other, but is never used for
-the current trust state or a decision (NFR-SEC-08): its readers filter on `late`.
+else older than the window is `stale`, including every old reading of a device with nothing in the
+store, when no boot is current yet. A late reading moves the sequence state like any other, but is
+never used for the current trust state or a decision (NFR-SEC-08): its readers filter on `late`.
 
 **Publisher identity.** Until the broker has TLS (P2.1), the gateway cannot tell which client
 published a message, so `publisher` is optional and the topic alone is checked. Once P2.1 passes the
@@ -64,7 +67,14 @@ from decimal import Decimal
 from trusttwin.common import Clock, DeviceIdentity, KeyProvider, SensorSample
 from trusttwin.common.message import Message, MessageError, RejectReason, parse, verify
 from trusttwin.gateway.config import VerifierConfig
-from trusttwin.store.records import StoredReading, quarantine, register_device, store_reading
+from trusttwin.store.records import (
+    SequenceHistory,
+    StoredReading,
+    quarantine,
+    read_sequence_history,
+    register_device,
+    store_reading,
+)
 
 _TOPIC_PREFIX = ("twin", "v1")  # C16: twin/v1/{site_id}/{device_id}/reading
 _TOPIC_SUFFIX = "reading"
@@ -89,10 +99,10 @@ class Rejection:
 class _Sequence:
     """One device's sequence state: its current boot, last accepted `seq`, and its past boots."""
 
-    def __init__(self) -> None:
-        self.boot_id: str | None = None
-        self.seq = 0
-        self.past_boots: set[str] = set()
+    def __init__(self, history: SequenceHistory | None = None) -> None:
+        self.boot_id: str | None = history.boot_id if history else None
+        self.seq = history.seq if history else 0
+        self.past_boots: set[str] = set(history.past_boots) if history else set()
 
     def missed_before(self, message: Message) -> int:
         """How many readings were skipped before `message`; raises if it must be rejected."""
@@ -133,9 +143,14 @@ class Verifier:
         self._config = config
         self._clock = clock
         self._providers = _one_provider_per_device(providers, config)
-        self._sequences = {identity: _Sequence() for identity in config.known_devices}
         for identity in sorted(config.known_devices, key=str):
             register_device(conn, identity)
+        # Reload what was accepted before this start (SR-04): a gateway restart must not turn a
+        # held-back older message into "the first message from this device".
+        self._sequences = {
+            identity: _Sequence(read_sequence_history(conn, identity))
+            for identity in config.known_devices
+        }
 
     def handle(
         self, topic: str, payload: bytes, publisher: DeviceIdentity | None = None

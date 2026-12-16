@@ -171,6 +171,44 @@ def read_readings(
     ]
 
 
+@dataclass(frozen=True, slots=True)
+class SequenceHistory:
+    """What the store says about one device's sequence: its current boot and the boots before it.
+
+    The Verifier reloads this when it starts, so a gateway restart does not forget which messages
+    were already accepted (SR-04).
+    """
+
+    boot_id: str  # the boot of the reading stored last
+    seq: int  # that reading's `seq`, the highest of its boot
+    past_boots: frozenset[str]  # every other boot this device has readings from
+
+
+def read_sequence_history(
+    conn: sqlite3.Connection, identity: DeviceIdentity
+) -> SequenceHistory | None:
+    """The device's sequence state as the store holds it, or None if it has no readings.
+
+    "Last" is the reading stored last (highest row id), not the highest `ts` or `seq`: a reboot
+    starts again at `seq` 1, and a late reading carries an old `ts`. Within a boot the Verifier
+    stores only rising `seq`, so the last row of the current boot also has its highest `seq`.
+    """
+    last = conn.execute(
+        "SELECT boot_id, seq FROM readings WHERE site_id = ? AND device_id = ?"
+        " ORDER BY id DESC LIMIT 1",
+        (identity.site_id, identity.device_id),
+    ).fetchone()
+    if last is None:
+        return None
+    boot_id, seq = last
+    past = conn.execute(
+        "SELECT DISTINCT boot_id FROM readings"
+        " WHERE site_id = ? AND device_id = ? AND boot_id != ?",
+        (identity.site_id, identity.device_id, boot_id),
+    )
+    return SequenceHistory(boot_id, seq, frozenset(row[0] for row in past))
+
+
 def _stored(value: float) -> float | None:
     """A measurement as stored: NULL when the sensor could not give it (NaN or infinite, C3)."""
     return value if math.isfinite(value) else None
@@ -223,10 +261,12 @@ def _row_id(cur: sqlite3.Cursor) -> int:
 
 __all__ = [
     "QuarantineEntry",
+    "SequenceHistory",
     "StoredReading",
     "quarantine",
     "read_quarantine",
     "read_readings",
+    "read_sequence_history",
     "register_device",
     "store_reading",
 ]

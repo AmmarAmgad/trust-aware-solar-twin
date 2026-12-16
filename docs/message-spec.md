@@ -142,15 +142,17 @@ The store must never confuse a reading from a new boot with a replayed old one, 
 | same `boot_id`, lower `seq` | **`replay`** |
 | a `boot_id` seen before that is not the current one | **`replay`** |
 | a new `boot_id` | accepted, provided `ts` is fresh (see timestamp rule; a new boot is never late): a legitimate reboot; a first `seq` above 1 reports `seq - 1` missed |
-| the first message from a device since the gateway started | accepted; nothing reported (history unknown) |
+| the first message from a device the store holds no reading of | accepted; nothing reported (history unknown) |
 
 - **Gaps are detected, not rejected.** `seq` rises "by at least 1", and the firmware uses up a `seq` when a publish
   fails, so a lost packet must not get the next good reading thrown away. `sequence_gap` stays in the reason list
   but is **not raised in v1**.
 - `ts` freshness is what stops an old boot's payload from being replayed after a reboot; `seq` stops replays within
   a boot.
-- The state is in memory. After a gateway restart, a reading already in the store is refused by the store's unique
-  key `(site_id, device_id, boot_id, seq)` (C4) and quarantined as `duplicate`.
+- The state survives a gateway restart (SR-04): the Verifier keeps it in memory and **reloads it from the store when
+  it starts**. A device's current boot and `seq` are those of its reading stored last, and every other boot it has
+  readings from is a past boot. So a message held back across a restart is still a `replay`. The store's unique key
+  `(site_id, device_id, boot_id, seq)` (C4) also refuses a reading it already holds (`duplicate`).
 
 These meanings were settled with the P1.5 Verifier (15 Dec 2026), which implements them.
 
@@ -174,8 +176,9 @@ A device keeps the readings it could not send during a link loss and resends the
 **accepted and stored marked `late`** when all of these hold; otherwise it is `stale`:
 
 - its `boot_id` is the device's **current** boot, one the Verifier has already accepted with a fresh `ts`. A boot is
-  only ever opened by a fresh reading, so a captured old message cannot start a boot in the past, and after a gateway
-  restart, when no boot is current yet, nothing can be late;
+  only ever opened by a fresh reading, so a captured old message cannot start a boot in the past. The current boot is
+  reloaded from the store after a gateway restart (see the sequence rule), so a device's buffered readings are
+  still late, not lost; a device with nothing in the store has no current boot, and nothing of it can be late;
 - it is at most `late_max_ms` old: `now_ms - ts <= late_max_ms`, configurable (`late_max_s` in C14), default
   **15 min** and never less than the window;
 - it passes the sequence rule: a higher `seq` than the last accepted one. A resent copy of a reading already stored is

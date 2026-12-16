@@ -11,10 +11,11 @@ task owner (15 Dec 2026), where the spec leaves it open:
 - a `boot_id` seen before that is not the current one: `replay`;
 - a new `boot_id`: accepted as a reboot (its `ts` already passed the window); if it does not
   start at 1, the missing readings are reported;
-- the first message from a device since the gateway started: accepted, nothing reported, since its
-  history is unknown.
+- the first message from a device the store holds no reading of: accepted, nothing reported, since
+  its history is unknown.
 
-State is kept per device, so main and reference never affect each other.
+State is kept per device, so main and reference never affect each other, and is reloaded from the
+store when the Verifier starts, so a gateway restart forgets nothing (SR-04, inbox m-1).
 """
 
 from __future__ import annotations
@@ -182,16 +183,88 @@ def test_the_first_message_from_a_device_reports_nothing_missed(
     assert missed(send(verifier, main, 500)) == 0
 
 
+def restart(db: sqlite3.Connection, *providers: FakeKeyProvider) -> Verifier:
+    """A new Verifier on the same store: what the gateway builds when it starts again."""
+    return Verifier(db, CONFIG, providers, FixedClock(VECTOR_TS))
+
+
 def test_after_a_gateway_restart_a_stored_reading_is_a_duplicate(
     db: sqlite3.Connection, main: FakeKeyProvider, reference: FakeKeyProvider
 ) -> None:
-    # Sequence state is in memory; the store's unique key still refuses the same reading.
-    first = Verifier(db, CONFIG, [main, reference], FixedClock(VECTOR_TS))
+    first = restart(db, main, reference)
     send(first, main, 3)
-    restarted = Verifier(db, CONFIG, [main, reference], FixedClock(VECTOR_TS))
+    restarted = restart(db, main, reference)
     assert rejected(send(restarted, main, 3)) == "duplicate"
     assert len(read_readings(db, CAIRO_MAIN)) == 1
     assert [e.cause for e in read_quarantine(db)] == ["duplicate"]
+
+
+def test_a_held_back_message_released_after_a_gateway_restart_is_a_replay(
+    db: sqlite3.Connection, main: FakeKeyProvider, reference: FakeKeyProvider
+) -> None:
+    """SR-04 (gate P0 review): the attacker holds seq 2 back, lets seq 3 through, waits for a
+    gateway restart and releases seq 2 inside the time window. Before the Verifier reloaded its
+    state from the store, seq 2 was taken as the first message since the start and stored."""
+    held_back = signed(main, seq=2, boot_id=BOOT_A, ts=VECTOR_TS + 2)
+    first = restart(db, main, reference)
+    send(first, main, 1)
+    send(first, main, 3)
+    restarted = restart(db, main, reference)
+    assert rejected(restarted.handle(topic(CAIRO_MAIN), held_back)) == "replay"
+    assert [r.seq for r in read_readings(db, CAIRO_MAIN)] == [1, 3]
+    assert [e.cause for e in read_quarantine(db)] == ["replay"]
+
+
+def test_an_old_boot_after_a_gateway_restart_is_a_replay(
+    db: sqlite3.Connection, main: FakeKeyProvider, reference: FakeKeyProvider
+) -> None:
+    # Boot A ended before the restart; a message of it that was never stored is still a replay.
+    first = restart(db, main, reference)
+    send(first, main, 10)
+    send(first, main, 1, boot_id=BOOT_B)
+    restarted = restart(db, main, reference)
+    assert rejected(send(restarted, main, 11)) == "replay"
+    assert missed(send(restarted, main, 2, boot_id=BOOT_B)) == 0  # the current boot goes on
+
+
+def test_after_a_gateway_restart_the_sequence_goes_on_where_it_stopped(
+    db: sqlite3.Connection, main: FakeKeyProvider, reference: FakeKeyProvider
+) -> None:
+    first = restart(db, main, reference)
+    send(first, main, 3)
+    restarted = restart(db, main, reference)
+    assert missed(send(restarted, main, 6)) == 2  # 4 and 5 were lost around the restart
+    assert missed(send(restarted, reference, 9)) == 0  # nothing stored for it: history unknown
+
+
+def test_the_reloaded_state_is_the_last_stored_reading_not_the_highest_ts(
+    db: sqlite3.Connection, main: FakeKeyProvider, reference: FakeKeyProvider
+) -> None:
+    # A reboot's first readings have a lower seq (and here a lower ts) than the old boot's last:
+    # the current boot is the one accepted last, whatever its numbers.
+    first = restart(db, main, reference)
+    send(first, main, 41)
+    send(first, main, 2, boot_id=BOOT_B)
+    restarted = restart(db, main, reference)
+    assert rejected(send(restarted, main, 2, boot_id=BOOT_B)) == "duplicate"
+    assert rejected(send(restarted, main, 42)) == "replay"
+    assert missed(send(restarted, main, 3, boot_id=BOOT_B)) == 0
+
+
+def test_a_restart_on_a_store_file_reloads_the_state(
+    tmp_path, main: FakeKeyProvider, reference: FakeKeyProvider
+) -> None:
+    # The real restart: a new process opens the same file with a new connection.
+    path = tmp_path / "store.sqlite"
+    conn = connect(path)
+    create_schema(conn)
+    send(restart(conn, main, reference), main, 5)
+    conn.close()
+    conn = connect(path)
+    try:
+        assert rejected(send(restart(conn, main, reference), main, 4)) == "replay"
+    finally:
+        conn.close()
 
 
 def test_sequence_is_checked_after_the_timestamp(

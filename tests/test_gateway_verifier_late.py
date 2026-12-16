@@ -110,12 +110,26 @@ def test_an_old_reading_from_a_new_boot_is_stale(
     assert reason(send(verifier, main, 1, VECTOR_TS + MINUTE, boot_id=OTHER_BOOT)) == "stale"
 
 
-def test_after_a_gateway_restart_no_reading_can_be_late(
+def test_with_nothing_stored_no_reading_can_be_late(
     db: sqlite3.Connection, main: FakeKeyProvider, clock: FixedClock
 ) -> None:
+    # No boot of this device was ever accepted, so none is current: an old reading is stale.
     clock.now = VECTOR_TS + 5 * MINUTE
     restarted = Verifier(db, CONFIG, [main, throwaway_provider(CAIRO_REFERENCE)], clock)
     assert reason(send(restarted, main, 7, VECTOR_TS)) == "stale"
+
+
+def test_after_a_gateway_restart_the_stored_boot_can_still_send_late_readings(
+    db: sqlite3.Connection, main: FakeKeyProvider, verifier: Verifier, clock: FixedClock
+) -> None:
+    # The boot was opened by a fresh reading before the restart and reloaded from the store, so
+    # what the device buffered while the gateway was down is late, not lost. Another boot is not.
+    send(verifier, main, 1, VECTOR_TS)
+    clock.now = VECTOR_TS + 5 * MINUTE
+    restarted = Verifier(db, CONFIG, [main, throwaway_provider(CAIRO_REFERENCE)], clock)
+    result = send(restarted, main, 2, VECTOR_TS + MINUTE)
+    assert isinstance(result, Accepted) and result.reading.late
+    assert reason(send(restarted, main, 1, VECTOR_TS + MINUTE, boot_id=OTHER_BOOT)) == "stale"
 
 
 def test_a_resent_copy_is_still_a_duplicate_or_replay(
