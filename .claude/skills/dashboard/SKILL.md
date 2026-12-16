@@ -1,6 +1,6 @@
 ---
 name: dashboard
-description: Open the editable dev dashboard on this laptop, up to date with dev, and share the board changes made in it as a small PR. Use when someone says "open the dashboard", "run the dashboard", "show the board", "dashboard", "share my board changes", "publish the board" or "stop the dashboard" or "restart the dashboard".
+description: Open the editable dev dashboard on this laptop, up to date with dev, and share the board changes made in it as a small PR. Use when someone says "open the dashboard", "run the dashboard", "show the board", "dashboard", "share my board changes", "publish the board", "restart the dashboard" or "stop the dashboard".
 ---
 
 # Dev dashboard
