@@ -42,6 +42,20 @@
       "read": null,
       "done": null,
       "done_seen": null
+    },
+    {
+      "id": "m-4",
+      "kind": "request",
+      "from": "Ammar",
+      "to": "Tuqa",
+      "task": "P1.4",
+      "issue": null,
+      "title": "Run the device broker test in CI, and bring the P1.4 handoff up to date",
+      "body": "F7: tests/test_devices_integration.py skips when no MQTT broker is running. The main CI job starts none, so on every PR the only real test of the devices against Mosquitto is skipped and nobody notices. The hardware workflow already starts Mosquitto (.github/workflows/hardware.yml, the apt-get install mosquitto step). Do the same in .github/workflows/ci.yml, so the test runs on every PR, and check in the PR's CI log that it ran.\n\nHandoff: docs/handoff/P1/P1.4.md still says a missing value is skipped. Since the P0 review it is sent as an empty signed value (SR-27), and readings resent after a link loss are stored as late for up to 15 minutes (#61). Update it to match the current message spec.\n\nRead: docs/gates/P0.md (\"Open points\", F7), docs/message-spec.md, .github/workflows/hardware.yml.",
+      "sent": "2026-12-16T12:21:37Z",
+      "read": null,
+      "done": null,
+      "done_seen": null
     }
   ]
 }
