@@ -48,11 +48,35 @@ h1,h2,h3{font-family:var(--head);margin:0;letter-spacing:-.01em}
 .nav a.on .n{color:var(--ok)}
 .nav .grp{font-family:var(--mono);font-size:10px;font-weight:700;letter-spacing:.12em;color:var(--dim);padding:12px 10px 4px;text-transform:uppercase}
 .side .foot{padding:12px 16px 16px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:6px}
-.main{margin-left:var(--side);padding:22px 26px 80px;display:flex;flex-direction:column;gap:20px;max-width:calc(1500px + var(--side))}
+.side{transition:width .22s ease,transform .22s ease}
+.side-ctl{margin-left:auto;display:flex;gap:4px}
+.side-ctl .btn{min-height:28px;width:28px;padding:0;font-size:13px}
+.nav a .l{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* narrow: icons-only rail */
+body.side-mini{--side:66px}
+body.side-mini .side .brand{flex-direction:column;padding:14px 8px;gap:8px}
+body.side-mini .side .brand > div:not(.logo):not(.side-ctl),body.side-mini .me,body.side-mini .foot,body.side-mini .nav .grp,body.side-mini .nav a .l,body.side-mini .nav a .c{display:none}
+body.side-mini .side-ctl{margin:0;flex-direction:column}
+body.side-mini .nav a{justify-content:center;padding:9px 0}
+body.side-mini .nav a .n{width:auto;font-size:12px}
+/* hidden: no sidebar, a menu button at the page top brings it back */
+body.side-hidden .side{transform:translateX(-100%)}
+body.side-hidden .main{margin-left:0;padding-left:78px}
+.side-open{position:absolute;top:16px;left:18px;z-index:14;width:42px;height:42px;padding:0;border-radius:12px;display:none}
+body.side-hidden .side-open{display:grid;place-items:center}
+.side-bg{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:14;display:none}
+.main{margin-left:var(--side);padding:22px 26px 80px;display:flex;flex-direction:column;gap:20px;max-width:calc(1500px + var(--side));transition:margin-left .22s ease}
 .mtop{display:none}
 @media (max-width:1000px){
-  .side{transform:translateX(-100%);transition:transform .2s}
-  .side.open{transform:none;box-shadow:0 0 0 100vmax rgba(0,0,0,.6)}
+  body.side-mini,body.side-hidden{--side:256px}
+  body.side-mini .side .brand{flex-direction:row;padding:18px 16px 14px}
+  body.side-mini .side .brand > div:not(.logo):not(.side-ctl),body.side-mini .me,body.side-mini .foot,body.side-mini .nav .grp,body.side-mini .nav a .l,body.side-mini .nav a .c{display:revert}
+  body.side-mini .nav a{justify-content:flex-start;padding:9px 10px}
+  body.side-hidden .main{padding-left:14px}
+  .side-open,body.side-hidden .side-open,.side-ctl [data-side=mini],.side-ctl [data-side=full]{display:none}
+  .side{transform:translateX(-100%)}
+  .side.open,body.side-hidden .side.open{transform:none}
+  .side.open ~ .side-bg{display:block}
   .main{margin-left:0;padding:14px 14px 60px}
   .mtop{display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:12;background:#000;padding:10px 0;border-bottom:1px solid var(--line)}
 }
@@ -224,9 +248,15 @@ tr.is-done td{background:rgba(61,220,132,.03)}
 .card:hover{transform:translateY(-2px);border-left-color:color-mix(in srgb,var(--tc) 65%,#fff);box-shadow:0 8px 22px -14px var(--tc)}
 .card.hl{transform:none}
 /* ---------- inbox ---------- */
-.ibell{position:fixed;top:16px;right:22px;z-index:15;width:42px;height:42px;padding:0;border-radius:12px;display:grid;place-items:center;background:var(--panel);box-shadow:0 6px 20px rgba(0,0,0,.45)}
+.ibell{position:absolute;top:16px;right:22px;z-index:13;width:42px;height:42px;padding:0;border-radius:12px;display:grid;place-items:center;background:var(--panel);box-shadow:0 6px 20px rgba(0,0,0,.45)}
 .ibell svg{width:19px;height:19px}
 .ibell .badge{position:absolute;top:-6px;right:-6px;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:var(--blocked);color:#000;font:800 11px var(--mono);display:grid;place-items:center}
+.ipop{position:absolute;top:66px;right:22px;z-index:25;width:min(440px,calc(100vw - 24px));max-height:min(72vh,640px);overflow-y:auto;background:#070707;border:1px solid var(--line2);border-radius:14px;box-shadow:0 18px 50px rgba(0,0,0,.6);padding:16px;display:flex;flex-direction:column;gap:12px;transform-origin:calc(100% - 20px) -8px;opacity:0;transform:translateY(-8px) scale(.96);visibility:hidden;transition:opacity .18s ease,transform .18s ease,visibility 0s linear .18s}
+.ipop.open{opacity:1;transform:none;visibility:visible;transition:opacity .18s ease,transform .18s ease,visibility 0s}
+.ipop::before{content:"";position:absolute;top:-7px;right:16px;width:12px;height:12px;background:#070707;border-left:1px solid var(--line2);border-top:1px solid var(--line2);transform:rotate(45deg)}
+.ipop .sec-head h2{font-size:17px}
+.ipop .msg{padding:12px}
+.ipop .msg h3{font-size:14.5px}
 .itabs{display:flex;gap:6px}
 .itabs button[aria-pressed=true]{border-color:var(--ok);color:var(--ok)}
 .msg{border:1px solid var(--line2);border-radius:12px;padding:14px;background:var(--panel);display:flex;flex-direction:column;gap:8px}
@@ -240,16 +270,18 @@ tr.is-done td{background:rgba(61,220,132,.03)}
 .st-done{color:var(--ok);border-color:rgba(61,220,132,.4)}
 .k-note{color:var(--cyan);border-color:rgba(77,208,225,.35)}
 .inbox-note{padding:18px;border:1px dashed var(--line2);border-radius:12px;color:var(--muted)}
-@media (max-width:900px){.ibell{top:8px;right:12px;width:38px;height:38px}}
+@media (max-width:1000px){.ibell{top:8px;right:12px;width:38px;height:38px}.ipop{top:56px;right:12px}.ipop::before{right:13px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}html{scroll-behavior:auto}}
 </style>
 </head>
 <body>
 <aside class="side" id="side" aria-label="Navigation"></aside>
+<div class="side-bg" id="sideBg" aria-hidden="true"></div>
+<button class="btn side-open" id="sideOpen" aria-label="Show the sidebar" title="Show the sidebar">☰</button>
 <main class="main" id="app"></main>
 <div class="drawer-bg" id="drawerBg"></div>
 <aside class="drawer" id="drawer" aria-label="Task details"></aside>
-<aside class="drawer" id="inbox" aria-label="Inbox"></aside>
+<section class="ipop" id="inbox" role="dialog" aria-label="Inbox"></section>
 <button class="btn ibell" id="inboxBtn" aria-haspopup="dialog" aria-label="Inbox"></button>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
@@ -268,6 +300,18 @@ const ORDER = { doing: 0, ready: 1, blocked: 2, done: 3 };
 const RO = 'disabled title="Read-only: run the board server to edit"';
 
 let byId, me = localStorage.getItem("st-me") || "";
+// Sidebar on wide screens: full, mini (icons only) or hidden; remembered on this browser.
+let sideMode = ["full", "mini", "hidden"].includes(localStorage.getItem("st-side")) ? localStorage.getItem("st-side") : "full";
+const narrow = () => matchMedia("(max-width:1000px)").matches;
+function setSide(mode) {
+  if (narrow()) { closeSide(); return; }
+  sideMode = mode;
+  localStorage.setItem("st-side", mode);
+  document.body.classList.toggle("side-mini", mode === "mini");
+  document.body.classList.toggle("side-hidden", mode === "hidden");
+  renderSide();
+}
+function closeSide() { $("#side").classList.remove("open"); }
 // Inbox: messages between teammates, kept on the repo's `inbox` branch and read through the local
 // board server (plan_board.py serve). The online copy never asks for them: it only says who it is for.
 const LOCAL = ["localhost", "127.0.0.1"].includes(location.hostname);
@@ -546,13 +590,16 @@ const LINKS = [["Plan", "docs/plan.md"], ["Workflow", "docs/workflow.md"], ["Sup
 function renderSide() {
   const counts = { mine: me ? PLAN.tasks.filter((t) => t.owner === me && t.status !== "done").length : "", ready: PLAN.tasks.filter((t) => state(t) === "ready").length, table: PLAN.tasks.length, contracts: PLAN.contracts.length };
   $("#side").innerHTML = `
-    <div class="brand"><div class="logo" aria-hidden="true">ST</div><div><b>Solar Trust Twin</b><small>dev dashboard</small></div></div>
+    <div class="brand"><div class="logo" aria-hidden="true">ST</div><div><b>Solar Trust Twin</b><small>dev dashboard</small></div>
+      <div class="side-ctl">${sideMode === "mini"
+        ? `<button class="btn" data-side="full" aria-label="Expand the sidebar" title="Expand">»</button>`
+        : `<button class="btn" data-side="mini" aria-label="Shrink the sidebar" title="Shrink">«</button>`}<button class="btn" data-side="hidden" aria-label="Close the sidebar" title="Close">✕</button></div></div>
     <div class="me">
       <label for="meSel">I am</label>
       <select id="meSel"><option value="">— pick your name —</option>${PLAN.meta.team.map((m) => `<option ${m === me ? "selected" : ""}>${esc(m)}</option>`).join("")}</select>
       <div class="mode ${LIVE ? "live" : "ro"}" title="${LIVE ? "Changes are written to docs/dashboard/plan-data.js" : "Read-only copy: run the board server on your laptop to edit"}"><i></i>${LIVE ? "LIVE · editing on" : `READ-ONLY · ${location.protocol === "file:" ? "file" : "online"} view`}</div>
     </div>
-    <nav class="nav"><span class="nav-mark still" aria-hidden="true" style="transform:translateY(${markTop}px);height:${markH}px;opacity:${markH ? 1 : 0}"></span>${NAV.map(([g, items]) => `<div class="grp">${g}</div>` + items.map(([id, label]) => `<a href="#${id}" data-nav="${id}" class="${id === curNav ? "on" : ""}"><span class="n">${NUM[id]}</span>${label}<span class="c">${counts[id] ?? ""}</span></a>`).join("")).join("")}</nav>
+    <nav class="nav"><span class="nav-mark still" aria-hidden="true" style="transform:translateY(${markTop}px);height:${markH}px;opacity:${markH ? 1 : 0}"></span>${NAV.map(([g, items]) => `<div class="grp">${g}</div>` + items.map(([id, label]) => `<a href="#${id}" data-nav="${id}" title="${label}" class="${id === curNav ? "on" : ""}"><span class="n">${NUM[id]}</span><span class="l">${label}</span><span class="c">${counts[id] ?? ""}</span></a>`).join("")).join("")}</nav>
     <div class="foot">
       ${LINKS.map(([label, path]) => `<a class="btn sm" href="${esc(url(path))}" target="_blank" rel="noopener">${label} ↗</a>`).join("")}
       <a class="btn sm" href="${esc(PLAN.meta.repo)}" target="_blank" rel="noopener">Repo ↗</a>
@@ -971,10 +1018,9 @@ function openInbox() {
   inboxOpen = true;
   renderInbox();
   $("#inbox").classList.add("open");
-  $("#drawerBg").classList.add("open");
-  $("#closeInbox").focus();
+  $("#inboxBtn").setAttribute("aria-expanded", "true");
 }
-function closeInbox() { inboxOpen = false; $("#inbox").classList.remove("open"); if (!openId) $("#drawerBg").classList.remove("open"); }
+function closeInbox() { inboxOpen = false; $("#inbox").classList.remove("open"); $("#inboxBtn").setAttribute("aria-expanded", "false"); }
 async function fetchInbox() {
   if (!LOCAL || !me) { renderBell(); return; }
   try {
@@ -1050,9 +1096,15 @@ function spy() {
 /* ---------------- events ---------------- */
 document.addEventListener("click", (e) => {
   const nav = e.target.closest("[data-nav]");
-  if (nav) { e.preventDefault(); goTo(nav.dataset.nav); $("#side").classList.remove("open"); return; }
+  // Decide "outside the inbox" before any handler re-renders it (a re-rendered target is detached).
+  if (inboxOpen && !e.target.closest("#inbox, #inboxBtn")) closeInbox();
+  if (nav) { e.preventDefault(); goTo(nav.dataset.nav); closeSide(); return; }
   if (e.target.closest("#menuBtn")) { $("#side").classList.toggle("open"); return; }
-  if (e.target.closest("#inboxBtn")) { openInbox(); return; }
+  if (e.target.id === "sideBg") { closeSide(); return; }
+  if (e.target.closest("#sideOpen")) { setSide("full"); return; }
+  const sd = e.target.closest("[data-side]");
+  if (sd) { setSide(sd.dataset.side); return; }
+  if (e.target.closest("#inboxBtn")) { inboxOpen ? closeInbox() : openInbox(); return; }
   if (e.target.closest("#closeInbox")) { closeInbox(); return; }
   const it = e.target.closest("[data-itab]");
   if (it) { inboxTab = it.dataset.itab; renderInbox(); return; }
@@ -1074,7 +1126,7 @@ document.addEventListener("click", (e) => {
   if (op) { closeInbox(); openTask(op.dataset.open); }
 });
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") { closeDrawer(); closeInbox(); $("#side").classList.remove("open"); }
+  if (e.key === "Escape") { closeDrawer(); closeInbox(); closeSide(); }
   if ((e.key === "Enter" || e.key === " ") && e.target.matches("[data-open]:not(button)")) { e.preventDefault(); openTask(e.target.dataset.open); }
 });
 document.addEventListener("input", (e) => {
@@ -1097,6 +1149,8 @@ if (document.fonts) document.fonts.ready.then(() => requestAnimationFrame(drawEd
 renderSide();
 render();
 // The board server only listens on this laptop, so the online copy (GitHub Pages) never asks for it.
+document.body.classList.toggle("side-mini", sideMode === "mini");
+document.body.classList.toggle("side-hidden", sideMode === "hidden");
 renderBell();
 if (LOCAL) { poll(); setInterval(poll, 4000); fetchInbox(); setInterval(fetchInbox, 60000); }
 })();
