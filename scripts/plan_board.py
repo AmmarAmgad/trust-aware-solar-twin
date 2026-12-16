@@ -14,7 +14,7 @@ a student uses the dashboard or tells an agent:
     uv run python scripts/plan_board.py check              # plan valid, plan-tasks.md in sync
     uv run python scripts/plan_board.py export             # regenerate docs/plan-tasks.md
     uv run python scripts/plan_board.py inbox              # your messages: received and sent
-    uv run python scripts/plan_board.py inbox read 71      # one message and the files it names
+    uv run python scripts/plan_board.py inbox read m-12    # one message and the files it names
 
 The data file is JSON wrapped as `window.PLAN = {...};` so the dashboard also opens straight
 from disk (file://) in read-only mode. Changes are local until committed: put the board change
