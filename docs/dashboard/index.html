@@ -296,7 +296,6 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const CLI = "uv run python scripts/plan_board.py";
 const MEMBER_COLORS = ["#3ddc84", "#4da3ff", "#ffb02e", "#ff6ec7", "#b07cff", "#2fd4d4", "#ff8a3d", "#ff5c6c"];
 const ST = { done: "DONE", doing: "IN PROGRESS", ready: "READY", blocked: "BLOCKED" };
-const ORDER = { doing: 0, ready: 1, blocked: 2, done: 3 };
 const RO = 'disabled title="Read-only: run the board server to edit"';
 
 let byId, me = localStorage.getItem("st-me") || "";
@@ -423,7 +422,7 @@ function pulse(el) {
 function snap() {
   if (RM) return null;
   const at = new Map();
-  ["mine", "team", "ready"].forEach((sec) => document.querySelectorAll(`#${sec} .card[data-open]`).forEach((c) => {
+  ["mine", "team"].forEach((sec) => document.querySelectorAll(`#${sec} .card[data-open]`).forEach((c) => {
     const r = c.getBoundingClientRect();
     at.set(`${sec}:${c.dataset.open}`, [r.left + scrollX, r.top + scrollY]);
   }));
@@ -451,7 +450,7 @@ function play(before) {
   if (!seenFlow) revealObs.observe($("#flowGrid"));
 
   // Moved task cards glide from where they were; new ones fade in.
-  if (before) ["mine", "team", "ready"].forEach((sec) => document.querySelectorAll(`#${sec} .card[data-open]`).forEach((c) => {
+  if (before) ["mine", "team"].forEach((sec) => document.querySelectorAll(`#${sec} .card[data-open]`).forEach((c) => {
     const was = before.get(`${sec}:${c.dataset.open}`), r = c.getBoundingClientRect();
     if (!was) { c.animate([{ opacity: 0, transform: "scale(.94)" }, { opacity: 1, transform: "none" }], { duration: 420, easing: EASE }); return; }
     const dx = was[0] - (r.left + scrollX), dy = was[1] - (r.top + scrollY);
@@ -580,7 +579,7 @@ async function copy(text) {
 
 /* ---------------- sidebar ---------------- */
 const NAV = [
-  ["Plan", [["overview", "Overview"], ["mine", "My tasks"], ["team", "Team board"], ["ready", "Ready to pick up"]]],
+  ["Plan", [["overview", "Overview"], ["mine", "My tasks"], ["team", "Team board"]]],
   ["Structure", [["flow", "Phase flow"], ["features", "Required features"], ["table", "Dependency table"], ["contracts", "Contracts"], ["gates", "Phase gates"]]],
   ["Help", [["quickstart", "Team quick start"], ["howto", "How it works"]]],
 ];
@@ -588,7 +587,7 @@ const NAV = [
 const NUM = Object.fromEntries(NAV.flatMap(([, items]) => items).map(([id], i) => [id, String(i + 1).padStart(2, "0")]));
 const LINKS = [["Plan", "docs/plan.md"], ["Workflow", "docs/workflow.md"], ["Supervisor summary", "docs/references/supervisor-summary-updated-2026-12-08.pdf"], ["Decisions", "docs/decisions/README.md"]];
 function renderSide() {
-  const counts = { mine: me ? PLAN.tasks.filter((t) => t.owner === me && t.status !== "done").length : "", ready: PLAN.tasks.filter((t) => state(t) === "ready").length, table: PLAN.tasks.length, contracts: PLAN.contracts.length };
+  const counts = { mine: me ? PLAN.tasks.filter((t) => t.owner === me && t.status !== "done").length : "", table: PLAN.tasks.length, contracts: PLAN.contracts.length };
   $("#side").innerHTML = `
     <div class="brand"><div class="logo" aria-hidden="true">ST</div><div><b>Solar Trust Twin</b><small>dev dashboard</small></div>
       <div class="side-ctl">${sideMode === "mini"
@@ -634,10 +633,9 @@ function render() {
       <div class="kpi" data-rise="0" style="--c:var(--ok)"><div class="tag">Overall</div><div class="v">${num("kpi-pct", pct)}%</div><div class="bar" style="margin-top:8px">${fill("kpi-pct-bar", pct)}</div></div>
       <div class="kpi" data-rise="1" style="--c:var(--ok)"><div class="tag">Current phase</div><div class="v">${cur.id}</div><div class="s">${esc(cur.name)}</div></div>
       <div class="kpi" data-rise="2" style="--c:var(--ok)"><div class="tag">Done</div><div class="v">${num("kpi-done", counts.done)}<span class="s"> / ${all.length}</span></div><div class="s">tasks finished</div></div>
-      <div class="kpi" data-rise="3" style="--c:var(--doing)"><div class="tag">In progress</div><div class="v">${num("kpi-doing", counts.doing)}</div><div class="s">being worked on</div></div>
-      <div class="kpi" data-rise="4" style="--c:var(--ready)"><div class="tag">Ready</div><div class="v">${num("kpi-ready", counts.ready)}</div><div class="s">all inputs done</div></div>
-      <div class="kpi" data-rise="5" style="--c:var(--blocked)"><div class="tag">Blocked</div><div class="v">${num("kpi-blocked", counts.blocked)}</div><div class="s">waiting on inputs</div></div>
-      <div class="kpi" data-rise="6" style="--c:var(--cyan)"><div class="tag">Assigned</div><div class="v">${num("kpi-assigned", assigned)}<span class="s"> / ${all.length}</span></div><div class="s">contracts frozen ${frozen}/${PLAN.contracts.length} · gates ${gatesPassed}/${PLAN.phases.length}</div></div>
+      <div class="kpi" data-rise="3" style="--c:var(--ready)"><div class="tag">Ready</div><div class="v">${num("kpi-ready", counts.ready)}</div><div class="s">all inputs done</div></div>
+      <div class="kpi" data-rise="4" style="--c:var(--blocked)"><div class="tag">Blocked</div><div class="v">${num("kpi-blocked", counts.blocked)}</div><div class="s">waiting on inputs</div></div>
+      <div class="kpi" data-rise="5" style="--c:var(--cyan)"><div class="tag">Assigned</div><div class="v">${num("kpi-assigned", assigned)}<span class="s"> / ${all.length}</span></div><div class="s">contracts frozen ${frozen}/${PLAN.contracts.length} · gates ${gatesPassed}/${PLAN.phases.length}</div></div>
     </div>
     ${renderNow()}
     <div class="panel">
@@ -656,11 +654,6 @@ function render() {
   <section class="panel" id="team">
     <div class="sec-head"><h2><span>${NUM.team}</span>Team board</h2><span class="tag">Who owns what · pick tasks with the owner dropdown</span></div>
     <div class="team">${renderLanes()}</div>
-  </section>
-
-  <section class="panel" id="ready">
-    <div class="sec-head"><h2><span>${NUM.ready}</span>Ready to pick up</h2><span class="tag">Every earlier-phase input is done · one per person per phase · read its input handoffs, start</span></div>
-    <div class="grid-cards">${all.filter((t) => state(t) === "ready").map((t) => taskCard(t, { owner: true })).join("") || `<div class="empty">Nothing ready. Finish an in-progress task to unlock the next ones.</div>`}</div>
   </section>
 
   <section class="panel" id="flow">
@@ -791,28 +784,22 @@ function taskCard(t, { owner = false, acts = true } = {}) {
 }
 
 function renderMine() {
-  const head = `<div class="sec-head"><h2><span>${NUM.mine}</span>My tasks</h2><span class="tag">${me ? `${esc(me)} · what you own and what you can take next` : "Pick your name in the sidebar"}</span></div>`;
-  if (!me) return head + `<div class="empty">Choose who you are in the sidebar (“I am”). Your tasks, and the ones you can take next, show up here.</div>`;
-  const mine = PLAN.tasks.filter((t) => t.owner === me).sort((a, b) => ORDER[state(a)] - ORDER[state(b)]);
-  // One task per person per phase: hide phases where this person already has a task.
-  const busy = new Set(mine.map((t) => phaseOf(t.id)));
-  const next = PLAN.tasks.filter((t) => !t.owner && state(t) === "ready" && !busy.has(phaseOf(t.id)));
+  const head = `<div class="sec-head"><h2><span>${NUM.mine}</span>My tasks</h2><span class="tag">${me ? `${esc(me)} · the tasks you own` : "Pick your name in the sidebar"}</span></div>`;
+  if (!me) return head + `<div class="empty">Choose who you are in the sidebar (“I am”). Your tasks show up here.</div>`;
+  // Phase order (P0.1, P0.2 … P1.1 …), never by status, so a person's tasks read like the plan.
+  const mine = PLAN.tasks.filter((t) => t.owner === me).sort((a, b) => byOrder(a.id, b.id));
   return head + `
-    <div class="mine-head">${avatar(me)}<span class="chip st-doing">${num("mine-doing", mine.filter((t) => state(t) === "doing").length)} in progress</span><span class="chip st-done">${num("mine-done", mine.filter((t) => t.status === "done").length)} done</span></div>
-    <div class="grid-cards">${mine.map((t) => taskCard(t)).join("") || `<div class="empty">You have no tasks yet. Take one from the list below.</div>`}</div>
-    <div class="tag" style="margin:18px 0 10px">Free and ready: take one</div>
-    <div class="grid-cards">${next.map((t) => `<div class="card" style="--tc:${tc(t)}" data-open="${t.id}" tabindex="0" role="button" aria-label="${t.id} ${esc(t.title)}">
-      <div class="r1"><span class="id">${t.id} ${issueTag(t)}</span>${stChip(t)}</div><div class="t">${esc(t.title)}</div>
-      <div class="acts"><button type="button" class="btn sm primary" data-take="${t.id}" ${LIVE ? "" : RO}>Take it</button><button type="button" class="btn sm" data-prompt="${t.id}">⧉ Copy prompt</button></div></div>`).join("") || `<div class="empty">No free ready task right now.</div>`}</div>`;
+    <div class="mine-head">${avatar(me)}<span class="chip st-done">${num("mine-done", mine.filter((t) => t.status === "done").length)} done</span></div>
+    <div class="grid-cards">${mine.map((t) => taskCard(t)).join("") || `<div class="empty">You have no tasks yet. Open a task (Overview strip, Phase flow or Dependency table) and press “Take it”.</div>`}</div>`;
 }
 
 function renderLanes() {
-  const lane = (name, tasks, extra) => `<div class="lane ${name && name === me ? "me-lane" : ""}" style="--mc:${mColor(name)}">
-    <div class="lh">${name ? avatar(name) : `<span class="who" style="color:var(--muted)">Unassigned · ready</span>`}<span class="cnt">${num(`lane-${name || "-"}`, tasks.filter((t) => t.status !== "done").length)} open</span></div>
+  const lane = (name, tasks, extra) => `<div class="lane ${name === me ? "me-lane" : ""}" style="--mc:${mColor(name)}">
+    <div class="lh">${avatar(name)}<span class="cnt">${num(`lane-${name}`, tasks.filter((t) => t.status !== "done").length)} open</span></div>
     ${tasks.map((t) => taskCard(t, { acts: false })).join("") || `<div class="empty" style="padding:10px">${extra}</div>`}</div>`;
-  const sorted = (xs) => xs.sort((a, b) => ORDER[state(a)] - ORDER[state(b)] || a.id.localeCompare(b.id, undefined, { numeric: true }));
-  return PLAN.meta.team.map((m) => lane(m, sorted(PLAN.tasks.filter((t) => t.owner === m)), "free: take a ready task")).join("")
-    + lane("", sorted(PLAN.tasks.filter((t) => !t.owner && state(t) === "ready")), "nothing free");
+  // Phase order (P0 first, then P1 …), whatever each task's status, so every lane reads like the plan.
+  const sorted = (xs) => xs.sort((a, b) => byOrder(a.id, b.id));
+  return PLAN.meta.team.map((m) => lane(m, sorted(PLAN.tasks.filter((t) => t.owner === m)), "no task yet")).join("");
 }
 
 function renderTable() {
