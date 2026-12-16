@@ -14,6 +14,20 @@
       "read": null,
       "done": null,
       "done_seen": null
+    },
+    {
+      "id": "m-2",
+      "kind": "request",
+      "from": "Ammar",
+      "to": "Tasbih",
+      "task": "P1.5",
+      "issue": null,
+      "title": "Evidence for SR-73 (database file permissions), and bring the P1.5 handoff up to date",
+      "body": "SR-73: \"Only the account that runs the system can write the database file.\" Nothing in the store sets the file's permissions today, so this has no evidence yet. Make the store create the file so only the owner can write it, and add a test that checks it. On Windows, file permissions work differently: make it work there or say clearly what the limit is. SR-74 is already enforced by the schema (#65), so it needs nothing.\n\nHandoff: docs/handoff/P1/P1.5.md was written before late readings and store version 4. Update it to match:\n- readings resent late are stored with late=1;\n- the schema is at version 4, with the approval and audit rules from #65;\n- a missing value is an empty signed value;\n- the reject reasons are stale / future.\n\nRead: docs/threat-model.md (SR-73), docs/gates/P0.md (\"Open points\"), docs/store.md, src/trusttwin/store/.",
+      "sent": "2026-12-16T12:21:28Z",
+      "read": null,
+      "done": null,
+      "done_seen": null
     }
   ]
 }
