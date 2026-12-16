@@ -15,6 +15,15 @@ P1.5 adds the code that writes and reads it.
 - **Tables are `STRICT`**: a value of the wrong type is refused, not converted.
 - **Foreign keys are on.** Always open the store with `trusttwin.store.connect()`; SQLite turns them off for every
   new connection otherwise.
+- **Only the account that runs the system can write the file** (threat model SR-73, NFR-SEC-32). `connect()`
+  creates the file owner-only before SQLite opens it, and tightens a file that already exists: mode 0600 on
+  POSIX (SQLite gives its journal the same mode); on Windows a protected access list whose one entry gives the
+  file's owner full control (SDDL `D:P(A;;FA;;;OW)`), read back to check it took. `connect()` fails rather than
+  open a file it cannot make owner-only ([`files.py`](../../src/trusttwin/store/files.py),
+  [`tests/test_store_file_permissions.py`](../../tests/test_store_file_permissions.py)). Limits: an administrator
+  (root) can always take the file over; on Windows the journal written during a transaction gets the folder's
+  access list, so keep the store in a folder only this account can write (the default under the user's profile,
+  for example `data/` in a clone there).
 - **The schema enforces the safety rules itself**, so a bug in one task's code cannot store a row that breaks a hard
   rule. Each rule has a test.
 - **Version** in `PRAGMA user_version` (now 4). Code refuses a store from a newer schema, and one from an older

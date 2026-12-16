@@ -132,7 +132,7 @@ assistant and the experiment runner (§5) have theirs too. "Runs on" names the m
 | Mosquitto broker | Broker | `broker/` | Gateway laptop, mosquitto process | Every device and firmware node, the Verifier, the Attacker client, Autonomous response, Decisions: energy scheduler (load commands out to the main node) | MQTT; localhost only until P2.1, then a self-signed CA, mutual TLS and per-topic ACLs (C16) | P2.1 |
 | Verifier | Verifier + quarantine | `trusttwin.gateway` | Gateway laptop, gateway process | Mosquitto broker (subscribes); Quarantine log; Reading store; Trust score + gate | MQTT in; one KeyProvider (C2) per device identity; in-process calls out. Notes the connection each message came over, so a reject counts against a node only if it came over that node's own connection (NFR-SEC-17, D-03) | P1.5, P2.2 |
 | Quarantine log | Verifier + quarantine | `trusttwin.gateway` (decides); `trusttwin.store.records` (writes and reads) | Gateway laptop, gateway process; rows in the SQLite file | Verifier (writes); API (reads) | Rejected message with its cause, stored in the reading store (C4) | P1.5, P2.2 |
-| Reading store | API + dashboard | `trusttwin.store` (schema and connection; `records` writes and reads readings and quarantine); file under `data/` | Gateway laptop, one SQLite file | Gateway components (write and read); API (reads; records approvals and users); Federated learning (read); Experiment runner (read) | SQLite tables (C4, [`design/store.md`](design/store.md)); the `approvals` table carries key-rotation approvals from the API to Autonomous response | P0.7, P1.5 |
+| Reading store | API + dashboard | `trusttwin.store` (schema and connection; `records` writes and reads readings and quarantine; `files` keeps the file owner-only, SR-73); file under `data/` | Gateway laptop, one SQLite file | Gateway components (write and read); API (reads; records approvals and users); Federated learning (read); Experiment runner (read) | SQLite tables (C4, [`design/store.md`](design/store.md)); the `approvals` table carries key-rotation approvals from the API to Autonomous response | P0.7, P1.5 |
 | Digital twin | Digital twin + CUSUM | `trusttwin.gateway` | Gateway laptop, gateway process | Reading store; PVGIS weather; CUSUM; Soiling forecast | pvlib model of the main panel; residual per window (C6) | P1.6 |
 | CUSUM | Digital twin + CUSUM | `trusttwin.gateway` | Gateway laptop, gateway process | Digital twin (residual in); Classifier, Trust score + gate, Soiling forecast (evidence out) | In-process; evidence record (C6) | P2.6 |
 | Reference witness | Reference witness | `trusttwin.gateway` | Gateway laptop, gateway process | Reading store (main and reference readings of one site); Classifier; Trust score + gate | Isc-normalised comparison and V/I/P check (hard rule 8); evidence record (C6) | P2.5 |
@@ -260,7 +260,7 @@ flowchart LR
 | Component | Package / folder | First built in |
 |---|---|---|
 | Shared contracts: message format, signing, KeyProvider, Sensor, Clock, trust state and gate | `trusttwin.common` | P0.7, P1.1, P1.2 |
-| Reading store: schema, connection, reading and quarantine read/write (C4) | `trusttwin.store` | P0.7, P1.5 |
+| Reading store: schema, connection, owner-only file, reading and quarantine read/write (C4) | `trusttwin.store` | P0.7, P1.5 |
 | Plant simulator and fault injection | `trusttwin.simulator` | P1.3, P2.4 |
 | Virtual devices | `trusttwin.devices` | P1.4 |
 | Broker config, ACL policy and audit | `broker/` | P2.1 |
