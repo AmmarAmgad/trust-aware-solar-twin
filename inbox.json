@@ -28,6 +28,20 @@
       "read": null,
       "done": null,
       "done_seen": null
+    },
+    {
+      "id": "m-3",
+      "kind": "request",
+      "from": "Ammar",
+      "to": "Mohamed",
+      "task": "P1.3",
+      "issue": null,
+      "title": "Silence the pvlib/pandas deprecation warnings in the test run",
+      "body": "Every test run prints hundreds of warnings (166 from tests/test_simulator_run.py alone): \"Pandas4Warning: DatetimeIndex.dayofyear is deprecated\". They come from pvlib's own code (pvlib/clearsky.py, pvlib/tools.py) calling a pandas function that is being removed. They bury real warnings, and the simulator will break when pandas drops that function.\n\nWhat done means:\n- Check whether a newer pvlib release fixes it, and upgrade if so (uv add; commit pyproject.toml and uv.lock).\n- If not, filter exactly this warning from pvlib in the pytest settings, with a comment saying why and when to remove the filter. Don't use a blanket filter.\n- uv run pytest shows none of these warnings, and the simulator tests still pass.\n\nRead: docs/gates/P0.md (\"Open points\", F6), docs/handoff/P1/P1.3.md.",
+      "sent": "2026-12-16T12:21:33Z",
+      "read": null,
+      "done": null,
+      "done_seen": null
     }
   ]
 }
