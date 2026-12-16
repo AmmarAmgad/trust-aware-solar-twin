@@ -15,7 +15,7 @@ built on the handoffs of [decision 0008](decisions/0008-tasks-and-handoffs.md).
 | Asseel | [@asseeltarek123](https://github.com/asseeltarek123) |
 | Tuqa | [@tuqamohamed5](https://github.com/tuqamohamed5) |
 | Tasbih | [@taspiihalazap](https://github.com/taspiihalazap) |
-| Mohamed | _invite pending_ |
+| Mohamed | [@muhammeedd1](https://github.com/muhammeedd1) |
 
 ## The model
 
@@ -79,6 +79,28 @@ The dashboard prompt (**Copy prompt** on any task) gives your agent all of this 
 Each phase writes one chapter in [`report/`](report/README.md). Every task adds a short section: what was built,
 why, and the evidence (test, run or table). The gate checks the chapter is complete. In P5 the earlier chapters get
 the final numbers. In P6 the chapters are assembled into the final report (P6.8).
+
+## Inbox: handing work to a teammate
+
+Send work requests and notes through the **inbox** instead of a chat message, so they are tracked until done.
+
+- **What a message is:** from one teammate to another, either a **request** (something to do) or a **note** (for
+  information). It can name a task (`P1.5`) and an issue opened for it. Ask your agent: "notify Tasbih that P1.5
+  needs …", "tell Ammar what I changed". The agent shows you the draft before sending.
+- **Where it shows:** the icon at the top right of the local dashboard (`plan_board.py serve`), for whoever picks
+  that name in "I am". It has **Received** and **Sent**, a count of what is new, and on each message: **Copy for
+  Claude**, the **Issue** link if there is one, **Mark as read**, and **Mark done** for requests. The online
+  dashboard shows only that the inbox is for the project's developers.
+- **Working on a request:** press "Copy for Claude" and paste it to your agent to plan the fix. The copied text
+  ends with the line `Inbox: m-<n>`; put it in the PR's description. When that PR merges, the sender sees the
+  request **done**. A request finished without a PR is marked done by hand. Read marks are shared, so the sender
+  sees when you have read it.
+- **Where messages live:** `inbox.json` on the repo's `inbox` branch, never `dev` or `main`. The board tool reads
+  and writes it with git plumbing (your checked-out branch and files are not touched), so a message reaches
+  everyone within a minute with no PR and no email. The repo is public, so a message is as readable as any file
+  in it: nothing private.
+- **From a terminal:** `plan_board.py inbox`, `inbox read m-<n>`, `inbox send <name> …`, `inbox mark-read m-<n>`,
+  `inbox done m-<n>` (the `inbox` skill lists them).
 
 ## GitHub
 
