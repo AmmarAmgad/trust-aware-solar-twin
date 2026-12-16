@@ -296,7 +296,6 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const CLI = "uv run python scripts/plan_board.py";
 const MEMBER_COLORS = ["#3ddc84", "#4da3ff", "#ffb02e", "#ff6ec7", "#b07cff", "#2fd4d4", "#ff8a3d", "#ff5c6c"];
 const ST = { done: "DONE", doing: "IN PROGRESS", ready: "READY", blocked: "BLOCKED" };
-const ORDER = { doing: 0, ready: 1, blocked: 2, done: 3 };
 const RO = 'disabled title="Read-only: run the board server to edit"';
 
 let byId, me = localStorage.getItem("st-me") || "";
@@ -793,7 +792,8 @@ function taskCard(t, { owner = false, acts = true } = {}) {
 function renderMine() {
   const head = `<div class="sec-head"><h2><span>${NUM.mine}</span>My tasks</h2><span class="tag">${me ? `${esc(me)} · what you own and what you can take next` : "Pick your name in the sidebar"}</span></div>`;
   if (!me) return head + `<div class="empty">Choose who you are in the sidebar (“I am”). Your tasks, and the ones you can take next, show up here.</div>`;
-  const mine = PLAN.tasks.filter((t) => t.owner === me).sort((a, b) => ORDER[state(a)] - ORDER[state(b)]);
+  // Phase order (P0.1, P0.2 … P1.1 …), never by status, so a person's tasks read like the plan.
+  const mine = PLAN.tasks.filter((t) => t.owner === me).sort((a, b) => byOrder(a.id, b.id));
   // One task per person per phase: hide phases where this person already has a task.
   const busy = new Set(mine.map((t) => phaseOf(t.id)));
   const next = PLAN.tasks.filter((t) => !t.owner && state(t) === "ready" && !busy.has(phaseOf(t.id)));
@@ -810,7 +810,8 @@ function renderLanes() {
   const lane = (name, tasks, extra) => `<div class="lane ${name && name === me ? "me-lane" : ""}" style="--mc:${mColor(name)}">
     <div class="lh">${name ? avatar(name) : `<span class="who" style="color:var(--muted)">Unassigned · ready</span>`}<span class="cnt">${num(`lane-${name || "-"}`, tasks.filter((t) => t.status !== "done").length)} open</span></div>
     ${tasks.map((t) => taskCard(t, { acts: false })).join("") || `<div class="empty" style="padding:10px">${extra}</div>`}</div>`;
-  const sorted = (xs) => xs.sort((a, b) => ORDER[state(a)] - ORDER[state(b)] || a.id.localeCompare(b.id, undefined, { numeric: true }));
+  // Phase order (P0 first, then P1 …), whatever each task's status, so every lane reads like the plan.
+  const sorted = (xs) => xs.sort((a, b) => byOrder(a.id, b.id));
   return PLAN.meta.team.map((m) => lane(m, sorted(PLAN.tasks.filter((t) => t.owner === m)), "free: take a ready task")).join("")
     + lane("", sorted(PLAN.tasks.filter((t) => !t.owner && state(t) === "ready")), "nothing free");
 }
