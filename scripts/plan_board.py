@@ -39,12 +39,13 @@ owner reads those handoffs without anyone having to pass the message on.
 Every save also regenerates docs/plan-tasks.md, the readable Markdown view of the same data, so the
 written plan and the dashboard never disagree. CI runs `check` to catch a stale copy.
 
-The inbox (`inbox` commands, the bell on the local dashboard) hands work from one teammate to
-another. A message is a GitHub issue labelled `inbox` and assigned to its recipient, so it always
-has a link, GitHub emails the recipient too, and it is done when the PR that says `Closes #<n>`
-merges: nobody ticks it by hand. The repo is public, so a message is as public as any issue; the
-online dashboard shows only that the inbox is for the project's developers. Only messages sent by
-and to people in the team table of docs/workflow.md are shown.
+The inbox (`inbox` commands, the bell at the top right of the local dashboard) hands work and
+notes from one teammate to another instead of a chat message. Messages live in inbox.json on the
+`inbox` branch of the repo (never dev or main), so they reach every laptop within a minute with no
+PR and no email. A request is done when a merged PR says `Inbox: m-<n>` (or closes the request's
+issue), or when its recipient marks it done; read marks are shared, so the sender sees them. The
+repo is public, so a message is as readable as any file in it; the online dashboard shows only that
+the inbox is for the project's developers.
 """
 
 from __future__ import annotations
@@ -61,6 +62,7 @@ import sys
 import threading
 import time
 import webbrowser
+from collections.abc import Callable
 from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -521,26 +523,56 @@ def apply_update(plan: dict[str, Any], change: dict[str, Any], root: Path = ROOT
 # ---------------------------------------------------------------- inbox
 
 WORKFLOW_MD = ROOT / "docs" / "workflow.md"
-INBOX_LABEL = "inbox"
-INBOX_LIMIT = 200
+INBOX_REMOTE = "origin"
+INBOX_BRANCH = "inbox"
+INBOX_FILE = "inbox.json"
 INBOX_CACHE_S = 30.0
-INBOX_FIELDS = (
-    "number,title,body,author,assignees,state,stateReason,createdAt,closedAt,url,"
-    "closedByPullRequestsReferences"
-)
+INBOX_KINDS = ("request", "note")
 _HANDLE_ROW = re.compile(r"^\|\s*([A-Za-z]+)\s*\|\s*\[@([A-Za-z0-9-]+)\]")
-_TASK_TAG = re.compile(r"^\[(P\d+\.\d+)\]\s*")
-# Repo files a message points at (docs/gates/P0.md, src/.../verifier.py): listed by `inbox read`
+# The line a PR description carries to resolve a request: `Inbox: m-12` (or `Inbox: m-12, m-14`).
+_PR_LINE = re.compile(
+    r"^[ \t>*-]*Inbox:[ \t]*(m-\d+(?:[ \t,]+m-\d+)*)", re.IGNORECASE | re.MULTILINE
+)
+_MSG_ID = re.compile(r"m-\d+")
+# Repo files a message points at (docs/gates/P0.md, src/.../verifier.py): `inbox read` lists them
 # so the reader's agent opens them.
 _REPO_PATH = re.compile(
-    r"(?<![\w/.-])((?:docs|src|tests|scripts|hardware|experiments|broker|tasks|memory)"
-    r"/[\w./-]+\.\w+)"
+    r"(?<![\w/.-])((?:docs|src|tests|scripts|hardware|experiments|broker|tasks|memory)/[\w./-]+\.\w+)"
 )
 _URL = re.compile(r"https?://[^\s)>\]]+")
 
 
 class InboxError(RuntimeError):
-    """The inbox could not reach GitHub, or a message cannot be sent as asked."""
+    """The inbox could not be read or written, or a message cannot be sent as asked."""
+
+
+def _run(program: str, args: list[str], cwd: Path, stdin: str | None = None) -> str:
+    exe = shutil.which(program)
+    if exe is None:
+        raise InboxError(f"`{program}` is not installed, or not on PATH")
+    # Bytes, not text mode: on Windows text mode turns "\n" into "\r\n" on the way in, which
+    # would put a "\r" into the file name `git mktree` reads and CRLF into inbox.json.
+    done = subprocess.run(  # noqa: S603 - fixed program (git or gh), argument list, no shell
+        [exe, *args],
+        input=None if stdin is None else stdin.encode("utf-8"),
+        capture_output=True,
+        cwd=cwd,
+        check=False,
+    )
+    out = done.stdout.decode("utf-8", errors="replace")
+    if done.returncode != 0:
+        err = done.stderr.decode("utf-8", errors="replace").strip() or out.strip()
+        raise InboxError(f"{program} {args[0]} failed: {err}")
+    return out
+
+
+def _git(args: list[str], repo: Path, stdin: str | None = None) -> str:
+    return _run("git", args, repo, stdin)
+
+
+def _gh(args: list[str]) -> str:
+    """The GitHub CLI, only to read which PRs and issues resolved a request; tests replace it."""
+    return _run("gh", args, ROOT)
 
 
 def team_handles(team: list[str], path: Path = WORKFLOW_MD) -> dict[str, str]:
@@ -553,196 +585,306 @@ def team_handles(team: list[str], path: Path = WORKFLOW_MD) -> dict[str, str]:
     return handles
 
 
-def _gh(args: list[str], stdin: str | None = None) -> str:
-    """Run the GitHub CLI; tests replace this function. Only `gh` itself is ever run."""
-    gh = shutil.which("gh")
-    if gh is None:
-        raise InboxError(
-            "the GitHub CLI `gh` is not installed (https://cli.github.com), or not on PATH"
-        )
-    done = subprocess.run(  # noqa: S603 - fixed program, argument list, no shell
-        [gh, *args],
-        input=stdin,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        cwd=ROOT,
-        check=False,
-    )
-    if done.returncode != 0:
-        raise InboxError(f"gh {args[0]} failed: {done.stderr.strip() or done.stdout.strip()}")
-    return done.stdout
-
-
-def message_status(issue: dict[str, Any]) -> tuple[str, dict[str, Any] | None]:
-    """What happened to a message: open, in_review (a PR will close it), done (PR merged), closed.
-
-    A PR that says `Closes #<n>` is listed by GitHub while it is open and closes the issue when it
-    merges, so "done" never needs a tick.
-    """
-    prs = issue.get("closedByPullRequestsReferences") or []
-    pr = {"number": prs[-1]["number"], "url": prs[-1].get("url", "")} if prs else None
-    if issue.get("state") == "OPEN":
-        return ("in_review" if pr else "open"), pr
-    if pr and issue.get("stateReason") in (None, "", "COMPLETED"):
-        return "done", pr
-    return "closed", pr
-
-
-def to_message(issue: dict[str, Any], by_login: dict[str, str]) -> dict[str, Any] | None:
-    """An `inbox` issue as a message, or None if it is not between two teammates.
-
-    Anyone can open an issue on a public repo; a message counts only if a teammate sent it to a
-    teammate, so a stranger's issue never shows up in anyone's inbox.
-    """
-    sender = by_login.get((issue.get("author") or {}).get("login", "").lower())
-    to = [
-        by_login[a["login"].lower()]
-        for a in issue.get("assignees") or []
-        if a.get("login", "").lower() in by_login
-    ]
-    if not sender or not to:
-        return None
-    title = issue.get("title", "")
-    tag = _TASK_TAG.match(title)
-    status, pr = message_status(issue)
-    return {
-        "number": issue["number"],
-        "url": issue.get("url", ""),
-        "task": tag.group(1) if tag else None,
-        "title": title[tag.end() :] if tag else title,
-        "body": issue.get("body", ""),
-        "from": sender,
-        "to": to,
-        "created": issue.get("createdAt", ""),
-        "closed": issue.get("closedAt") or "",
-        "status": status,
-        "pr": pr,
-    }
-
-
-def fetch_messages(handles: dict[str, str]) -> list[dict[str, Any]]:
-    """Every message between teammates, newest first."""
-    out = _gh(
-        [
-            "issue",
-            "list",
-            "--label",
-            INBOX_LABEL,
-            "--state",
-            "all",
-            "--limit",
-            str(INBOX_LIMIT),
-            "--json",
-            INBOX_FIELDS,
-        ]
-    )
-    by_login = {login.lower(): name for name, login in handles.items()}
-    msgs = [m for m in (to_message(i, by_login) for i in json.loads(out or "[]")) if m]
-    return sorted(msgs, key=lambda m: m["number"], reverse=True)
-
-
-def inbox_for(messages: list[dict[str, Any]], me: str) -> dict[str, Any]:
-    return {
-        "me": me,
-        "received": [m for m in messages if me in m["to"]],
-        "sent": [m for m in messages if m["from"] == me],
-    }
-
-
 def whoami(handles: dict[str, str]) -> str:
-    """The team name of the GitHub account `gh` is logged in as."""
+    """The team name of the GitHub account `gh` is logged in as (the default sender)."""
     login = _gh(["api", "user", "--jq", ".login"]).strip().lower()
     for name, handle in handles.items():
         if handle.lower() == login:
             return name
-    raise InboxError(f"GitHub account {login!r} is not in the team table of docs/workflow.md")
+    raise InboxError(f"GitHub account {login!r} is not in the team table; pass --me <your name>")
 
 
-def send_message(
+# ---- storage: inbox.json on its own branch
+
+
+def _empty_box() -> dict[str, Any]:
+    return {"version": 1, "messages": []}
+
+
+def fetch_box(repo: Path = ROOT) -> tuple[dict[str, Any], str | None]:
+    """The latest inbox and the commit it came from (None before the first message).
+
+    The messages live in inbox.json on the `inbox` branch, not on dev: a message reaches its
+    reader the minute it is pushed, with no PR, and the working tree and the checked-out branch are
+    never touched (everything below is git plumbing).
+    """
+    ref = f"refs/remotes/{INBOX_REMOTE}/{INBOX_BRANCH}"
+    try:
+        _git(["fetch", "-q", INBOX_REMOTE, f"+refs/heads/{INBOX_BRANCH}:{ref}"], repo)
+    except InboxError as exc:
+        if "couldn't find remote ref" in str(exc).lower():
+            return _empty_box(), None
+        raise
+    head = _git(["rev-parse", ref], repo).strip()
+    box = json.loads(_git(["show", f"{head}:{INBOX_FILE}"], repo))
+    if not isinstance(box, dict) or not isinstance(box.get("messages"), list):
+        raise InboxError(f"{INBOX_FILE} on the {INBOX_BRANCH} branch is not an inbox")
+    return box, head
+
+
+def _commit_box(box: dict[str, Any], parent: str | None, repo: Path, summary: str) -> str:
+    text = json.dumps(box, indent=2, ensure_ascii=False) + "\n"
+    blob = _git(["hash-object", "-w", "--stdin"], repo, stdin=text).strip()
+    tree = _git(["mktree"], repo, stdin=f"100644 blob {blob}\t{INBOX_FILE}\n").strip()
+    return _git(
+        ["commit-tree", tree, "-m", summary, *(["-p", parent] if parent else [])], repo
+    ).strip()
+
+
+def change_box(
+    change: Callable[[dict[str, Any]], str], repo: Path = ROOT, tries: int = 3
+) -> dict[str, Any]:
+    """Apply `change` to the latest inbox and push it; return the new inbox.
+
+    `change` edits the inbox in place and returns the commit message. If a teammate pushed in
+    between, the push is refused (never forced): fetch again and re-apply, so no message is lost.
+    """
+    for _ in range(tries):
+        box, head = fetch_box(repo)
+        summary = change(box)
+        sha = _commit_box(box, head, repo, summary)
+        try:
+            _git(["push", "-q", INBOX_REMOTE, f"{sha}:refs/heads/{INBOX_BRANCH}"], repo)
+        except InboxError as exc:
+            if "rejected" in str(exc) or "fetch first" in str(exc):
+                continue
+            raise
+        _git(["update-ref", f"refs/remotes/{INBOX_REMOTE}/{INBOX_BRANCH}", sha], repo)
+        return box
+    raise InboxError("the inbox kept changing while saving; try again")
+
+
+# ---- messages
+
+
+def _now() -> str:
+    return dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _find(box: dict[str, Any], msg_id: str) -> dict[str, Any]:
+    for m in box["messages"]:
+        if m["id"] == msg_id:
+            return m
+    raise InboxError(f"no message {msg_id}")
+
+
+def add_message(
+    box: dict[str, Any],
     plan: dict[str, Any],
-    handles: dict[str, str],
+    sender: str,
     to: str,
     title: str,
     body: str,
+    kind: str = "request",
     task: str | None = None,
-) -> str:
-    """Open the message as an issue assigned to `to`; return its URL. Asks GitHub, so ask first."""
-    if to not in plan["meta"]["team"]:
-        raise InboxError(f"{to!r} is not on the team: {', '.join(plan['meta']['team'])}")
-    if to not in handles:
-        raise InboxError(f"no GitHub account for {to} in the team table of docs/workflow.md")
+    issue: int | None = None,
+    now: str | None = None,
+) -> dict[str, Any]:
+    """Append a message to the inbox (in place) and return it."""
+    team = plan["meta"]["team"]
+    for who in (sender, to):
+        if who not in team:
+            raise InboxError(f"{who!r} is not on the team: {', '.join(team)}")
+    if kind not in INBOX_KINDS:
+        raise InboxError(f"kind must be one of {', '.join(INBOX_KINDS)}")
     if task is not None:
-        get_task(plan, task)
+        task = get_task(plan, task)["id"]
+    if issue is not None and issue <= 0:
+        raise InboxError("an issue number is a positive number")
     if not title.strip() or not body.strip():
-        raise InboxError("a message needs a title and a body")
-    full = f"[{task}] {title.strip()}" if task else title.strip()
-    note = (
-        "\n\n---\n*Sent through the dev dashboard inbox. It is done when the PR that fixes it "
-        "says `Closes #<this issue>` and merges.*"
-    )
-    url = _gh(
-        [
-            "issue",
-            "create",
-            "--title",
-            full,
-            "--body-file",
-            "-",
-            "--label",
-            INBOX_LABEL,
-            "--assignee",
-            handles[to],
-        ],
-        stdin=body.rstrip() + note,
-    )
-    return url.strip().splitlines()[-1] if url.strip() else ""
-
-
-def read_message(number: int, handles: dict[str, str]) -> dict[str, Any]:
-    """One message with its comments and the repo files and links it names."""
-    issue = json.loads(
-        _gh(["issue", "view", str(number), "--json", INBOX_FIELDS + ",comments,labels"])
-    )
-    if INBOX_LABEL not in {lb.get("name") for lb in issue.get("labels") or []}:
-        raise InboxError(f"#{number} is not an inbox message (no `{INBOX_LABEL}` label)")
-    msg = to_message(issue, {login.lower(): name for name, login in handles.items()})
-    if msg is None:
-        raise InboxError(f"#{number} is not a message between teammates")
-    text = msg["body"] + "\n" + "\n".join(c.get("body", "") for c in issue.get("comments") or [])
-    msg["comments"] = [
-        {"author": (c.get("author") or {}).get("login", ""), "body": c.get("body", "")}
-        for c in issue.get("comments") or []
-    ]
-    msg["files"] = sorted({f for f in _REPO_PATH.findall(text) if (ROOT / f).exists()})
-    msg["links"] = sorted(set(_URL.findall(text)))
+        raise InboxError("a message needs a title and a text")
+    number = max((int(m["id"][2:]) for m in box["messages"]), default=0) + 1
+    msg = {
+        "id": f"m-{number}",
+        "kind": kind,
+        "from": sender,
+        "to": to,
+        "task": task,
+        "issue": issue,
+        "title": title.strip(),
+        "body": body.strip(),
+        "sent": now or _now(),
+        "read": None,
+        "done": None,
+        "done_seen": None,
+    }
+    box["messages"].append(msg)
     return msg
 
 
+def mark_read(box: dict[str, Any], msg_id: str, me: str, now: str | None = None) -> str:
+    """The recipient has read it; or the sender has seen that it was done."""
+    m = _find(box, msg_id)
+    if me == m["to"] and not m["read"]:
+        m["read"] = now or _now()
+    elif me == m["from"] and me != m["to"]:
+        m["done_seen"] = now or _now()
+    elif me not in (m["to"], m["from"]):
+        raise InboxError(f"{msg_id} is between {m['from']} and {m['to']}, not {me}")
+    return f"{me} read {msg_id}"
+
+
+def mark_done(box: dict[str, Any], msg_id: str, me: str, now: str | None = None) -> str:
+    """The recipient says a request is done without a PR (the PR line does it otherwise)."""
+    m = _find(box, msg_id)
+    if m["kind"] != "request":
+        raise InboxError(f"{msg_id} is a note: mark it read instead")
+    if me != m["to"]:
+        raise InboxError(f"only {m['to']}, who received {msg_id}, can mark it done")
+    m["done"] = {"by": me, "at": now or _now()}
+    m["read"] = m["read"] or m["done"]["at"]
+    return f"{me} marked {msg_id} done"
+
+
+def resolved_on_github(messages: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """Requests resolved by a merged PR: its description says `Inbox: m-12`, or it closed the
+    request's issue. Read from GitHub each time, never stored, so nobody has to tick anything."""
+    pending = [m for m in messages if m["kind"] == "request" and not m.get("done")]
+    if not pending:
+        return {}
+    found: dict[str, dict[str, Any]] = {}
+    prs = json.loads(
+        _gh(
+            [
+                "pr",
+                "list",
+                "--state",
+                "merged",
+                "--search",
+                "Inbox in:body",
+                "--limit",
+                "200",
+                "--json",
+                "number,url,body,mergedAt",
+            ]
+        )
+        or "[]"
+    )
+    for pr in prs:
+        for ids in _PR_LINE.findall(pr.get("body") or ""):
+            for msg_id in _MSG_ID.findall(ids):
+                found.setdefault(
+                    msg_id, {"pr": pr["number"], "url": pr["url"], "at": pr.get("mergedAt", "")}
+                )
+    issues = {m["issue"] for m in pending if m.get("issue")}
+    if issues:
+        closed = json.loads(
+            _gh(
+                [
+                    "issue",
+                    "list",
+                    "--state",
+                    "closed",
+                    "--limit",
+                    "200",
+                    "--json",
+                    "number,stateReason,closedAt,closedByPullRequestsReferences",
+                ]
+            )
+            or "[]"
+        )
+        by_issue = {i["number"]: i for i in closed if i["number"] in issues}
+        for m in pending:
+            i = by_issue.get(m.get("issue"))
+            prs_of = (i or {}).get("closedByPullRequestsReferences") or []
+            if i and prs_of and i.get("stateReason") in (None, "", "COMPLETED"):
+                found.setdefault(
+                    m["id"],
+                    {
+                        "pr": prs_of[-1]["number"],
+                        "url": prs_of[-1].get("url", ""),
+                        "at": i.get("closedAt", ""),
+                    },
+                )
+    return found
+
+
+def repo_url(repo: Path = ROOT) -> str:
+    """https://github.com/<owner>/<repo>, for issue links (from the origin remote)."""
+    url = _git(["remote", "get-url", INBOX_REMOTE], repo).strip()
+    url = re.sub(r"^git@github\.com:", "https://github.com/", url)
+    return url.removesuffix(".git")
+
+
+def copy_text(m: dict[str, Any], base_url: str) -> str:
+    """What the reader pastes to their agent: the whole request and how to close it."""
+    task = f", task {m['task']}" if m["task"] else ""
+    lines = [
+        f"Inbox {m['kind']} {m['id']} from {m['from']} to {m['to']}{task}:",
+        m["title"],
+        "",
+        m["body"],
+    ]
+    if m["issue"]:
+        lines += ["", f"GitHub issue: #{m['issue']} {base_url}/issues/{m['issue']}"]
+    if m["kind"] == "request":
+        lines += [
+            "",
+            "When the PR that resolves this is opened, put these lines in its description,",
+            f"so {m['from']} sees it done when the PR merges:",
+            f"Inbox: {m['id']}",
+        ]
+        if m["issue"]:
+            lines.append(f"Closes #{m['issue']}")
+    else:
+        lines += ["", "This is a note: no action is asked unless you decide one is needed."]
+    return "\n".join(lines)
+
+
+def inbox_for(
+    box: dict[str, Any], me: str, resolved: dict[str, dict[str, Any]], base_url: str = ""
+) -> dict[str, Any]:
+    """One teammate's inbox: received and sent, newest first, each with its state and `new` flag.
+
+    New means: a received message not yet read, or a sent request that got done and the sender has
+    not seen that yet.
+    """
+
+    def view(m: dict[str, Any]) -> dict[str, Any]:
+        v = dict(m)
+        if m["kind"] == "request" and not m.get("done") and m["id"] in resolved:
+            v["done"] = {"by": "pr", **resolved[m["id"]]}
+        v["issue_url"] = f"{base_url}/issues/{m['issue']}" if m["issue"] and base_url else ""
+        v["copy"] = copy_text(m, base_url)
+        return v
+
+    msgs = sorted(box["messages"], key=lambda m: int(m["id"][2:]), reverse=True)
+    received = [dict(view(m), new=not m["read"]) for m in msgs if m["to"] == me]
+    sent = []
+    for m in msgs:
+        if m["from"] != me:
+            continue
+        v = view(m)
+        sent.append(dict(v, new=bool(v["done"]) and not m["done_seen"] and m["to"] != me))
+    return {"me": me, "received": received, "sent": sent}
+
+
 class InboxCache:
-    """Messages fetched at most every INBOX_CACHE_S seconds, so every open dashboard tab polling
-    the local server does not each call GitHub."""
+    """The inbox and its GitHub resolutions, fetched at most every INBOX_CACHE_S seconds, so every
+    open dashboard tab polling the local server does not each call git and GitHub."""
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._at = -1e9
-        self._msgs: list[dict[str, Any]] = []
+        self._box: dict[str, Any] = _empty_box()
+        self._resolved: dict[str, dict[str, Any]] = {}
+        self.warning = ""
 
-    def get(self, handles: dict[str, str]) -> list[dict[str, Any]]:
+    def get(self, repo: Path) -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
         with self._lock:
             if time.monotonic() - self._at > INBOX_CACHE_S:
-                self._msgs = fetch_messages(handles)
+                self._box, _ = fetch_box(repo)
+                try:
+                    self._resolved, self.warning = resolved_on_github(self._box["messages"]), ""
+                except (InboxError, ValueError) as exc:
+                    # Without GitHub the inbox still works; only "done by PR" waits.
+                    self.warning = f"could not ask GitHub which PRs resolved requests: {exc}"
                 self._at = time.monotonic()
-            return self._msgs
+            return self._box, self._resolved
 
-
-STATUS_TEXT = {"open": "open", "in_review": "PR open", "done": "done", "closed": "closed"}
-
-
-def _message_line(m: dict[str, Any], who: str) -> str:
-    pr = f" (PR #{m['pr']['number']})" if m["pr"] else ""
-    task = f"[{m['task']}] " if m["task"] else ""
-    return f"  #{m['number']:<5} {STATUS_TEXT[m['status']] + pr:<20} {who:<14} {task}{m['title']}"
+    def forget(self) -> None:
+        with self._lock:
+            self._at = -1e9
 
 
 # ---------------------------------------------------------------- server
@@ -754,7 +896,6 @@ class BoardHandler(SimpleHTTPRequestHandler):
     data_file = DATA_FILE
     md_file: Path | None = PLAN_MD
     root = ROOT
-    workflow_md = WORKFLOW_MD
     inbox = InboxCache()
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
@@ -788,20 +929,21 @@ class BoardHandler(SimpleHTTPRequestHandler):
         super().do_GET()
 
     def _inbox(self, query: str) -> None:
-        """Messages for one teammate, read with this laptop's own `gh` login (read-only)."""
+        """One teammate's messages (read-only; uses this clone's git remote and `gh` login)."""
         me = dict(p.split("=", 1) for p in query.split("&") if "=" in p).get("me", "")
-        team = load_plan(self.data_file)["meta"]["team"]
-        if me not in team:
+        if me not in load_plan(self.data_file)["meta"]["team"]:
             self._json(HTTPStatus.BAD_REQUEST, {"error": "pick your name in the sidebar"})
             return
         try:
-            handles = team_handles(team, self.workflow_md)
-            self._json(HTTPStatus.OK, inbox_for(self.inbox.get(handles), me))
+            box, resolved = self.inbox.get(self.root)
+            view = inbox_for(box, me, resolved, repo_url(self.root))
         except (InboxError, ValueError) as exc:
             self._json(HTTPStatus.BAD_GATEWAY, {"error": str(exc)})
+            return
+        self._json(HTTPStatus.OK, {**view, "warning": self.inbox.warning})
 
     def do_POST(self) -> None:
-        if self.path != "/api/update":
+        if self.path not in ("/api/update", "/api/inbox/read", "/api/inbox/done"):
             self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
             return
         if not same_origin(self.headers.get("Origin"), self.headers.get("Host")):
@@ -814,6 +956,9 @@ class BoardHandler(SimpleHTTPRequestHandler):
         if not 0 < length <= MAX_BODY:
             self._json(HTTPStatus.BAD_REQUEST, {"error": "bad body size"})
             return
+        if self.path.startswith("/api/inbox/"):
+            self._inbox_mark(self.path.rsplit("/", 1)[1], self.rfile.read(length))
+            return
         try:
             change = json.loads(self.rfile.read(length))
             plan = load_plan(self.data_file)
@@ -823,6 +968,24 @@ class BoardHandler(SimpleHTTPRequestHandler):
             self._json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
             return
         self._json(HTTPStatus.OK, plan)
+
+    def _inbox_mark(self, action: str, raw: bytes) -> None:
+        """Mark a message read or done for the teammate picked in the sidebar, and push it."""
+        try:
+            req = json.loads(raw)
+            me, msg_id = str(req["me"]), str(req["id"])
+            if me not in load_plan(self.data_file)["meta"]["team"]:
+                raise InboxError(f"{me!r} is not on the team")
+            mark = mark_read if action == "read" else mark_done
+            change_box(lambda box: mark(box, msg_id, me), self.root)
+        except (KeyError, TypeError, ValueError) as exc:
+            self._json(HTTPStatus.BAD_REQUEST, {"error": f"bad request: {exc}"})
+            return
+        except InboxError as exc:
+            self._json(HTTPStatus.CONFLICT, {"error": str(exc)})
+            return
+        self.inbox.forget()
+        self._json(HTTPStatus.OK, {"ok": True})
 
 
 def same_origin(origin: str | None, host: str | None) -> bool:
@@ -949,15 +1112,19 @@ def main(argv: list[str] | None = None) -> int:
     g.add_argument("phase")
     g.add_argument("item", type=int)
     g.add_argument("--undo", action="store_true")
-    ib = sub.add_parser(
-        "inbox", help="messages to and from teammates (GitHub issues labelled inbox)"
+    ib = sub.add_parser("inbox", help="messages to and from teammates (the inbox branch)")
+    ib.add_argument(
+        "action", nargs="?", default="list", choices=("list", "read", "send", "mark-read", "done")
     )
-    ib.add_argument("action", nargs="?", default="list", choices=("list", "read", "send"))
-    ib.add_argument("target", nargs="?", help="read: issue number; send: teammate's name")
+    ib.add_argument("target", nargs="?", help="send: teammate's name; others: message id (m-12)")
     ib.add_argument("--me", help="your team name (default: the account gh is logged in as)")
-    ib.add_argument("--title", help="send: one line saying what is needed")
+    ib.add_argument("--title", help="send: one line saying what it is about")
     ib.add_argument("--body-file", help="send: file with the message, or - for standard input")
-    ib.add_argument("--task", help="send: the task the message is about, for example P1.5")
+    ib.add_argument("--task", help="send: the task it is about, for example P1.5")
+    ib.add_argument("--issue", type=int, help="send: a GitHub issue opened for it")
+    ib.add_argument(
+        "--note", action="store_true", help="send: a note (no action asked), not a request"
+    )
     c = sub.add_parser("contract", help="set a contract draft or frozen")
     c.add_argument("contract")
     c.add_argument("status", choices=("draft", "frozen"))
@@ -1037,8 +1204,19 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
+def _msg_state(m: dict[str, Any]) -> str:
+    if m["kind"] == "note":
+        return "note, read" if m["read"] else "note, unread"
+    if m["done"]:
+        return f"done (PR #{m['done']['pr']})" if m["done"]["by"] == "pr" else "done (by hand)"
+    return "read" if m["read"] else "unread"
+
+
 def _inbox_cli(plan: dict[str, Any], args: argparse.Namespace) -> int:
-    handles = team_handles(plan["meta"]["team"], WORKFLOW_MD)
+    team = plan["meta"]["team"]
+    me = args.me or whoami(team_handles(team, WORKFLOW_MD))
+    if me not in team:
+        raise InboxError(f"{me!r} is not on the team: {', '.join(team)}")
     if args.action == "send":
         if not (args.target and args.title and args.body_file):
             raise InboxError("send needs: inbox send <name> --title ... --body-file <file or ->")
@@ -1047,36 +1225,63 @@ def _inbox_cli(plan: dict[str, Any], args: argparse.Namespace) -> int:
             if args.body_file == "-"
             else Path(args.body_file).read_text(encoding="utf-8")
         )
-        print(f"sent: {send_message(plan, handles, args.target, args.title, body, args.task)}")
+        kind = "note" if args.note else "request"
+        sent: dict[str, Any] = {}
+
+        def add(box: dict[str, Any]) -> str:
+            sent.update(
+                add_message(
+                    box, plan, me, args.target, args.title, body, kind, args.task, args.issue
+                )
+            )
+            return f"{me} -> {args.target}: {sent['id']} {sent['title']}"
+
+        change_box(add, ROOT)
+        print(f"sent {sent['id']} to {args.target}; it shows in their dashboard inbox")
         return 0
+    if args.action in ("read", "mark-read", "done"):
+        if not (args.target and _MSG_ID.fullmatch(args.target)):
+            raise InboxError(f"{args.action} needs a message id, for example m-12")
+    if args.action == "mark-read":
+        change_box(lambda box: mark_read(box, args.target, me), ROOT)
+        print(f"{args.target} marked read")
+        return 0
+    if args.action == "done":
+        change_box(lambda box: mark_done(box, args.target, me), ROOT)
+        print(f"{args.target} marked done")
+        return 0
+    box, _ = fetch_box(ROOT)
+    try:
+        resolved, warning = resolved_on_github(box["messages"]), ""
+    except (InboxError, ValueError) as exc:
+        resolved, warning = {}, f"(could not ask GitHub which PRs resolved requests: {exc})"
+    view = inbox_for(box, me, resolved, repo_url(ROOT))
     if args.action == "read":
-        if not (args.target and args.target.lstrip("#").isdigit()):
-            raise InboxError("read needs an issue number: inbox read 71")
-        m = read_message(int(args.target.lstrip("#")), handles)
-        pr = f" (PR #{m['pr']['number']} {m['pr']['url']})" if m["pr"] else ""
-        task = f"Task: {m['task']}\n" if m["task"] else ""
-        print(
-            f"#{m['number']} {m['title']}\nFrom {m['from']} to {', '.join(m['to'])} · "
-            f"{STATUS_TEXT[m['status']]}{pr} · {m['url']}\n{task}\n{m['body'].strip()}"
-        )
-        for c in m["comments"]:
-            print(f"\n--- comment by {c['author']}\n{c['body'].strip()}")
-        if m["files"]:
-            print("\nFiles it names (read them):\n" + "\n".join(f"  {f}" for f in m["files"]))
-        if m["links"]:
-            print("\nLinks:\n" + "\n".join(f"  {u}" for u in m["links"]))
+        m = next((m for k in ("received", "sent") for m in view[k] if m["id"] == args.target), None)
+        if m is None:
+            raise InboxError(f"no message {args.target} to or from {me}")
+        print(f"{m['id']} · {_msg_state(m)} · sent {m['sent'][:10]}\n")
+        print(m["copy"])
+        text = m["body"]
+        files = sorted({f for f in _REPO_PATH.findall(text) if (ROOT / f).exists()})
+        if files:
+            print("\nFiles it names (read them):\n" + "\n".join(f"  {f}" for f in files))
+        links = sorted(set(_URL.findall(text)))
+        if links:
+            print("\nLinks:\n" + "\n".join(f"  {u}" for u in links))
         return 0
-    me = args.me or whoami(handles)
-    if me not in plan["meta"]["team"]:
-        raise InboxError(f"{me!r} is not on the team")
-    box = inbox_for(fetch_messages(handles), me)
-    print(f"Inbox of {me}")
+    print(f"Inbox of {me}" + (f"  {warning}" if warning else ""))
     for key, who in (("received", "from"), ("sent", "to")):
-        print(f"\n{key.capitalize()} ({len(box[key])}):")
-        for m in box[key]:
-            name = m["from"] if who == "from" else ", ".join(m["to"])
-            print(_message_line(m, f"{who} {name}"))
-        if not box[key]:
+        print(f"\n{key.capitalize()} ({len(view[key])}):")
+        for m in view[key]:
+            name = m["from"] if who == "from" else m["to"]
+            task = f"[{m['task']}] " if m["task"] else ""
+            issue = f" (issue #{m['issue']})" if m["issue"] else ""
+            star = "*" if m["new"] else " "
+            print(
+                f" {star}{m['id']:<6} {_msg_state(m):<18} {who} {name:<9} {task}{m['title']}{issue}"
+            )
+        if not view[key]:
             print("  none")
     return 0
 

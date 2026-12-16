@@ -1,19 +1,17 @@
 """Tests for the dashboard inbox in scripts/plan_board.py.
 
-A message is a GitHub issue labelled `inbox`. These tests never reach GitHub: `_gh` is replaced by a
-fake that records the commands and returns canned `gh` JSON, so they run offline (AGENTS.md).
+Messages live in inbox.json on an `inbox` branch. These tests use real git against a bare repo in a
+temporary folder (two clones stand for two laptops), and a fake `gh`, so they run offline.
 """
 
 from __future__ import annotations
 
+import http.client
 import importlib.util
 import io
 import json
-import re
 import sys
 import threading
-import urllib.error
-import urllib.request
 from collections.abc import Iterator
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -29,64 +27,58 @@ else:
     sys.modules["plan_board"] = pb
     _spec.loader.exec_module(pb)
 
-TEAM = ["Ammar", "Megz", "Bondok", "Omar", "Asseel", "Tuqa", "Tasbih", "Mohamed"]
-HANDLES = {"Ammar": "AmmarAmgad", "Tasbih": "taspiihalazap", "Tuqa": "tuqamohamed5"}
+T0 = "2026-12-16T10:00:00Z"
 
 
-def issue(number: int, title: str, author: str, to: list[str], **extra: object) -> dict:
-    base = {
-        "number": number,
-        "title": title,
-        "body": "Please fix it. See docs/gates/P0.md and https://example.org/x",
-        "author": {"login": author},
-        "assignees": [{"login": a} for a in to],
-        "state": "OPEN",
-        "stateReason": "",
-        "createdAt": "2026-12-16T10:00:00Z",
-        "closedAt": None,
-        "url": f"https://github.com/o/r/issues/{number}",
-        "closedByPullRequestsReferences": [],
-    }
-    base.update(extra)
-    return base
+def git(repo: Path, *args: str) -> str:
+    return pb._git(list(args), repo)
 
 
-ISSUES = [
-    issue(71, "[P1.5] Fix SR-04", "AmmarAmgad", ["taspiihalazap"]),
-    issue(
-        72,
-        "Silence the warnings",
-        "AmmarAmgad",
-        ["tuqamohamed5"],
-        state="CLOSED",
-        stateReason="COMPLETED",
-        closedAt="2026-12-17T10:00:00Z",
-        closedByPullRequestsReferences=[{"number": 80, "url": "https://github.com/o/r/pull/80"}],
-    ),
-    issue(73, "Question for Ammar", "taspiihalazap", ["AmmarAmgad"]),
-    issue(74, "Hello from a stranger", "someone-else", ["AmmarAmgad"]),  # not a teammate
-]
+@pytest.fixture
+def laptops(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path]:
+    """Two clones of one bare origin, each on a `dev` branch with one commit."""
+    empty = tmp_path / "gitconfig"
+    empty.write_text("", encoding="utf-8")
+    for key, value in {
+        "GIT_CONFIG_GLOBAL": str(empty),
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_AUTHOR_NAME": "t",
+        "GIT_AUTHOR_EMAIL": "t@example.invalid",
+        "GIT_COMMITTER_NAME": "t",
+        "GIT_COMMITTER_EMAIL": "t@example.invalid",
+    }.items():
+        monkeypatch.setenv(key, value)
+    origin = tmp_path / "origin.git"
+    pb._git(["init", "-q", "--bare", str(origin)], tmp_path)
+    clones = []
+    for name in ("a", "b"):
+        repo = tmp_path / name
+        repo.mkdir()
+        git(repo, "init", "-q", "-b", "dev")
+        git(repo, "remote", "add", "origin", str(origin))
+        (repo / "README.md").write_text(name, encoding="utf-8")
+        git(repo, "add", "README.md")
+        git(repo, "commit", "-q", "-m", "start")
+        clones.append(repo)
+    return clones[0], clones[1]
 
 
 class FakeGh:
-    """Stands in for the GitHub CLI: records each call and answers like `gh` would."""
+    """Stands in for the GitHub CLI: merged PRs and closed issues, and records each call."""
 
-    def __init__(self, issues: list[dict] | None = None, login: str = "AmmarAmgad") -> None:
-        self.issues = ISSUES if issues is None else issues
-        self.login = login
-        self.calls: list[tuple[list[str], str | None]] = []
+    def __init__(self) -> None:
+        self.prs: list[dict] = []
+        self.issues: list[dict] = []
+        self.calls: list[list[str]] = []
 
-    def __call__(self, args: list[str], stdin: str | None = None) -> str:
-        self.calls.append((args, stdin))
+    def __call__(self, args: list[str]) -> str:
+        self.calls.append(args)
+        if args[:2] == ["pr", "list"]:
+            return json.dumps(self.prs)
         if args[:2] == ["issue", "list"]:
             return json.dumps(self.issues)
         if args[:2] == ["api", "user"]:
-            return self.login + "\n"
-        if args[:2] == ["issue", "view"]:
-            found = next(i for i in self.issues if i["number"] == int(args[2]))
-            return json.dumps({**found, "labels": [{"name": "inbox"}], "comments": []})
-        if args[:2] == ["issue", "create"]:
-            return "https://github.com/o/r/issues/99\n"
+            return "AmmarAmgad\n"
         raise AssertionError(f"unexpected gh call {args}")
 
 
@@ -102,205 +94,327 @@ def plan() -> dict:
     return pb.load_plan(pb.DATA_FILE)
 
 
+def send(repo: Path, plan: dict, sender: str, to: str, **kw: object) -> dict:
+    out: dict = {}
+
+    def add(box: dict) -> str:
+        out.update(
+            pb.add_message(
+                box,
+                plan,
+                sender,
+                to,
+                kw.pop("title", "Fix SR-04"),
+                kw.pop("body", "See docs/gates/P0.md"),
+                now=T0,
+                **kw,
+            )
+        )
+        return "send"
+
+    pb.change_box(add, repo)
+    return out
+
+
 # ---- who is who
 
 
-def test_handles_come_from_the_workflow_team_table() -> None:
-    handles = pb.team_handles(TEAM)
+def test_handles_come_from_the_workflow_team_table(plan: dict) -> None:
+    handles = pb.team_handles(plan["meta"]["team"])
     assert handles["Ammar"] == "AmmarAmgad"
-    assert set(handles) <= set(TEAM)
-    assert all(re.fullmatch(r"[A-Za-z0-9-]+", h) for h in handles.values())
-
-
-def test_a_name_not_on_the_team_is_ignored(tmp_path: Path) -> None:
-    md = tmp_path / "workflow.md"
-    md.write_text("| Ammar | [@AmmarAmgad](x) |\n| Eve | [@eve](x) |\n| Tuqa | — |\n", "utf-8")
-    assert pb.team_handles(TEAM, md) == {"Ammar": "AmmarAmgad"}
+    assert set(handles) <= set(plan["meta"]["team"])
 
 
 def test_whoami_maps_the_gh_login_to_a_team_name(gh: FakeGh) -> None:
-    gh.login = "ammaramgad"  # GitHub logins are case-insensitive
-    assert pb.whoami(HANDLES) == "Ammar"
-    gh.login = "stranger"
-    with pytest.raises(pb.InboxError, match="not in the team table"):
-        pb.whoami(HANDLES)
+    assert pb.whoami({"Ammar": "ammaramgad"}) == "Ammar"  # GitHub logins ignore case
+    with pytest.raises(pb.InboxError, match="--me"):
+        pb.whoami({"Tasbih": "taspiihalazap"})
 
 
-# ---- status: done only when the closing PR merged
+# ---- storage on the inbox branch
 
 
-@pytest.mark.parametrize(
-    ("state", "reason", "prs", "expected"),
-    [
-        ("OPEN", "", [], "open"),
-        ("OPEN", "", [{"number": 5, "url": "u"}], "in_review"),
-        ("CLOSED", "COMPLETED", [{"number": 5, "url": "u"}], "done"),
-        ("CLOSED", "COMPLETED", [], "closed"),  # closed by hand: not "done"
-        ("CLOSED", "NOT_PLANNED", [{"number": 5, "url": "u"}], "closed"),
-    ],
-)
-def test_message_status(state: str, reason: str, prs: list, expected: str) -> None:
-    status, pr = pb.message_status(
-        {"state": state, "stateReason": reason, "closedByPullRequestsReferences": prs}
-    )
-    assert status == expected
-    assert (pr is not None) == bool(prs)
+def test_no_branch_yet_is_an_empty_inbox(laptops: tuple[Path, Path]) -> None:
+    box, head = pb.fetch_box(laptops[0])
+    assert box == {"version": 1, "messages": []} and head is None
 
 
-# ---- reading
+def test_a_message_reaches_the_other_laptop(laptops: tuple[Path, Path], plan: dict) -> None:
+    a, b = laptops
+    sent = send(a, plan, "Ammar", "Tasbih", task="P1.5", issue=71)
+    box, _ = pb.fetch_box(b)
+    assert box["messages"] == [sent]
+    assert sent["id"] == "m-1" and sent["task"] == "P1.5" and sent["read"] is None
 
 
-def test_only_messages_between_teammates_are_shown(gh: FakeGh) -> None:
-    msgs = pb.fetch_messages(HANDLES)
-    assert [m["number"] for m in msgs] == [73, 72, 71]  # newest first, stranger's #74 dropped
-    list_call = gh.calls[0][0]
-    assert list_call[:2] == ["issue", "list"]
-    assert list_call[list_call.index("--label") + 1] == "inbox"
-
-
-def test_task_tag_and_sender_and_recipient(gh: FakeGh) -> None:
-    m = next(m for m in pb.fetch_messages(HANDLES) if m["number"] == 71)
-    assert (m["task"], m["title"], m["from"], m["to"]) == ("P1.5", "Fix SR-04", "Ammar", ["Tasbih"])
-
-
-def test_received_and_sent(gh: FakeGh) -> None:
-    box = pb.inbox_for(pb.fetch_messages(HANDLES), "Ammar")
-    assert [m["number"] for m in box["received"]] == [73]
-    assert [m["number"] for m in box["sent"]] == [72, 71]
-    done = next(m for m in box["sent"] if m["number"] == 72)
-    assert done["status"] == "done" and done["pr"]["number"] == 80
-
-
-def test_read_lists_the_repo_files_and_links_it_names(gh: FakeGh) -> None:
-    m = pb.read_message(71, HANDLES)
-    assert m["files"] == ["docs/gates/P0.md"]
-    assert m["links"] == ["https://example.org/x"]
-
-
-def test_read_refuses_an_issue_that_is_not_a_message(gh: FakeGh, monkeypatch) -> None:
-    plain = {**ISSUES[0], "labels": [{"name": "bug"}], "comments": []}
-    monkeypatch.setattr(pb, "_gh", lambda args, stdin=None: json.dumps(plain))
-    with pytest.raises(pb.InboxError, match="not an inbox message"):
-        pb.read_message(71, HANDLES)
-
-
-def test_read_refuses_a_strangers_issue(gh: FakeGh) -> None:
-    with pytest.raises(pb.InboxError, match="between teammates"):
-        pb.read_message(74, HANDLES)
-
-
-# ---- sending
-
-
-def test_send_opens_an_assigned_labelled_issue(gh: FakeGh, plan: dict) -> None:
-    url = pb.send_message(plan, HANDLES, "Tasbih", "Fix SR-04", "The restart gap.", task="P1.5")
-    assert url == "https://github.com/o/r/issues/99"
-    args, stdin = gh.calls[-1]
-    assert args[args.index("--title") + 1] == "[P1.5] Fix SR-04"
-    assert args[args.index("--label") + 1] == "inbox"
-    assert args[args.index("--assignee") + 1] == "taspiihalazap"
-    assert stdin.startswith("The restart gap.") and "Closes #" in stdin
-
-
-@pytest.mark.parametrize(
-    ("to", "title", "body", "task", "match"),
-    [
-        ("Eve", "t", "b", None, "not on the team"),
-        ("Mohamed", "t", "b", None, "no GitHub account"),  # on the team, no handle in HANDLES
-        ("Tasbih", "t", "b", "P9.9", "P9.9"),
-        ("Tasbih", " ", "b", None, "title and a body"),
-    ],
-)
-def test_send_refuses_what_it_cannot_deliver(
-    gh: FakeGh, plan: dict, to: str, title: str, body: str, task: str | None, match: str
+def test_the_branch_holds_only_the_inbox_and_the_work_tree_is_untouched(
+    laptops: tuple[Path, Path], plan: dict
 ) -> None:
+    a, _ = laptops
+    send(a, plan, "Ammar", "Tasbih")
+    send(a, plan, "Tasbih", "Ammar", kind="note")
+    assert git(a, "ls-tree", "--name-only", "origin/inbox").split() == ["inbox.json"]
+    assert git(a, "rev-list", "--count", "origin/inbox").strip() == "2"
+    assert git(a, "branch", "--show-current").strip() == "dev"
+    assert git(a, "status", "--porcelain").strip() == ""
+    assert "inbox" not in git(a, "log", "--format=%s", "dev")
+
+
+def test_two_laptops_sending_at_once_lose_nothing(laptops: tuple[Path, Path], plan: dict) -> None:
+    """B pushes between A's fetch and A's push: A's push is refused, A re-reads and retries."""
+    a, b = laptops
+    tries = []
+
+    def add_from_a(box: dict) -> str:
+        if not tries:
+            send(b, plan, "Tasbih", "Ammar", title="from B")
+        tries.append(1)
+        pb.add_message(box, plan, "Ammar", "Tasbih", "from A", "text", now=T0)
+        return "a"
+
+    pb.change_box(add_from_a, a)
+    box, _ = pb.fetch_box(b)
+    assert len(tries) == 2
+    assert [(m["id"], m["title"]) for m in box["messages"]] == [
+        ("m-1", "from B"),
+        ("m-2", "from A"),
+    ]
+
+
+# ---- message rules
+
+
+@pytest.mark.parametrize(
+    ("args", "match"),
+    [
+        ({"sender": "Eve", "to": "Tasbih"}, "not on the team"),
+        ({"sender": "Ammar", "to": "Eve"}, "not on the team"),
+        ({"sender": "Ammar", "to": "Tasbih", "kind": "memo"}, "kind"),
+        ({"sender": "Ammar", "to": "Tasbih", "task": "P9.9"}, "P9.9"),
+        ({"sender": "Ammar", "to": "Tasbih", "issue": 0}, "positive"),
+        ({"sender": "Ammar", "to": "Tasbih", "title": " "}, "title and a text"),
+    ],
+)
+def test_add_refuses_a_bad_message(plan: dict, args: dict, match: str) -> None:
+    kw = {"title": "t", "body": "b", **args}
+    box = {"version": 1, "messages": []}
     with pytest.raises((pb.InboxError, pb.PlanError), match=match):
-        pb.send_message(plan, HANDLES, to, title, body, task)
-    assert not any(a[:2] == ["issue", "create"] for a, _ in gh.calls)
+        pb.add_message(
+            box, plan, kw.pop("sender"), kw.pop("to"), kw.pop("title"), kw.pop("body"), **kw
+        )
+    assert box["messages"] == []
 
 
-def test_missing_gh_is_a_clear_error(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(pb.shutil, "which", lambda name: None)
-    with pytest.raises(pb.InboxError, match="not installed"):
-        pb._gh(["issue", "list"])
+def box_with(plan: dict, kind: str = "request") -> dict:
+    box = {"version": 1, "messages": []}
+    pb.add_message(box, plan, "Ammar", "Tasbih", "t", "b", kind=kind, now=T0)
+    return box
+
+
+def test_mark_read_by_the_recipient_and_seen_by_the_sender(plan: dict) -> None:
+    box = box_with(plan)
+    pb.mark_read(box, "m-1", "Tasbih", now="r")
+    pb.mark_read(box, "m-1", "Ammar", now="s")
+    m = box["messages"][0]
+    assert (m["read"], m["done_seen"]) == ("r", "s")
+    with pytest.raises(pb.InboxError, match="not Tuqa"):
+        pb.mark_read(box, "m-1", "Tuqa")
+    with pytest.raises(pb.InboxError, match="no message"):
+        pb.mark_read(box, "m-9", "Tasbih")
+
+
+def test_only_the_recipient_marks_a_request_done(plan: dict) -> None:
+    box = box_with(plan)
+    with pytest.raises(pb.InboxError, match="only Tasbih"):
+        pb.mark_done(box, "m-1", "Ammar")
+    pb.mark_done(box, "m-1", "Tasbih", now="d")
+    assert box["messages"][0]["done"] == {"by": "Tasbih", "at": "d"}
+    assert box["messages"][0]["read"] == "d"
+    with pytest.raises(pb.InboxError, match="note"):
+        pb.mark_done(box_with(plan, "note"), "m-1", "Tasbih")
+
+
+# ---- done by a merged PR
+
+
+def test_a_merged_pr_with_the_inbox_line_resolves_requests(gh: FakeGh, plan: dict) -> None:
+    box = {"version": 1, "messages": []}
+    for _ in range(3):
+        pb.add_message(box, plan, "Ammar", "Tasbih", "t", "b", now=T0)
+    gh.prs = [
+        {"number": 80, "url": "u80", "mergedAt": "x", "body": "Fixes it.\n\nInbox: m-1, m-3\n"},
+        {"number": 81, "url": "u81", "mergedAt": "y", "body": "mentions the Inbox: but no id"},
+    ]
+    found = pb.resolved_on_github(box["messages"])
+    assert set(found) == {"m-1", "m-3"} and found["m-3"]["pr"] == 80
+
+
+def test_a_closed_issue_resolves_its_request_only_if_a_pr_closed_it(gh: FakeGh, plan: dict) -> None:
+    box = {"version": 1, "messages": []}
+    pb.add_message(box, plan, "Ammar", "Tasbih", "t", "b", issue=71, now=T0)
+    pb.add_message(box, plan, "Ammar", "Tuqa", "t", "b", issue=72, now=T0)
+    gh.issues = [
+        {
+            "number": 71,
+            "stateReason": "COMPLETED",
+            "closedAt": "c",
+            "closedByPullRequestsReferences": [{"number": 90, "url": "u90"}],
+        },
+        {
+            "number": 72,
+            "stateReason": "COMPLETED",
+            "closedAt": "c",
+            "closedByPullRequestsReferences": [],
+        },  # closed by hand
+    ]
+    assert set(pb.resolved_on_github(box["messages"])) == {"m-1"}
+
+
+def test_github_is_not_asked_when_nothing_waits(gh: FakeGh, plan: dict) -> None:
+    box = box_with(plan, "note")
+    assert pb.resolved_on_github(box["messages"]) == {}
+    assert gh.calls == []
+
+
+# ---- one teammate's view
+
+
+def test_received_sent_and_what_is_new(plan: dict) -> None:
+    box = {"version": 1, "messages": []}
+    pb.add_message(box, plan, "Ammar", "Tasbih", "fix", "b", task="P1.5", issue=71, now=T0)
+    pb.add_message(box, plan, "Tasbih", "Ammar", "what I changed", "b", kind="note", now=T0)
+    resolved = {"m-1": {"pr": 80, "url": "u80", "at": "x"}}
+    mine = pb.inbox_for(box, "Ammar", resolved, "https://github.com/o/r")
+    assert [m["id"] for m in mine["received"]] == ["m-2"] and mine["received"][0]["new"]
+    done = mine["sent"][0]
+    assert done["done"]["pr"] == 80 and done["new"]  # done, and Ammar has not seen it yet
+    assert done["issue_url"] == "https://github.com/o/r/issues/71"
+    pb.mark_read(box, "m-1", "Ammar")
+    assert not pb.inbox_for(box, "Ammar", resolved)["sent"][0]["new"]
+    hers = pb.inbox_for(box, "Tasbih", resolved)
+    assert hers["received"][0]["new"] and not hers["sent"][0]["new"]
+
+
+def test_copy_text_tells_the_agent_how_to_close_it(plan: dict) -> None:
+    box = {"version": 1, "messages": []}
+    req = pb.add_message(
+        box, plan, "Ammar", "Tasbih", "Fix SR-04", "Details.", task="P1.5", issue=71, now=T0
+    )
+    note = pb.add_message(box, plan, "Tasbih", "Ammar", "FYI", "I renamed it.", kind="note", now=T0)
+    text = pb.copy_text(req, "https://github.com/o/r")
+    assert "from Ammar to Tasbih, task P1.5" in text and "Details." in text
+    assert "https://github.com/o/r/issues/71" in text
+    assert "Inbox: m-1" in text and "Closes #71" in text
+    assert "Inbox:" not in pb.copy_text(note, "")
 
 
 # ---- command line
 
 
-def test_cli_lists_received_and_sent(gh: FakeGh, monkeypatch, capsys) -> None:
-    monkeypatch.setattr(pb, "team_handles", lambda team, path=None: HANDLES)
+def test_cli_send_list_read_and_done(
+    laptops: tuple[Path, Path], gh: FakeGh, monkeypatch, capsys
+) -> None:
+    a, b = laptops
+    monkeypatch.setattr(pb, "ROOT", a)
+    monkeypatch.setattr(sys, "stdin", io.StringIO("Look at docs/gates/P0.md"))
+    assert (
+        pb.main(
+            [
+                "inbox",
+                "send",
+                "Tasbih",
+                "--me",
+                "Ammar",
+                "--task",
+                "P1.5",
+                "--title",
+                "Fix SR-04",
+                "--body-file",
+                "-",
+                "--issue",
+                "71",
+            ]
+        )
+        == 0
+    )
+    assert "sent m-1 to Tasbih" in capsys.readouterr().out
+    monkeypatch.setattr(pb, "ROOT", b)
+    assert pb.main(["inbox", "--me", "Tasbih"]) == 0
+    assert "*m-1" in capsys.readouterr().out
+    assert pb.main(["inbox", "read", "m-1", "--me", "Tasbih"]) == 0
+    assert "Inbox: m-1" in capsys.readouterr().out
+    assert pb.main(["inbox", "done", "m-1", "--me", "Tasbih"]) == 0
+    monkeypatch.setattr(pb, "ROOT", a)
+    capsys.readouterr()
     assert pb.main(["inbox", "--me", "Ammar"]) == 0
-    out = capsys.readouterr().out
-    assert "Received (1)" in out and "Sent (2)" in out and "#72" in out and "PR #80" in out
+    assert "done (by hand)" in capsys.readouterr().out
 
 
-def test_cli_send_reads_the_body_from_stdin(gh: FakeGh, monkeypatch, capsys) -> None:
-    monkeypatch.setattr(pb, "team_handles", lambda team, path=None: HANDLES)
-    monkeypatch.setattr(sys, "stdin", io.StringIO("Body text"))
-    code = pb.main(["inbox", "send", "Tasbih", "--title", "Fix it", "--body-file", "-"])
-    assert code == 0 and "issues/99" in capsys.readouterr().out
-
-
-def test_cli_send_without_a_title_is_refused(gh: FakeGh, monkeypatch, capsys) -> None:
-    monkeypatch.setattr(pb, "team_handles", lambda team, path=None: HANDLES)
-    assert pb.main(["inbox", "send", "Tasbih", "--body-file", "-"]) == 2
-    assert "send needs" in capsys.readouterr().err
+def test_cli_refuses_a_bad_id_and_a_missing_title(gh: FakeGh, capsys) -> None:
+    assert pb.main(["inbox", "read", "71", "--me", "Ammar"]) == 2
+    assert pb.main(["inbox", "send", "Tasbih", "--me", "Ammar", "--body-file", "-"]) == 2
+    err = capsys.readouterr().err
+    assert "m-12" in err and "send needs" in err
 
 
 # ---- the local board server
 
 
 @pytest.fixture
-def server(gh: FakeGh, tmp_path: Path) -> Iterator[str]:
-    md = tmp_path / "workflow.md"
-    md.write_text("".join(f"| {n} | [@{h}](x) |\n" for n, h in HANDLES.items()), "utf-8")
+def server(laptops: tuple[Path, Path], gh: FakeGh, plan: dict) -> Iterator[str]:
+    a, _ = laptops
+    send(a, plan, "Ammar", "Tasbih", task="P1.5")
 
     class Handler(pb.BoardHandler):
-        workflow_md = md
+        root = a
         inbox = pb.InboxCache()
 
     httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
-    thread.start()
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
     yield f"http://127.0.0.1:{httpd.server_address[1]}"
     httpd.shutdown()
     httpd.server_close()
 
 
-def get(url: str) -> tuple[int, dict]:
+def call(url: str, body: dict | None = None, origin: str | None = None) -> tuple[int, dict]:
+    base, _, path = url.partition("/api")
+    conn = http.client.HTTPConnection(base.removeprefix("http://"), timeout=10)
+    headers = {}
+    if body is not None:
+        headers = {"Content-Type": "application/json", "Origin": origin or base}
+    conn.request(
+        "GET" if body is None else "POST",
+        "/api" + path,
+        body=None if body is None else json.dumps(body),
+        headers=headers,
+    )
+    resp = conn.getresponse()
     try:
-        with urllib.request.urlopen(url, timeout=5) as resp:  # noqa: S310 - local test server
-            return resp.status, json.loads(resp.read())
-    except urllib.error.HTTPError as err:
-        return err.code, json.loads(err.read())
+        return resp.status, json.loads(resp.read())
+    finally:
+        conn.close()
 
 
-def test_api_inbox_serves_one_teammates_messages(server: str, gh: FakeGh) -> None:
-    status, box = get(f"{server}/api/inbox?me=Ammar")
-    assert status == 200
-    assert [m["number"] for m in box["received"]] == [73]
-    assert [m["number"] for m in box["sent"]] == [72, 71]
+def test_api_shows_the_inbox_and_marks_it_read(server: str) -> None:
+    status, box = call(f"{server}/api/inbox?me=Tasbih")
+    assert status == 200 and box["received"][0]["new"] and box["received"][0]["copy"]
+    assert call(f"{server}/api/inbox/read", {"me": "Tasbih", "id": "m-1"})[0] == 200
+    _, box = call(f"{server}/api/inbox?me=Tasbih")
+    assert not box["received"][0]["new"]
 
 
-def test_api_inbox_asks_github_at_most_every_30_seconds(server: str, gh: FakeGh) -> None:
-    get(f"{server}/api/inbox?me=Ammar")
-    get(f"{server}/api/inbox?me=Tasbih")
-    assert sum(1 for a, _ in gh.calls if a[:2] == ["issue", "list"]) == 1
+def test_api_marks_done_only_for_the_recipient(server: str) -> None:
+    assert call(f"{server}/api/inbox/done", {"me": "Ammar", "id": "m-1"})[0] == 409
+    assert call(f"{server}/api/inbox/done", {"me": "Tasbih", "id": "m-1"})[0] == 200
+    _, box = call(f"{server}/api/inbox?me=Ammar")
+    assert box["sent"][0]["done"]["by"] == "Tasbih" and box["sent"][0]["new"]
 
 
-def test_api_inbox_needs_a_team_name(server: str) -> None:
-    assert get(f"{server}/api/inbox?me=Eve")[0] == 400
-    assert get(f"{server}/api/inbox")[0] == 400
-
-
-def test_api_inbox_reports_a_github_failure(server: str, monkeypatch) -> None:
-    def broken(args, stdin=None):
-        raise pb.InboxError("gh issue failed: not logged in")
-
-    monkeypatch.setattr(pb, "_gh", broken)
-    status, body = get(f"{server}/api/inbox?me=Ammar")
-    assert status == 502 and "not logged in" in body["error"]
+def test_api_refuses_other_sites_and_unknown_names(server: str) -> None:
+    body = {"me": "Tasbih", "id": "m-1"}
+    assert call(f"{server}/api/inbox/read", body, origin="https://evil.example")[0] == 403
+    assert call(f"{server}/api/inbox/read", {"me": "Eve", "id": "m-1"})[0] == 409
+    assert call(f"{server}/api/inbox?me=Eve")[0] == 400
 
 
 # ---- the public copy of the dashboard
@@ -309,8 +423,8 @@ def test_api_inbox_reports_a_github_failure(server: str, monkeypatch) -> None:
 def test_the_online_dashboard_never_asks_for_messages() -> None:
     """The repo is public and so is its GitHub Pages copy: only the local page fetches messages."""
     html = (ROOT / "docs" / "dashboard" / "index.html").read_text(encoding="utf-8")
-    assert html.count("api/inbox") == 1
     fetch_fn = html[html.index("async function fetchInbox") :]
-    assert fetch_fn.index("if (!LOCAL || !me) return;") < fetch_fn.index("api/inbox")
+    assert fetch_fn.index("if (!LOCAL || !me)") < fetch_fn.index("api/inbox")
     assert "For this project's developers only." in html
     assert 'const LOCAL = ["localhost", "127.0.0.1"].includes(location.hostname);' in html
+    assert 'id="inboxBtn"' in html  # the icon is there online too, with only that notice

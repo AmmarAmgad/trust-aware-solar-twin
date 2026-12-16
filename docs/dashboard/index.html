@@ -224,22 +224,23 @@ tr.is-done td{background:rgba(61,220,132,.03)}
 .card:hover{transform:translateY(-2px);border-left-color:color-mix(in srgb,var(--tc) 65%,#fff);box-shadow:0 8px 22px -14px var(--tc)}
 .card.hl{transform:none}
 /* ---------- inbox ---------- */
-.bell{width:100%;justify-content:flex-start;position:relative}
-.bell svg{width:15px;height:15px;flex:none}
-.bell .badge{margin-left:auto;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:var(--blocked);color:#000;font:800 11px var(--mono);display:inline-grid;place-items:center}
+.ibell{position:fixed;top:16px;right:22px;z-index:15;width:42px;height:42px;padding:0;border-radius:12px;display:grid;place-items:center;background:var(--panel);box-shadow:0 6px 20px rgba(0,0,0,.45)}
+.ibell svg{width:19px;height:19px}
+.ibell .badge{position:absolute;top:-6px;right:-6px;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:var(--blocked);color:#000;font:800 11px var(--mono);display:grid;place-items:center}
 .itabs{display:flex;gap:6px}
 .itabs button[aria-pressed=true]{border-color:var(--ok);color:var(--ok)}
 .msg{border:1px solid var(--line2);border-radius:12px;padding:14px;background:var(--panel);display:flex;flex-direction:column;gap:8px}
-.msg.new{border-color:rgba(255,210,63,.55)}
+.msg.new{border-color:rgba(255,210,63,.6)}
 .msg h3{font-size:15.5px}
 .msg-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
 .msg-body{white-space:pre-wrap;word-break:break-word;font-size:13px;color:#d6d6d6;max-height:260px;overflow:auto}
 .msg-links{display:flex;flex-wrap:wrap;gap:6px}
-.st-open{color:var(--ready);border-color:rgba(255,210,63,.4)}
-.st-in_review{color:var(--doing);border-color:rgba(77,163,255,.4)}
+.st-new{color:var(--ready);border-color:rgba(255,210,63,.4)}
+.st-read{color:var(--muted);border-color:var(--line2)}
 .st-done{color:var(--ok);border-color:rgba(61,220,132,.4)}
-.st-closed{color:var(--muted);border-color:var(--line2)}
+.k-note{color:var(--cyan);border-color:rgba(77,208,225,.35)}
 .inbox-note{padding:18px;border:1px dashed var(--line2);border-radius:12px;color:var(--muted)}
+@media (max-width:900px){.ibell{top:8px;right:12px;width:38px;height:38px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}html{scroll-behavior:auto}}
 </style>
 </head>
@@ -249,6 +250,7 @@ tr.is-done td{background:rgba(61,220,132,.03)}
 <div class="drawer-bg" id="drawerBg"></div>
 <aside class="drawer" id="drawer" aria-label="Task details"></aside>
 <aside class="drawer" id="inbox" aria-label="Inbox"></aside>
+<button class="btn ibell" id="inboxBtn" aria-haspopup="dialog" aria-label="Inbox"></button>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="plan-data.js"></script>
@@ -266,12 +268,12 @@ const ORDER = { doing: 0, ready: 1, blocked: 2, done: 3 };
 const RO = 'disabled title="Read-only: run the board server to edit"';
 
 let byId, me = localStorage.getItem("st-me") || "";
-// Inbox: GitHub issues labelled `inbox`, read through the local board server (plan_board.py serve).
-// The online copy is public and never asks GitHub for messages: it only says who the inbox is for.
+// Inbox: messages between teammates, kept on the repo's `inbox` branch and read through the local
+// board server (plan_board.py serve). The online copy never asks for them: it only says who it is for.
 const LOCAL = ["localhost", "127.0.0.1"].includes(location.hostname);
 let INBOX = null, inboxErr = "", inboxTab = "received", inboxOpen = false;
 const BELL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>';
-const ISTATUS = { open: "OPEN", in_review: "PR OPEN", done: "DONE", closed: "CLOSED" };
+
 const index = () => { byId = Object.fromEntries(PLAN.tasks.map((t) => [t.id, t])); if (me && !PLAN.meta.team.includes(me)) me = ""; };
 index();
 const phaseOf = (id) => id.split(".")[0];
@@ -549,7 +551,6 @@ function renderSide() {
       <label for="meSel">I am</label>
       <select id="meSel"><option value="">— pick your name —</option>${PLAN.meta.team.map((m) => `<option ${m === me ? "selected" : ""}>${esc(m)}</option>`).join("")}</select>
       <div class="mode ${LIVE ? "live" : "ro"}" title="${LIVE ? "Changes are written to docs/dashboard/plan-data.js" : "Read-only copy: run the board server on your laptop to edit"}"><i></i>${LIVE ? "LIVE · editing on" : `READ-ONLY · ${location.protocol === "file:" ? "file" : "online"} view`}</div>
-      <button class="btn sm bell" id="inboxBtn" aria-haspopup="dialog">${BELL}Inbox${unread() ? `<span class="badge" aria-label="${unread()} new">${unread()}</span>` : ""}</button>
     </div>
     <nav class="nav"><span class="nav-mark still" aria-hidden="true" style="transform:translateY(${markTop}px);height:${markH}px;opacity:${markH ? 1 : 0}"></span>${NAV.map(([g, items]) => `<div class="grp">${g}</div>` + items.map(([id, label]) => `<a href="#${id}" data-nav="${id}" class="${id === curNav ? "on" : ""}"><span class="n">${NUM[id]}</span>${label}<span class="c">${counts[id] ?? ""}</span></a>`).join("")).join("")}</nav>
     <div class="foot">
@@ -918,37 +919,34 @@ ${CLI} done ${t.id}</div>`}</div>
 function closeDrawer() { openId = null; $("#drawer").classList.remove("open"); $("#drawerBg").classList.remove("open"); }
 
 /* ---------------- inbox ---------------- */
-const seenKey = () => `st-inbox-seen-${me}`;
-const seenSet = () => new Set(JSON.parse(localStorage.getItem(seenKey()) || "[]"));
-const mkey = (m) => `${m.number}:${m.status}`;
-// New = a received message you have not opened in its current state, or a sent one that got done.
-const isNew = (m, tab, s = seenSet()) => !s.has(mkey(m)) && (tab === "received" || m.status === "done" || m.status === "closed");
-function unread() {
-  if (!LOCAL || !INBOX) return 0;
-  const s = seenSet();
-  return INBOX.received.filter((m) => isNew(m, "received", s)).length + INBOX.sent.filter((m) => isNew(m, "sent", s)).length;
+const unread = () => (LOCAL && INBOX ? [...INBOX.received, ...INBOX.sent].filter((m) => m.new).length : 0);
+function renderBell() {
+  const n = unread();
+  $("#inboxBtn").innerHTML = `${BELL}${n ? `<span class="badge">${n}</span>` : ""}`;
+  $("#inboxBtn").setAttribute("aria-label", n ? `Inbox, ${n} new` : "Inbox");
 }
-function markSeen(tab) {
-  if (!INBOX) return;
-  const s = seenSet();
-  INBOX[tab].forEach((m) => s.add(mkey(m)));
-  localStorage.setItem(seenKey(), JSON.stringify([...s]));
+const linkify = (text) => esc(text).replace(/https?:\/\/[^\s<]+/g, (u) => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`);
+function msgState(m) {
+  if (m.done) return `<span class="chip st-done">DONE${m.done.by === "pr" ? "" : " · by hand"}</span>`;
+  return m.read ? `<span class="chip st-read">READ</span>` : `<span class="chip st-new">${m.kind === "note" ? "UNREAD" : "NOT READ YET"}</span>`;
 }
-function fmtBody(text) {
-  const body = String(text || "").split("\n---\n*Sent through the dev dashboard inbox")[0].trim();
-  return esc(body).replace(/https?:\/\/[^\s<]+/g, (u) => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`);
-}
-function msgCard(m, tab, s) {
-  const who = tab === "received" ? `from <b>${esc(m.from)}</b>` : `to <b>${esc(m.to.join(", "))}</b>`;
-  const when = esc((m.created || "").slice(0, 10));
-  return `<article class="msg ${isNew(m, tab, s) ? "new" : ""}">
-    <div class="msg-head"><span class="chip st-${esc(m.status)}">${ISTATUS[m.status] || esc(m.status)}</span>
+function msgCard(m, tab) {
+  const who = tab === "received" ? `from <b>${esc(m.from)}</b>` : `to <b>${esc(m.to)}</b>`;
+  const mine = tab === "received";
+  const buttons = [
+    `<button class="btn sm" data-copy="${esc(m.id)}">Copy for Claude</button>`,
+    m.issue ? `<a class="btn sm" href="${esc(m.issue_url)}" target="_blank" rel="noopener">Issue #${m.issue} ↗</a>` : "",
+    m.done && m.done.by === "pr" ? `<a class="btn sm" href="${esc(m.done.url)}" target="_blank" rel="noopener">PR #${m.done.pr} ↗</a>` : "",
+    m.new ? `<button class="btn sm" data-mark="read" data-id="${esc(m.id)}">Mark as read</button>` : "",
+    mine && m.kind === "request" && !m.done ? `<button class="btn sm" data-mark="done" data-id="${esc(m.id)}">Mark done</button>` : "",
+  ].join("");
+  return `<article class="msg ${m.new ? "new" : ""}">
+    <div class="msg-head">${m.kind === "note" ? `<span class="chip k-note">NOTE</span>` : ""}${msgState(m)}
       ${m.task ? `<button class="chip" data-open="${esc(m.task)}" title="Open the task">${esc(m.task)}</button>` : ""}
-      <span>${who} · ${when}</span></div>
+      <span>${who} · ${esc(m.id)} · ${esc((m.sent || "").slice(0, 10))}</span></div>
     <h3>${esc(m.title)}</h3>
-    <div class="msg-body">${fmtBody(m.body)}</div>
-    <div class="msg-links"><a class="btn sm" href="${esc(m.url)}" target="_blank" rel="noopener">Issue #${m.number} ↗</a>
-      ${m.pr ? `<a class="btn sm" href="${esc(m.pr.url)}" target="_blank" rel="noopener">PR #${m.pr.number} ↗</a>` : ""}</div>
+    <div class="msg-body">${linkify(m.body)}</div>
+    <div class="msg-links">${buttons}</div>
   </article>`;
 }
 function renderInbox() {
@@ -958,35 +956,50 @@ function renderInbox() {
   else if (inboxErr) inner = `<div class="inbox-note">The inbox could not be loaded: ${esc(inboxErr)}</div>`;
   else if (!INBOX) inner = `<div class="inbox-note">Loading…</div>`;
   else {
-    const s = seenSet();
     const list = INBOX[inboxTab];
+    const count = (t) => INBOX[t].filter((m) => m.new).length;
     inner = `<div class="itabs" role="group" aria-label="Messages">
-        ${["received", "sent"].map((t) => `<button class="btn sm" data-itab="${t}" aria-pressed="${t === inboxTab}">${t === "received" ? "Received" : "Sent"} · ${INBOX[t].length}</button>`).join("")}
+        ${["received", "sent"].map((t) => `<button class="btn sm" data-itab="${t}" aria-pressed="${t === inboxTab}">${t === "received" ? "Received" : "Sent"} · ${INBOX[t].length}${count(t) ? ` (${count(t)} new)` : ""}</button>`).join("")}
       </div>
-      ${list.length ? list.map((m) => msgCard(m, inboxTab, s)).join("") : `<div class="inbox-note">No ${inboxTab} messages.</div>`}
-      <p class="mono" style="font-size:11.5px;color:var(--dim)">A message is a GitHub issue labelled <b>inbox</b>; it is done when the PR that says <b>Closes #&lt;n&gt;</b> merges. Ask your agent: "check my inbox" or "read inbox message #&lt;n&gt;".</p>`;
+      ${INBOX.warning ? `<div class="inbox-note">${esc(INBOX.warning)}</div>` : ""}
+      ${list.length ? list.map((m) => msgCard(m, inboxTab)).join("") : `<div class="inbox-note">No ${inboxTab} messages.</div>`}
+      <p class="mono" style="font-size:11.5px;color:var(--dim)">To send one, ask your agent ("send Tasbih a message about …"). A request is done when the PR that resolves it merges with the line <b>Inbox: m-&lt;n&gt;</b> in its description, which "Copy for Claude" includes.</p>`;
   }
-  $("#inbox").innerHTML = `<div class="sec-head"><h2>Inbox</h2><button class="btn sm" id="closeInbox" aria-label="Close the inbox">✕</button></div>${inner}`;
+  $("#inbox").innerHTML = `<div class="sec-head"><h2>Inbox${me && LOCAL ? ` · ${esc(me)}` : ""}</h2><button class="btn sm" id="closeInbox" aria-label="Close the inbox">✕</button></div>${inner}`;
 }
 function openInbox() {
   inboxOpen = true;
   renderInbox();
-  if (LOCAL && INBOX) { markSeen(inboxTab); renderSide(); }
   $("#inbox").classList.add("open");
   $("#drawerBg").classList.add("open");
   $("#closeInbox").focus();
 }
 function closeInbox() { inboxOpen = false; $("#inbox").classList.remove("open"); if (!openId) $("#drawerBg").classList.remove("open"); }
 async function fetchInbox() {
-  if (!LOCAL || !me) return;
+  if (!LOCAL || !me) { renderBell(); return; }
   try {
     const r = await fetch(`api/inbox?me=${encodeURIComponent(me)}`, { cache: "no-store" });
     const data = await r.json();
     if (!r.ok) { inboxErr = data.error || "error"; INBOX = null; }
     else { inboxErr = ""; INBOX = data; }
   } catch { inboxErr = "the board server is not running"; INBOX = null; }
-  renderSide();
-  if (inboxOpen) { renderInbox(); markSeen(inboxTab); }
+  renderBell();
+  if (inboxOpen) renderInbox();
+}
+async function markMessage(action, id) {
+  try {
+    const r = await fetch(`api/inbox/${action}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ me, id }) });
+    const data = await r.json();
+    if (!r.ok) { toast(data.error || "Refused", "err"); return; }
+    toast(action === "done" ? `${id} marked done` : `${id} marked read`, "ok");
+    await fetchInbox();
+  } catch { toast("Board server not reachable", "err"); }
+}
+async function copyMessage(id) {
+  const m = INBOX && [...INBOX.received, ...INBOX.sent].find((x) => x.id === id);
+  if (!m) return;
+  try { await navigator.clipboard.writeText(m.copy); toast(`${id} copied: paste it to Claude`, "ok"); }
+  catch { toast("Copy failed: select the text by hand", "err"); }
 }
 
 /* ---------------- live sync with plan-data.js ---------------- */
@@ -1042,7 +1055,11 @@ document.addEventListener("click", (e) => {
   if (e.target.closest("#inboxBtn")) { openInbox(); return; }
   if (e.target.closest("#closeInbox")) { closeInbox(); return; }
   const it = e.target.closest("[data-itab]");
-  if (it) { inboxTab = it.dataset.itab; renderInbox(); markSeen(inboxTab); renderSide(); return; }
+  if (it) { inboxTab = it.dataset.itab; renderInbox(); return; }
+  const mk = e.target.closest("[data-mark]");
+  if (mk) { markMessage(mk.dataset.mark, mk.dataset.id); return; }
+  const cp = e.target.closest("[data-copy]");
+  if (cp) { copyMessage(cp.dataset.copy); return; }
   if (e.target.closest("select,input")) return;
   const pr = e.target.closest("[data-prompt]");
   if (pr) { copy(promptFor(byId[pr.dataset.prompt])); return; }
@@ -1080,6 +1097,7 @@ if (document.fonts) document.fonts.ready.then(() => requestAnimationFrame(drawEd
 renderSide();
 render();
 // The board server only listens on this laptop, so the online copy (GitHub Pages) never asks for it.
+renderBell();
 if (LOCAL) { poll(); setInterval(poll, 4000); fetchInbox(); setInterval(fetchInbox, 60000); }
 })();
 </script>

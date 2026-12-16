@@ -82,23 +82,25 @@ the final numbers. In P6 the chapters are assembled into the final report (P6.8)
 
 ## Inbox: handing work to a teammate
 
-To hand someone a fix, a request or a heads-up, send it through the **inbox** instead of a chat message, so it is
-tracked until it is done.
+Send work requests and notes through the **inbox** instead of a chat message, so they are tracked until done.
 
-- **A message is a GitHub issue labelled `inbox` and assigned to the person it is for.** The sender is the issue's
-  author; a title that starts with a task id (`[P1.5] Fix the restart gap`) is about that task. GitHub also emails
-  the recipient.
-- **It is done when the PR that fixes it says `Closes #<n>` and merges.** Nobody ticks it: the sender sees "done"
-  with the PR's link.
-- **On the local dashboard** (`plan_board.py serve`), the bell under "I am" opens **Received** and **Sent**, with
-  each message's sender, text, task, issue link and status (open, PR open, done). The count shows what is new to
-  you. The **online** dashboard shows only that the inbox is for the project's developers.
-- **With your agent:** "check my inbox", "read inbox message #71", "send Tasbih this fix" (the `inbox` skill). The
-  agent reads the files and issues a message names, and asks before sending anything.
-- From a terminal: `plan_board.py inbox`, `inbox read <n>`, `inbox send <name> --task P1.5 --title "..."
-  --body-file <file>`. It uses your `gh` login.
-- **The repo is public, so a message is as public as any issue:** nothing private in it. Only messages between people
-  in the team table above are shown, so you need your GitHub account in that table.
+- **What a message is:** from one teammate to another, either a **request** (something to do) or a **note** (for
+  information). It can name a task (`P1.5`) and an issue opened for it. Ask your agent: "notify Tasbih that P1.5
+  needs …", "tell Ammar what I changed". The agent shows you the draft before sending.
+- **Where it shows:** the icon at the top right of the local dashboard (`plan_board.py serve`), for whoever picks
+  that name in "I am". It has **Received** and **Sent**, a count of what is new, and on each message: **Copy for
+  Claude**, the **Issue** link if there is one, **Mark as read**, and **Mark done** for requests. The online
+  dashboard shows only that the inbox is for the project's developers.
+- **Working on a request:** press "Copy for Claude" and paste it to your agent to plan the fix. The copied text
+  ends with the line `Inbox: m-<n>`; put it in the PR's description. When that PR merges, the sender sees the
+  request **done**. A request finished without a PR is marked done by hand. Read marks are shared, so the sender
+  sees when you have read it.
+- **Where messages live:** `inbox.json` on the repo's `inbox` branch, never `dev` or `main`. The board tool reads
+  and writes it with git plumbing (your checked-out branch and files are not touched), so a message reaches
+  everyone within a minute with no PR and no email. The repo is public, so a message is as readable as any file
+  in it: nothing private.
+- **From a terminal:** `plan_board.py inbox`, `inbox read m-<n>`, `inbox send <name> …`, `inbox mark-read m-<n>`,
+  `inbox done m-<n>` (the `inbox` skill lists them).
 
 ## GitHub
 
