@@ -827,7 +827,8 @@ window.PLAN = {
       "uses": [
         "C3"
       ],
-      "owner": "Omar"
+      "owner": "Omar",
+      "status": "doing"
     },
     {
       "id": "P1.7",
