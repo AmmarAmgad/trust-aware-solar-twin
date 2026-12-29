@@ -32,6 +32,11 @@ data flows; dotted arrows are control (isolate, approve, drive) or files. Only t
 [Components](#components) table lists every one, and [Data flow of one reading](#data-flow-of-one-reading) shows the
 order inside the gateway.
 
+![Component diagram with trust zones](images/architecture-components.png)
+
+<details>
+<summary>Mermaid source (edit this first, then update the picture)</summary>
+
 ```mermaid
 flowchart TB
   subgraph EXTDATA["External data (untrusted)"]
@@ -115,6 +120,8 @@ flowchart TB
   LABELS --> RUNNER
 ```
 
+</details>
+
 ## Components
 
 Every part of [plan §2.1](plan.md#21-core-trust-system) has at least one row; the §2.2 features, the §2.3
@@ -156,6 +163,11 @@ assistant and the experiment runner (§5) have theirs too. "Runs on" names the m
 Everything runs on **one gateway laptop** as separate processes; only the emulators after TLS, the real boards and,
 once the API has HTTPS (P2.7), the browser sit elsewhere on the LAN. The broker listens on localhost only until P2.1 adds TLS, so until then the
 emulators run on the gateway laptop too.
+
+![Deployment: what runs where](images/architecture-deployment.png)
+
+<details>
+<summary>Mermaid source (edit this first, then update the picture)</summary>
 
 ```mermaid
 flowchart TB
@@ -205,6 +217,8 @@ flowchart TB
   P_RUN <--> FILES
 ```
 
+</details>
+
 | Machine | Processes | Reached by |
 |---|---|---|
 | Gateway laptop | mosquitto, plant (simulator + Python devices), bridge, gateway, API, federated server and clients; attacker and experiment runner during experiments | Browser over HTTP on localhost until P2.7, then over HTTPS from the LAN; boards and emulators over MQTT (localhost until P2.1, LAN with mutual TLS after) |
@@ -235,6 +249,11 @@ message spec (C1, P0.3), not here. In Python, devices sign and the Verifier pars
 library, `trusttwin.common.message` (P1.1); it is stateless, so the timestamp window and replay rule stay in the
 Verifier.
 
+![Data flow of one reading](images/architecture-data-flow.png)
+
+<details>
+<summary>Mermaid source (edit this first, then update the picture)</summary>
+
 ```mermaid
 flowchart LR
   A["Panel values<br/>simulated, emulated or real"] --> B["Device signs<br/>with its own key (C1, C2)"]
@@ -252,6 +271,8 @@ flowchart LR
   R --> S
   S --> U["API → dashboard:<br/>status, evidence card,<br/>decisions, approvals"]
 ```
+
+</details>
 
 ## Module boundaries
 
