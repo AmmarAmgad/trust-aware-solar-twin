@@ -123,11 +123,27 @@ def test_a_short_link_drop_loses_nothing(broker: FakeBroker) -> None:
     assert all(isinstance(r, Accepted) and r.missed == 0 for r in results)
 
 
-def test_after_a_long_link_drop_only_the_recent_readings_are_fresh(broker: FakeBroker) -> None:
-    """Pins today's behaviour: the buffer keeps order, but C1's 5 s window still rejects old ones.
+def test_after_a_long_link_drop_the_old_readings_are_stored_as_late(broker: FakeBroker) -> None:
+    """C1 "Late readings": the resent backlog is kept, marked so that no decision uses it."""
+    plant = Plant(broker, DAY)
+    plant.step()
+    plant.verify_all()  # the gateway has a fresh reading, so it knows each device's current boot
+    broker.up = False
+    for _ in range(20):
+        plant.step()
+    broker.up = True
+    plant.step()
+    results = plant.verify_all()
+    assert len(results) == 6 * 21
+    assert all(isinstance(r, Accepted) and r.missed == 0 for r in results)
+    # Now is 1 s after the last reading, so the last 5 of each device are inside the 5 s window.
+    assert sum(r.reading.late for r in results) == 6 * 16
 
-    Raised with P0.3 and P1.5 in the handoff; if the rule changes, this test should change.
-    """
+
+def test_a_device_that_boots_while_the_link_is_down_loses_its_old_readings(
+    broker: FakeBroker,
+) -> None:
+    """C1: only a fresh reading opens a boot, so nothing sent before one can be late."""
     plant = Plant(broker, DAY)
     broker.up = False
     for _ in range(20):

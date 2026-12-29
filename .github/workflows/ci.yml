@@ -47,7 +47,18 @@ jobs:
       - name: PVGIS weather present and matching its checksums
         run: uv run python scripts/download_data.py pvgis
 
+      # The devices' real-broker test (F7, gate P0 review) skips when nothing listens on 1883. Started the
+      # way hardware.yml does; TRUSTTWIN_REQUIRE_BROKER turns a missing broker into a failure, not a skip.
+      - name: Local Mosquitto (127.0.0.1:1883)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq mosquitto mosquitto-clients
+          sudo systemctl start mosquitto
+          timeout 10 mosquitto_pub -h 127.0.0.1 -t trusttwin/ci -m up
+
       - name: Tests
+        env:
+          TRUSTTWIN_REQUIRE_BROKER: "1"
         run: uv run pytest -rs
 
       - name: Agent skills mirror up to date

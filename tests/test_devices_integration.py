@@ -1,9 +1,12 @@
 """The devices against a real MQTT broker on this machine (P1.4).
 
-Skipped unless something listens on 127.0.0.1:1883, so it never runs in CI. Start Mosquitto with
-`mosquitto -c broker/mosquitto.conf` to run it. The other device tests use a fake broker.
+Skipped when nothing listens on 127.0.0.1:1883; start Mosquitto with
+`mosquitto -c broker/mosquitto.conf` to run it. CI starts one and sets `TRUSTTWIN_REQUIRE_BROKER`,
+so there a missing broker fails the run instead of being skipped unnoticed. The other device tests
+use a fake broker.
 """
 
+import os
 import queue
 import secrets
 import socket
@@ -27,7 +30,10 @@ def local_broker() -> None:
     try:
         socket.create_connection((HOST, PORT), timeout=1).close()
     except OSError:
-        pytest.skip(f"no MQTT broker on {HOST}:{PORT}")
+        reason = f"no MQTT broker on {HOST}:{PORT}"
+        if os.environ.get("TRUSTTWIN_REQUIRE_BROKER"):
+            pytest.fail(f"{reason}, and TRUSTTWIN_REQUIRE_BROKER is set")
+        pytest.skip(reason)
 
 
 def test_main_and_reference_reach_a_real_broker() -> None:
