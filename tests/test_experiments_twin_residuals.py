@@ -10,6 +10,7 @@ import csv
 import importlib.util
 import io
 import math
+import sys
 from pathlib import Path
 
 import pytest
@@ -29,6 +30,7 @@ _spec = importlib.util.spec_from_file_location(
 )
 assert _spec and _spec.loader
 tr = importlib.util.module_from_spec(_spec)
+sys.modules["twin_residuals"] = tr
 _spec.loader.exec_module(tr)
 
 

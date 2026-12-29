@@ -104,8 +104,10 @@ whatever the mode.
 - **Weather**: the P0.5 PVGIS files in `data/pvgis/` (`scripts/download_data.py pvgis`), passed in as a folder by
   the caller; the twin never downloads anything.
 - **Noise band** (experiment config, C14): `twin.noise_band_isc`, default 0.05. Used only by the clean-day
-  acceptance check (P1.6 "done when"): at least 95 % of checked steps have |residual_norm| ≤ the band. This is an
-  additive change to C14 (P0.1, see Open questions).
+  acceptance check (P1.6 "done when", `experiments/twin_clean_day.py`, table in
+  `experiments/results/p1.6-twin-clean-day.md`): at every site, at least 95 % of checked steps have
+  |residual_norm| ≤ the band. Not-checked steps are never counted: on the clean day the controller-limited ones
+  alone (about 325 per site) would fail it. This is an additive change to C14 (P0.1, see Open questions).
 
 ## File: `residuals.csv`
 
