@@ -109,11 +109,20 @@ whatever the mode.
 
 ## File: `residuals.csv`
 
-The batch command (`python -m trusttwin.gateway.twin`, P1.6 step 6) writes the records of one run to
-`residuals.csv` in the run's folder, for experiments and CUSUM development.
+`experiments/twin_residuals.py` (P1.6) runs the twin over one run's reading store and writes its records to
+`residuals.csv` next to the store, for experiments and CUSUM development:
 
-- UTF-8, LF line ends, one header line, then one line per record **in the store's order** (by `ts_ms`, then
-  arrival; `read_readings`).
+```bash
+uv run python experiments/twin_residuals.py --config experiments/configs/<run>.yaml \
+    --store experiments/runs/<run>/store.sqlite [--weather-dir data/pvgis] [--out PATH] [--force]
+```
+
+The sites are the experiment config's `sites` (C14). The store is only read: a missing store or one of another
+schema version is refused. A site without its weather file is still written, every step `no_weather`, with a
+warning. An existing `residuals.csv` is replaced only with `--force`.
+
+- UTF-8, LF line ends, one header line, then one line per record: site by site in the config's `sites` order,
+  and within a site in the store's order (by `ts_ms`, then arrival; `read_readings`).
 - Columns: the fields above, in the order of the table.
 - `None` is an empty cell. Booleans are `true` / `false`. `status`, `reason`, `mode` and `compared` are their text
   values. Numbers are written with Python's `repr` (shortest text that reads back to the same float), so a run

@@ -6,6 +6,8 @@
 - `configs/`: one YAML file per scenario. Must include `seed`. Committed.
 - `results/`: final tables and figures used in the report. Committed.
 - `runs/`: raw run output and logs. Not committed.
+- `twin_residuals.py`: runs the digital twin over a run's reading store and writes `residuals.csv` next to it
+  (P1.6, contract C6, [`docs/design/residual.md`](../docs/design/residual.md)).
 
 **Every run writes to its own new reading store** (gate P0 review, 15 Dec 2026). The same config and seed give the
 same messages byte for byte, which is what makes a run reproducible, so a second run into a store that already
