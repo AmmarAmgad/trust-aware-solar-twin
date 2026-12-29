@@ -6,6 +6,11 @@
 - `configs/`: one YAML file per scenario. Must include `seed`. Committed.
 - `results/`: final tables and figures used in the report. Committed.
 - `runs/`: raw run output and logs. Not committed.
+- `twin_residuals.py`: runs the digital twin over a run's reading store and writes `residuals.csv` next to it
+  (P1.6, contract C6, [`docs/design/residual.md`](../docs/design/residual.md)).
+- `twin_clean_day.py`: the twin's clean-day check (P1.6): simulator -> Python devices -> Verifier -> a new store ->
+  twin, then `results/<experiment>.md`. Needs the six `TRUSTTWIN_DEV_KEY_*` variables (SIM-ONLY values, P1.2) and
+  the PVGIS files.
 
 **Every run writes to its own new reading store** (gate P0 review, 15 Dec 2026). The same config and seed give the
 same messages byte for byte, which is what makes a run reproducible, so a second run into a store that already
@@ -44,6 +49,7 @@ field adds it to the example, this table and the test, with a note to the tasks 
 | `federated` | no | `rounds`, `aggregation` methods, `poisoned_sites` (E-17). |
 | `assistant` | no | `question_set` (`default`, `free`, `injection`), `answerer` (`offline`, `gemini`) (E-18). |
 | `hil` | with `run_path: hil` | `nodes` (`site/device`, sites from `sites`), `readings` per node, `epoch_s` (the emulated network's clock at power-on), optional `temperature_c` (what the emulated DS18B20 reads, default 25.0). Read by `hardware/esp32sim/sim.py` (P0.8). |
+| `twin` | no | `noise_band_isc` (optional, default 0.05, in (0, 1]): the clean-day acceptance band of the digital twin, as a fraction of the main panel's Isc; at least 95 % of checked steps must be inside it. Read by `experiments/twin_clean_day.py` (P1.6, [`docs/design/residual.md`](../docs/design/residual.md)). |
 
 The parameter names inside `faults` and `attacks` entries are examples: the simulator (P2.4) and attacker (P2.3)
 tasks fix them, and the test checks only `rate_cap_per_s`. The supervising student is recorded in the run log, not

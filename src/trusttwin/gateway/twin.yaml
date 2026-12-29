@@ -1,0 +1,36 @@
+# Digital-twin parameters (task P1.6). Every value comes from docs/design/physics.md; the section is given on
+# each block. The gateway may not import the simulator, so the values the twin shares with
+# src/trusttwin/simulator/plant.yaml are written here again under the same key names, and
+# tests/test_gateway_twin_params.py fails if the two files ever disagree. Values marked PLACEHOLDER there stay
+# placeholders here until P4.8 / P5.8 choose the real parts: change both files together.
+#
+# Loaded by trusttwin.gateway.twin_params.load_twin_params(). Unknown or missing keys are refused.
+
+weather:                            # §3.2-§3.4, same files and rules as the simulator
+  weather_years: [2019, 2023]       # the PVGIS files downloaded by P0.5 (data/README.md)
+  gap_min_elevation_deg: 5.0        # zero irradiance with the sun above this is a data gap (step not checked)
+  index_min_elevation_deg: 10.0     # assumption G6: clear-sky index taken only from hours above this sun height
+
+sites:                              # §3.1; tilt ~ latitude, facing south; albedo PLACEHOLDER
+  cairo: {latitude: 30.0444, longitude: 31.2357, altitude_m: 22.0, tilt_deg: 30.0, azimuth_deg: 180.0, albedo: 0.25}
+  aswan: {latitude: 24.0889, longitude: 32.8998, altitude_m: 107.0, tilt_deg: 24.0, azimuth_deg: 180.0, albedo: 0.25}
+  alexandria: {latitude: 31.2001, longitude: 29.9187, altitude_m: 10.0, tilt_deg: 31.0, azimuth_deg: 180.0, albedo: 0.25}
+
+panel:                              # §4, the 100 W main panel only (the twin models no other); PLACEHOLDER
+  pmp_stc_w: 100.0
+  voc_stc_v: 22.0
+  isc_stc_a: 5.90
+  alpha_isc_per_c: 0.0005
+  gamma_pmp_per_c: -0.0040
+  noct_c: 45.0
+
+controller:                         # §7.2, §7.3, §10.2
+  type: pwm                         # pwm: compare current (§7.2); mppt: compare power (§7.1)
+  kappa: 0.985                      # I(V_batt) / Isc on the panel's own I-V curve (§7.2)
+  v_abs_25c_v: 14.4                 # absorption voltage at 25 degC (§10.2)
+  temp_comp_v_per_c: -0.024         # on V_abs, battery at air temperature (§10.2)
+  limited_margin_v: 0.2             # controller-limited when V_meas >= V_abs(T_a) - this (§7.3)
+
+compare:                            # when a step is compared at all (P1.6 decision, 29 Dec 2026)
+  min_sun_elevation_deg: 10.0       # below this the step is "not checked: low_sun"
+  min_poa_w_m2: 50.0                # and below this plane-of-array irradiance too: noise dominates

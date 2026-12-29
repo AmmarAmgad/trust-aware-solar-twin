@@ -40,6 +40,7 @@ OPTIONAL_SECTIONS = {
     "federated",
     "assistant",
     "hil",
+    "twin",
 }
 DEVICES = {"main", "reference"}
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
@@ -71,6 +72,7 @@ def config_problems(cfg: Any) -> list[str]:
         problems.append("duration_days and timestep_s must be positive")
 
     problems += _hil_problems(cfg)
+    problems += _twin_problems(cfg)
 
     attacks = cfg.get("attacks") or []
     for i, attack in enumerate(attacks):
@@ -110,6 +112,23 @@ def _hil_problems(cfg: dict[str, Any]) -> list[str]:
     temp = hil.get("temperature_c", 25.0)
     if isinstance(temp, bool) or not isinstance(temp, int | float) or not -55 <= temp <= 125:
         problems.append("hil.temperature_c must be a number from -55 to 125")
+    return problems
+
+
+def _twin_problems(cfg: dict[str, Any]) -> list[str]:
+    """The `twin` section (P1.6): the clean-day noise band, a fraction of the main panel's Isc."""
+    twin = cfg.get("twin")
+    if twin is None:
+        return []
+    if not isinstance(twin, dict):
+        return ["twin must be a mapping"]
+    problems = []
+    unknown = set(twin) - {"noise_band_isc"}
+    if unknown:
+        problems.append(f"twin has unknown keys {sorted(unknown)}")
+    band = twin.get("noise_band_isc", 0.05)
+    if isinstance(band, bool) or not isinstance(band, int | float) or not 0 < band <= 1:
+        problems.append("twin.noise_band_isc must be a number in (0, 1]")
     return problems
 
 
@@ -250,3 +269,23 @@ def test_bad_hil_value_is_rejected(key: str, value: Any) -> None:
     cfg = _hil()
     cfg["hil"][key] = value
     assert config_problems(cfg)
+
+
+def test_twin_section_is_optional_and_its_band_has_a_default() -> None:
+    assert config_problems(_valid() | {"twin": {}}) == []
+    assert config_problems(_valid() | {"twin": {"noise_band_isc": 0.08}}) == []
+
+
+@pytest.mark.parametrize(
+    "twin",
+    [
+        {"noise_band_isc": 0},
+        {"noise_band_isc": 1.5},
+        {"noise_band_isc": True},
+        {"noise_band_isc": "0.05"},
+        {"band": 0.05},
+        [0.05],
+    ],
+)
+def test_bad_twin_section_is_rejected(twin: Any) -> None:
+    assert any("twin" in p for p in config_problems(_valid() | {"twin": twin}))

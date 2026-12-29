@@ -161,3 +161,42 @@ test runs a simulated day from all six devices, built by P1.4, through P1.5's Ve
 288 messages were accepted and stored, and with the main and reference keys swapped at the gateway all were rejected.
 27 deliberate breaks of the new code were each caught by the tests, except two that change nothing. Details are in
 the [handoff](../handoff/P1/P1.2.md).
+
+## Digital twin (P1.6)
+
+**What was built.** A digital twin of each site's 100 W main panel in the gateway (`trusttwin.gateway.twin`). For
+every accepted reading it predicts, from the weather alone, what the panel should deliver: the PVGIS weather is
+brought to the panel's tilted plane at the reading's minute, a simple temperature model gives the cell temperature,
+and two short formulas give the expected current and the expected maximum power. It then records measured minus
+expected, the residual, in a record that later layers share (contract C6, `docs/design/residual.md`). Two scripts
+in `experiments/` run it: one over a run's reading store, and one that runs the whole first-phase chain for a clean
+day (simulator → signed device messages → Verifier → store → twin) and checks the result.
+
+**Why.** The twin is the first physics check: a dusty panel, a shaded one or a forged reading shows as a residual
+that the weather does not explain. Four choices matter:
+- **Simpler than the simulator, on purpose.** The twin uses a different sky model, temperature model and panel
+  model from the simulator (physics spec D3), so a clean day tests a real prediction, never the simulator checked
+  against itself.
+- **Current, not power.** With the default PWM charge controller the panel does not work at its maximum power, so
+  the twin compares current; under an MPPT controller it would compare power.
+- **Some steps are not compared, and say why.** At night and in low sun, when a weather hour is a known data gap,
+  when a value was sent empty, or when the battery is full and the controller throttles the panel, a comparison
+  would be meaningless. Such a step is marked "not checked" with one reason. It never counts as passed, because a
+  forger who controls the main node can fake a full battery (threat model D-02, SR-22).
+- **Weather only.** The twin never uses the temperature the node reports, so a forged field cannot move the
+  prediction.
+
+**Evidence.**
+- **Matches the spec by hand.** At a fixed hour (Cairo, 20 June 2023, 10:00 UTC) and at fixed inputs, the twin
+  equals values worked out with plain arithmetic from the physics spec. For example, 900 W/m² at 30 °C gives
+  58.125 °C, 5.3170 A and 78.075 W.
+- **Inside the noise band on the real clean day.** On the clean day at all three sites, at least 95 % of the
+  compared steps are within ±5 % of the panel's rated current. This was checked in CI on the real, checksum-checked
+  PVGIS weather, through the whole chain, with every one of the day's messages accepted by the Verifier.
+- **The tests bite.** Each of the six new test files was made to fail once by a deliberate change.
+  - Comparing the battery-full steps as well makes the clean day fail. That is why they are never counted.
+
+The clean day's numbers per site (share inside the band, RMS residual) are still to be produced by
+`experiments/twin_clean_day.py` on the real files. PVGIS was offline until 4 January 2027, so the weather could not
+be downloaded while the twin was built. Details and the open questions are in the
+[handoff](../handoff/P1/P1.6.md).

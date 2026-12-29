@@ -1,0 +1,16 @@
+# P1.6: the digital twin on P1.3's clean day (no faults, no attacks), all three sites, one reading per minute.
+#   uv run python experiments/twin_clean_day.py --config experiments/configs/p1.6-twin-clean-day.yaml
+# Same day, seed and step as p1.3-clean-day.yaml, so the simulated readings are the ones P1.3 checked. The chain is
+# simulator -> Python devices (signed, C1) -> Verifier -> a new store -> twin; output in
+# experiments/runs/p1.6-twin-clean-day/ (gitignored) and the table in experiments/results/p1.6-twin-clean-day.md.
+# Device keys: the six TRUSTTWIN_DEV_KEY_<SITE>_<DEVICE> variables (SIM-ONLY placeholders, P1.2 handoff).
+experiment: p1.6-twin-clean-day
+seed: 13
+systems: [E]                   # required by C14; the twin itself is part of every system
+sites: [cairo, aswan, alexandria]
+duration_days: 1
+timestep_s: 60
+run_path: python
+description: Twin residual on a clean PVGIS day; passes when 95 % of checked steps are within the noise band.
+twin:
+  noise_band_isc: 0.05
