@@ -828,7 +828,27 @@ window.PLAN = {
         "C3"
       ],
       "owner": "Omar",
-      "status": "doing"
+      "status": "done",
+      "handoff": "docs/handoff/P1/P1.6.md",
+      "affects": [
+        "P0.1",
+        "P0.5",
+        "P0.6",
+        "P1.3",
+        "P1.8",
+        "P2.5",
+        "P2.6",
+        "P3.1",
+        "P3.4",
+        "P3.5",
+        "P4.2",
+        "P4.7",
+        "P4.8",
+        "P5.8",
+        "P6.5",
+        "C6",
+        "C14"
+      ]
     },
     {
       "id": "P1.7",

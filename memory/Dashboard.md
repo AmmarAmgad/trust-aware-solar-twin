@@ -66,6 +66,13 @@ The one "where are we now" note. Keep it under a screen; link rather than copy. 
 - **Virtual devices (P1.4):** `trusttwin.devices.build_devices(...)` makes main and reference per site; call `step()` once
   per reading. QoS 0, not retained; a NaN value means missing and is sent as an empty signed value (#60). After a link drop
   old readings are resent and stored `late` up to 15 min (#61) ([handoff](../docs/handoff/P1/P1.4.md)).
+- **Digital twin (P1.6, PR #79):** `Twin(params, weather).evaluate(readings)` gives one residual record (C6,
+  [`docs/design/residual.md`](../docs/design/residual.md)) per main-panel reading: measured minus predicted current
+  (PWM) or power (MPPT), and `residual / Isc`. **Filter on `status`**: a `not_checked` step (no_weather > weather_gap >
+  low_sun > missing_value > controller_limited) never counts as passed (SR-22), though its numbers are filled in.
+  Parameters in `gateway/twin.yaml`, which must match `simulator/plant.yaml` (tested). C14 gains `twin.noise_band_isc`.
+  The real clean day passed in CI; its results table is owed because **PVGIS was offline until 4 Jan 2027**
+  ([handoff](../docs/handoff/P1/P1.6.md)).
 - GitHub: repo `AmmarAmgad/trust-aware-solar-twin`, MIT license, going public (decision 0010); working branch `dev`
   ([[2026-11-30-dev-working-branch]]). Reviews optional ([0005](../docs/decisions/0005-no-required-pr-review.md)).
 
