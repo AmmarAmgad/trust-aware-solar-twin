@@ -7,7 +7,7 @@ window.PLAN = {
     "project": "Trust-Aware Digital Twin for Solar Microgrids",
     "repo": "https://github.com/AmmarAmgad/trust-aware-solar-twin",
     "branch": "dev",
-    "updated": "2026-12-29",
+    "updated": "2026-12-30",
     "team": [
       "Ammar",
       "Megz",
@@ -929,7 +929,8 @@ window.PLAN = {
       "uses": [
         "C1",
         "C4"
-      ]
+      ],
+      "owner": "Tasbih"
     },
     {
       "id": "P2.3",
