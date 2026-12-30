@@ -194,6 +194,7 @@ button.chk{cursor:pointer}
 .wb-dl{margin:0;display:grid;grid-template-columns:104px minmax(0,1fr);gap:9px 12px;align-content:start}
 .wb-dl dt{color:var(--muted)}
 .wb-dl dd{margin:0;overflow-wrap:anywhere}
+.wb .dep{white-space:nowrap;flex:none}
 .wb-dl dd .hand{padding:3px 0;border:0;justify-content:flex-start}
 .wb-none{display:inline-block;color:var(--ready);border:1px dashed #8a7426;border-radius:6px;padding:1px 8px;font-size:12.5px}
 .wb-ba{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:10px}
@@ -204,8 +205,10 @@ button.chk{cursor:pointer}
 .wb-legend i.new{background:var(--ok);border-color:var(--ok)}
 .wb-legend i.old{background:#c9ced6;border-color:#c9ced6}
 .wb-legend i.todo{border:2px dashed var(--ready)}
-.wb-map{overflow-x:auto;padding-bottom:8px}
+.wb-map{overflow-x:auto;padding-bottom:8px;container-type:inline-size}
 .wb-in{position:relative;width:1116px;height:536px;margin:0 auto}
+/* A 1440px window is a little too narrow for the diagram: shrink it slightly there. Narrower than that, it scrolls. */
+@container (min-width:1072px) and (max-width:1115.98px){.wb-in{zoom:.96}}
 .wb-in svg.wb-lines{position:absolute;inset:0;width:1116px;height:536px;pointer-events:none}
 .wb-zone{position:absolute;border:1px solid color-mix(in srgb,var(--z) 40%,transparent);background:color-mix(in srgb,var(--z) 5%,transparent);border-radius:12px;padding:7px 12px;font-size:13px;font-weight:600;line-height:18px;color:var(--z)}
 .wb-lines g{color:var(--ok)}
