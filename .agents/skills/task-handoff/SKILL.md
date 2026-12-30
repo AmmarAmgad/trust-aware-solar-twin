@@ -36,6 +36,12 @@ Add the task's section to the phase's chapter in `docs/report/` (see `docs/repor
 this is the first task of the phase to finish): what was built and why in plain words, and the evidence (a test,
 a run or a results table). Numbers come from scripts in `experiments/`, never typed in.
 
+## 3b. Dashboard: "What we built"
+
+Add the task's entry under `"tasks"` in `docs/dashboard/built-data.js` (its header explains the fields; copy the
+shape of P1.5's): what it did in 2-4 short lines, how we know it works, and what to read first. Take it from the
+handoff. `tests/test_dashboard_built.py` fails while a done task has no entry.
+
 ## 4. Check
 
 - Every file the note names exists (`ls` them). No keys, passwords or personal data.
@@ -51,7 +57,7 @@ uv run python scripts/plan_board.py done P1.3    # refuses until the handoff exi
 reach; "none found" means no line starts with bold ids. Edited the handoff afterwards? Run `done` again to refresh
 the list.
 
-Commit the handoff, the report section, `docs/dashboard/plan-data.js` and `docs/plan-tasks.md` with the code, then
-use `pr-ready`. The
+Commit the handoff, the report section, `docs/dashboard/built-data.js`, `docs/dashboard/plan-data.js` and
+`docs/plan-tasks.md` with the code, then use `pr-ready`. The
 merge into `dev` is what makes the task done for everyone. Add a line to `memory/Dashboard.md` if the handoff
 records something other tasks must know.
