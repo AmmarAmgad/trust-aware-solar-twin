@@ -230,6 +230,9 @@ that the parts we will put on hardware behave the same before any hardware is bo
 - **A lost link at normal speed** (`experiments/configs/p1.8-hil-link-drop.yaml`), against the real 5 s window: both
   boards were cut off for 20 s. They kept their readings and resent them in order; the Verifier stored them all, marked
   the old ones late, and rejected none.
+- **The same firmware in Wokwi**, by hand, with the link cut for 35 s: the Verifier's 5 s window accepted every reading,
+  and those kept during the cut arrived in order, marked late. The first try failed: a wait for the temperature sensor
+  that never paused slowed the simulated board until its clock fell behind. The wait was fixed in the firmware.
 - **The check can fail.** Unit tests feed it values just outside the allowed error, readings from the wrong step, missing
   and rejected readings, and it refuses each. CI repeats the link-drop run when the code it uses changes.
 

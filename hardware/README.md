@@ -138,6 +138,9 @@ the first build compiles the ESP32 core. A plain `arduino-cli compile` stops wit
 4. Watch the messages: `mosquitto_sub -h 127.0.0.1 -t "twin/v1/+/+/reading" -v` (on Windows the tool is in
    `C:\Program Files\mosquitto\`).
 
+Wokwi runs a little slower than real time, so the board's clock slowly falls behind and the Verifier's 5 s window marks
+readings `late` after a minute or two. Restart the simulation to set the clock again; for timing use esp32sim.
+
 Another node: change the two paths in `wokwi/wokwi.toml` to that node's build, and for a reference node set the
 INA226's `shuntOhms` in `diagram.json` to `0.1` (and update `tests/test_wokwi_project.py`, which checks they match).
 The chip's source is `wokwi/chips/ina226.chip.c`; after changing it run `uv run python hardware/wokwi/build_chip.py`
@@ -234,6 +237,8 @@ config with the right key (must pass) and the wrong key (must fail), then the br
 | esp32sim had no DS18B20, so every v1 reading was skipped | Patch 0003: our own DS18B20 model in esp32sim |
 | Every firmware build took 5 minutes | Settings passed as compiler flags recompiled the ESP32 core each time; `build.py` now writes them to a header |
 | Wokwi does nothing on *Start Simulator* | VS Code's Restricted Mode: trust the folder |
+| Wokwi ran at about 60 % speed and every reading was `stale` | The firmware asked the DS18B20 without a pause while it converted; it now asks every 10 ms |
+| Wokwi's terminal freezes and *Start Simulator* does nothing | VS Code's extension host hung (seen once, after a program at the other end of the connection was killed): **F1 → Developer: Restart Extension Host** |
 | `build_chip.py`: HTTP 403 for `wokwi-api.h` | The server refuses Python's default User-Agent; the script sends a generic one |
 | Git Bash: `wsl … /mnt/c/...` says *No such file* | Git Bash rewrites the path; run `wsl` from PowerShell |
 | Arduino IDE projects build with a newer ESP32 core | arduino-cli and the IDE share their data folder; switch back in the IDE's Boards Manager if needed |

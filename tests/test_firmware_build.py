@@ -100,3 +100,10 @@ def test_the_compiled_copy_follows_the_sketch(compiler):
     fw.build("cli", "esp32sim", "cairo", "reference", {})
     assert not (fw.STAGE / "old.cpp").exists()
     assert (fw.STAGE / "node.ino").stat().st_mtime_ns == kept  # untouched, so not recompiled
+
+
+def test_the_firmware_does_not_wait_for_the_ds18b20_without_a_pause():
+    """The library's own wait slowed Wokwi until every reading was stale (P1.8)."""
+    code = (REPO / "hardware/firmware/node/node.ino").read_text(encoding="utf-8")
+    assert "g_ds18b20.setWaitForConversion(false);" in code
+    assert "delay(kDs18b20PollMs)" in code

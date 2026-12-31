@@ -45,6 +45,8 @@ static constexpr unsigned long kMqttRetryMs = 2000;            // between attemp
 static constexpr unsigned long kWifiRetryMs = 10000;
 static constexpr int32_t kConnectTimeoutMs = 1000;             // a dead broker must not hold up the next reading
 static constexpr uint16_t kMqttAnswerTimeoutS = 2;
+static constexpr unsigned long kDs18b20ConvertMs = 750;        // the longest a 12-bit conversion takes (datasheet)
+static constexpr unsigned long kDs18b20PollMs = 10;
 
 static WiFiClient g_net;
 static PubSubClient g_mqtt(g_net);
@@ -166,6 +168,15 @@ static bool mqtt_connect() {
   return false;
 }
 
+// Starts a conversion and waits for it, asking every 10 ms. The library's own wait asks without a pause, which keeps
+// the CPU and the wire busy for the whole conversion and slowed Wokwi to about 60 % of real time: the board's clock
+// fell behind and the Verifier rejected every reading as stale (P1.8).
+static void ds18b20_convert() {
+  g_ds18b20.requestTemperatures();
+  const unsigned long started_ms = millis();
+  while (!g_ds18b20.isConversionComplete() && millis() - started_ms < kDs18b20ConvertMs) delay(kDs18b20PollMs);
+}
+
 static trusttwin::Reading take_reading() {
   trusttwin::Reading r;
   r.site_id = TT_SITE_ID;
@@ -184,7 +195,7 @@ static trusttwin::Reading take_reading() {
     g_ina_ok = false;  // leaves V, I and P missing
   }
 
-  g_ds18b20.requestTemperatures();
+  ds18b20_convert();
   const float t = g_ds18b20.getTempCByIndex(0);
   if (t != DEVICE_DISCONNECTED_C) r.temperature_c = t;  // otherwise missing
   return r;
@@ -274,6 +285,7 @@ void setup() {
                 trusttwin::ina226_calibration(g_ina));
   g_ds18b20.begin();
   g_ds18b20.setResolution(12);
+  g_ds18b20.setWaitForConversion(false);  // ds18b20_convert waits instead
   Serial.printf("ds18b20: %d found\n", g_ds18b20.getDeviceCount());
 
   wifi_connect();
