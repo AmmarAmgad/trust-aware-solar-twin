@@ -84,13 +84,17 @@ the final numbers. In P6 the chapters are assembled into the final report (P6.8)
 
 Send work requests and notes through the **inbox** instead of a chat message, so they are tracked until done.
 
-- **What a message is:** from one teammate to another, either a **request** (something to do) or a **note** (for
+- **What a message is:** from one teammate to another, or to **Everyone**, either a **request** (something to do) or a **note** (for
   information). It can name a task (`P1.5`) and an issue opened for it. Ask your agent: "notify Tasbih that P1.5
   needs …", "tell Ammar what I changed". The agent shows you the draft before sending.
 - **Where it shows:** the icon at the top right of the local dashboard (`plan_board.py serve`), for whoever picks
   that name in "I am". It has **Received** and **Sent**, a count of what is new, and on each message: **Copy for
   Claude**, the **Issue** link if there is one, **Mark as read**, and **Mark done** for requests. The online
   dashboard shows only that the inbox is for the project's developers.
+- **Sending one:** press **New message** in the inbox, or ask your agent.
+- **To Everyone:** the whole team gets it, except you. Each person marks their own copy as read, and a request as done;
+  you see how many have and who is left ("DONE 3 OF 7"). A merged PR does not close it, since one person's PR does not
+  mean the others have done it. Someone sees it once their clone has this feature (pull `dev`, restart the dashboard).
 - **Working on a request:** press "Copy for Claude" and paste it to your agent to plan the fix. The copied text
   ends with the line `Inbox: m-<n>`; put it in the PR's description. When that PR merges, the sender sees the
   request **done**. A request finished without a PR is marked done by hand. Read marks are shared, so the sender
@@ -99,7 +103,7 @@ Send work requests and notes through the **inbox** instead of a chat message, so
   and writes it with git plumbing (your checked-out branch and files are not touched), so a message reaches
   everyone within a minute with no PR and no email. The repo is public, so a message is as readable as any file
   in it: nothing private.
-- **From a terminal:** `plan_board.py inbox`, `inbox read m-<n>`, `inbox send <name> …`, `inbox mark-read m-<n>`,
+- **From a terminal:** `plan_board.py inbox`, `inbox read m-<n>`, `inbox send <name or Everyone> …`, `inbox mark-read m-<n>`,
   `inbox done m-<n>` (the `inbox` skill lists them).
 
 ## GitHub

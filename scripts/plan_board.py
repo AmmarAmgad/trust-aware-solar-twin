@@ -15,6 +15,7 @@ a student uses the dashboard or tells an agent:
     uv run python scripts/plan_board.py export             # regenerate docs/plan-tasks.md
     uv run python scripts/plan_board.py inbox              # your messages: received and sent
     uv run python scripts/plan_board.py inbox read m-12    # one message and the files it names
+    uv run python scripts/plan_board.py inbox send Everyone --title "..." --body-file -
 
 The data file is JSON wrapped as `window.PLAN = {...};` so the dashboard also opens straight
 from disk (file://) in read-only mode. Changes are local until committed: put the board change
@@ -43,9 +44,10 @@ The inbox (`inbox` commands, the bell at the top right of the local dashboard) h
 notes from one teammate to another instead of a chat message. Messages live in inbox.json on the
 `inbox` branch of the repo (never dev or main), so they reach every laptop within a minute with no
 PR and no email. A request is done when a merged PR says `Inbox: m-<n>` (or closes the request's
-issue), or when its recipient marks it done; read marks are shared, so the sender sees them. The
-repo is public, so a message is as readable as any file in it; the online dashboard shows only that
-the inbox is for the project's developers.
+issue), or when its recipient marks it done; read marks are shared, so the sender sees them. A
+message to `Everyone` goes to the whole team: each person reads it, and marks a request done, for
+themselves, and the sender sees how many have. The repo is public, so a message is as readable as
+any file in it; the online dashboard shows only that the inbox is for the project's developers.
 """
 
 from __future__ import annotations
@@ -528,6 +530,7 @@ INBOX_BRANCH = "inbox"
 INBOX_FILE = "inbox.json"
 INBOX_CACHE_S = 30.0
 INBOX_KINDS = ("request", "note")
+EVERYONE = "Everyone"  # a recipient: the whole team except the sender
 _HANDLE_ROW = re.compile(r"^\|\s*([A-Za-z]+)\s*\|\s*\[@([A-Za-z0-9-]+)\]")
 # The line a PR description carries to resolve a request: `Inbox: m-12` (or `Inbox: m-12, m-14`).
 _PR_LINE = re.compile(
@@ -680,11 +683,18 @@ def add_message(
     issue: int | None = None,
     now: str | None = None,
 ) -> dict[str, Any]:
-    """Append a message to the inbox (in place) and return it."""
+    """Append a message to the inbox (in place) and return it.
+
+    A message to EVERYONE keeps the team it was sent to, and each person's own marks, so one
+    reader never changes what another one sees.
+    """
     team = plan["meta"]["team"]
-    for who in (sender, to):
-        if who not in team:
-            raise InboxError(f"{who!r} is not on the team: {', '.join(team)}")
+    if to.lower() == EVERYONE.lower():
+        to = EVERYONE
+    if sender not in team:
+        raise InboxError(f"{sender!r} is not on the team: {', '.join(team)}")
+    if to not in (*team, EVERYONE):
+        raise InboxError(f"{to!r} is not on the team: {', '.join(team)} (or {EVERYONE})")
     if kind not in INBOX_KINDS:
         raise InboxError(f"kind must be one of {', '.join(INBOX_KINDS)}")
     if task is not None:
@@ -708,14 +718,42 @@ def add_message(
         "done": None,
         "done_seen": None,
     }
+    if to == EVERYONE:
+        msg |= {"recipients": [t for t in team if t != sender], "read_by": {}, "done_by": {}}
     box["messages"].append(msg)
     return msg
+
+
+def send_message(
+    plan: dict[str, Any],
+    sender: str,
+    to: str,
+    kind: str,
+    title: str,
+    body: str,
+    task: str | None,
+    issue: int | None,
+    repo: Path,
+) -> dict[str, Any]:
+    """Add a message to the shared inbox and push it; return it as stored."""
+    sent: dict[str, Any] = {}
+
+    def add(box: dict[str, Any]) -> str:
+        sent.update(add_message(box, plan, sender, to, title, body, kind, task, issue))
+        return f"{sender} -> {sent['to']}: {sent['id']} {sent['title']}"
+
+    change_box(add, repo)
+    return sent
 
 
 def mark_read(box: dict[str, Any], msg_id: str, me: str, now: str | None = None) -> str:
     """The recipient has read it; or the sender has seen that it was done."""
     m = _find(box, msg_id)
-    if me == m["to"] and not m["read"]:
+    if m["to"] == EVERYONE and me != m["from"]:
+        if me not in m["recipients"]:
+            raise InboxError(f"{msg_id} was sent before {me} joined the team")
+        m["read_by"].setdefault(me, now or _now())
+    elif me == m["to"] and not m["read"]:
         m["read"] = now or _now()
     elif me == m["from"] and me != m["to"]:
         m["done_seen"] = now or _now()
@@ -729,6 +767,13 @@ def mark_done(box: dict[str, Any], msg_id: str, me: str, now: str | None = None)
     m = _find(box, msg_id)
     if m["kind"] != "request":
         raise InboxError(f"{msg_id} is a note: mark it read instead")
+    if m["to"] == EVERYONE:
+        if me not in m["recipients"]:
+            raise InboxError(f"only the people who received {msg_id} can mark it done")
+        at = now or _now()
+        m["done_by"].setdefault(me, at)
+        m["read_by"].setdefault(me, at)
+        return f"{me} marked {msg_id} done"
     if me != m["to"]:
         raise InboxError(f"only {m['to']}, who received {msg_id}, can mark it done")
     m["done"] = {"by": me, "at": now or _now()}
@@ -738,8 +783,12 @@ def mark_done(box: dict[str, Any], msg_id: str, me: str, now: str | None = None)
 
 def resolved_on_github(messages: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     """Requests resolved by a merged PR: its description says `Inbox: m-12`, or it closed the
-    request's issue. Read from GitHub each time, never stored, so nobody has to tick anything."""
-    pending = [m for m in messages if m["kind"] == "request" and not m.get("done")]
+    request's issue. Read from GitHub each time, never stored, so nobody has to tick anything.
+
+    Not for a request to EVERYONE: one person's PR does not mean the others have done it."""
+    pending = [
+        m for m in messages if m["kind"] == "request" and not m.get("done") and m["to"] != EVERYONE
+    ]
     if not pending:
         return {}
     found: dict[str, dict[str, Any]] = {}
@@ -817,7 +866,13 @@ def copy_text(m: dict[str, Any], base_url: str) -> str:
     ]
     if m["issue"]:
         lines += ["", f"GitHub issue: #{m['issue']} {base_url}/issues/{m['issue']}"]
-    if m["kind"] == "request":
+    if m["kind"] == "request" and m["to"] == EVERYONE:
+        lines += [
+            "",
+            "Everyone who received this does it and marks their own copy done, on the dashboard or",
+            f"with: uv run python scripts/plan_board.py inbox done {m['id']} --me <name>",
+        ]
+    elif m["kind"] == "request":
         lines += [
             "",
             "When the PR that resolves this is opened, put these lines in its description,",
@@ -837,19 +892,38 @@ def inbox_for(
     """One teammate's inbox: received and sent, newest first, each with its state and `new` flag.
 
     New means: a received message not yet read, or a sent request that got done and the sender has
-    not seen that yet.
+    not seen that yet. For a message to EVERYONE, `read` and `done` are this reader's own marks; the
+    sender gets `progress` (how many, and who is left) and `done` once all have done it.
     """
+
+    def is_to(m: dict[str, Any]) -> bool:
+        return me in m["recipients"] if m["to"] == EVERYONE else m["to"] == me
 
     def view(m: dict[str, Any]) -> dict[str, Any]:
         v = dict(m)
-        if m["kind"] == "request" and not m.get("done") and m["id"] in resolved:
+        if m["to"] == EVERYONE:
+            people, done_by = m["recipients"], m["done_by"]
+            if me == m["from"]:
+                marks = done_by if m["kind"] == "request" else m["read_by"]
+                v["progress"] = {
+                    "read": len(m["read_by"]),
+                    "done": len(done_by),
+                    "of": len(people),
+                    "waiting": [t for t in people if t not in marks],
+                }
+                if people and len(done_by) == len(people):
+                    v["done"] = {"by": EVERYONE, "at": max(done_by.values())}
+            else:
+                v["read"] = m["read_by"].get(me)
+                v["done"] = {"by": me, "at": done_by[me]} if me in done_by else None
+        elif m["kind"] == "request" and not m.get("done") and m["id"] in resolved:
             v["done"] = {"by": "pr", **resolved[m["id"]]}
         v["issue_url"] = f"{base_url}/issues/{m['issue']}" if m["issue"] and base_url else ""
         v["copy"] = copy_text(m, base_url)
         return v
 
     msgs = sorted(box["messages"], key=lambda m: int(m["id"][2:]), reverse=True)
-    received = [dict(view(m), new=not m["read"]) for m in msgs if m["to"] == me]
+    received = [dict(v, new=not v["read"]) for v in (view(m) for m in msgs if is_to(m))]
     sent = []
     for m in msgs:
         if m["from"] != me:
@@ -943,7 +1017,12 @@ class BoardHandler(SimpleHTTPRequestHandler):
         self._json(HTTPStatus.OK, {**view, "warning": self.inbox.warning})
 
     def do_POST(self) -> None:
-        if self.path not in ("/api/update", "/api/inbox/read", "/api/inbox/done"):
+        if self.path not in (
+            "/api/update",
+            "/api/inbox/read",
+            "/api/inbox/done",
+            "/api/inbox/send",
+        ):
             self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
             return
         if not same_origin(self.headers.get("Origin"), self.headers.get("Host")):
@@ -955,6 +1034,9 @@ class BoardHandler(SimpleHTTPRequestHandler):
         length = int(self.headers.get("Content-Length") or 0)
         if not 0 < length <= MAX_BODY:
             self._json(HTTPStatus.BAD_REQUEST, {"error": "bad body size"})
+            return
+        if self.path == "/api/inbox/send":
+            self._inbox_send(self.rfile.read(length))
             return
         if self.path.startswith("/api/inbox/"):
             self._inbox_mark(self.path.rsplit("/", 1)[1], self.rfile.read(length))
@@ -971,21 +1053,42 @@ class BoardHandler(SimpleHTTPRequestHandler):
 
     def _inbox_mark(self, action: str, raw: bytes) -> None:
         """Mark a message read or done for the teammate picked in the sidebar, and push it."""
-        try:
+
+        def change() -> dict[str, Any]:
             req = json.loads(raw)
             me, msg_id = str(req["me"]), str(req["id"])
             if me not in load_plan(self.data_file)["meta"]["team"]:
                 raise InboxError(f"{me!r} is not on the team")
             mark = mark_read if action == "read" else mark_done
             change_box(lambda box: mark(box, msg_id, me), self.root)
+            return {"ok": True}
+
+        self._inbox_change(change)
+
+    def _inbox_send(self, raw: bytes) -> None:
+        """Send a message from the teammate picked in the sidebar, and push it."""
+
+        def change() -> dict[str, Any]:
+            req = json.loads(raw)
+            text = {k: str(req[k]) for k in ("me", "to", "kind", "title", "body")}
+            task = str(req["task"]) if req.get("task") else None
+            sent = send_message(load_plan(self.data_file), *text.values(), task, None, self.root)
+            return {"ok": True, "id": sent["id"], "to": sent["to"]}
+
+        self._inbox_change(change)
+
+    def _inbox_change(self, change: Callable[[], dict[str, Any]]) -> None:
+        """Run one change to the inbox and answer with its result, or with why it was refused."""
+        try:
+            result = change()
         except (KeyError, TypeError, ValueError) as exc:
             self._json(HTTPStatus.BAD_REQUEST, {"error": f"bad request: {exc}"})
             return
-        except InboxError as exc:
+        except (InboxError, PlanError) as exc:
             self._json(HTTPStatus.CONFLICT, {"error": str(exc)})
             return
         self.inbox.forget()
-        self._json(HTTPStatus.OK, {"ok": True})
+        self._json(HTTPStatus.OK, result)
 
 
 def same_origin(origin: str | None, host: str | None) -> bool:
@@ -1116,7 +1219,9 @@ def main(argv: list[str] | None = None) -> int:
     ib.add_argument(
         "action", nargs="?", default="list", choices=("list", "read", "send", "mark-read", "done")
     )
-    ib.add_argument("target", nargs="?", help="send: teammate's name; others: message id (m-12)")
+    ib.add_argument(
+        "target", nargs="?", help="send: teammate's name, or Everyone; others: message id (m-12)"
+    )
     ib.add_argument("--me", help="your team name (default: the account gh is logged in as)")
     ib.add_argument("--title", help="send: one line saying what it is about")
     ib.add_argument("--body-file", help="send: file with the message, or - for standard input")
@@ -1205,6 +1310,10 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _msg_state(m: dict[str, Any]) -> str:
+    if p := m.get("progress"):  # sent to everyone
+        if m["kind"] == "note":
+            return f"note, read {p['read']}/{p['of']}"
+        return f"done {p['done']}/{p['of']}"
     if m["kind"] == "note":
         return "note, read" if m["read"] else "note, unread"
     if m["done"]:
@@ -1226,18 +1335,10 @@ def _inbox_cli(plan: dict[str, Any], args: argparse.Namespace) -> int:
             else Path(args.body_file).read_text(encoding="utf-8")
         )
         kind = "note" if args.note else "request"
-        sent: dict[str, Any] = {}
-
-        def add(box: dict[str, Any]) -> str:
-            sent.update(
-                add_message(
-                    box, plan, me, args.target, args.title, body, kind, args.task, args.issue
-                )
-            )
-            return f"{me} -> {args.target}: {sent['id']} {sent['title']}"
-
-        change_box(add, ROOT)
-        print(f"sent {sent['id']} to {args.target}; it shows in their dashboard inbox")
+        sent = send_message(
+            plan, me, args.target, kind, args.title, body, args.task, args.issue, ROOT
+        )
+        print(f"sent {sent['id']} to {sent['to']}; it shows in their dashboard inbox")
         return 0
     if args.action in ("read", "mark-read", "done"):
         if not (args.target and _MSG_ID.fullmatch(args.target)):
@@ -1262,6 +1363,8 @@ def _inbox_cli(plan: dict[str, Any], args: argparse.Namespace) -> int:
             raise InboxError(f"no message {args.target} to or from {me}")
         print(f"{m['id']} · {_msg_state(m)} · sent {m['sent'][:10]}\n")
         print(m["copy"])
+        if m.get("progress") and m["progress"]["waiting"]:
+            print("\nStill waiting for: " + ", ".join(m["progress"]["waiting"]))
         text = m["body"]
         files = sorted({f for f in _REPO_PATH.findall(text) if (ROOT / f).exists()})
         if files:
