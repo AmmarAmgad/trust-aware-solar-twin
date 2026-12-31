@@ -70,6 +70,31 @@
       "read": null,
       "done": null,
       "done_seen": null
+    },
+    {
+      "id": "m-6",
+      "kind": "note",
+      "from": "Ammar",
+      "to": "Everyone",
+      "task": "P1.8",
+      "issue": null,
+      "title": "Using esp32sim? Run its setup once after you pull dev",
+      "body": "P1.8 is merged (PR #83) and adds a new patch to esp32sim, the emulator that runs our ESP32 firmware.\n\n- If you have esp32sim installed: pull `dev`, then run this once from the repo folder:\n  `uv run python hardware/esp32sim/sim.py setup`\n  It rebuilds the emulator, which takes about 5 to 10 minutes. Close heavy programs first, because the build needs memory. Without it, the new hardware bridge (`hardware/bridge/bridge.py`) will not work.\n- If you have never used esp32sim: do nothing now. When a task needs it, follow `hardware/README.md`; its setup already includes the new patch.\n- Running the command again is safe: it does nothing if you are up to date.\n\nIf the setup fails, look at \"Problems we met\" in `hardware/README.md`, then message Ammar.",
+      "sent": "2026-12-31T15:00:40Z",
+      "read": null,
+      "done": null,
+      "done_seen": null,
+      "recipients": [
+        "Megz",
+        "Bondok",
+        "Omar",
+        "Asseel",
+        "Tuqa",
+        "Tasbih",
+        "Mohamed"
+      ],
+      "read_by": {},
+      "done_by": {}
     }
   ]
 }
