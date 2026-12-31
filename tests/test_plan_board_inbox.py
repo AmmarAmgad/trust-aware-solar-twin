@@ -428,3 +428,106 @@ def test_the_online_dashboard_never_asks_for_messages() -> None:
     assert "For this project's developers only." in html
     assert 'const LOCAL = ["localhost", "127.0.0.1"].includes(location.hostname);' in html
     assert 'id="inboxBtn"' in html  # the icon is there online too, with only that notice
+
+
+# ---- messages to everyone
+
+
+def to_everyone(plan: dict, kind: str = "request") -> tuple[dict, list[str]]:
+    box = {"version": 1, "messages": []}
+    pb.add_message(box, plan, "Ammar", "everyone", "Set up esp32sim", "b", kind=kind, now=T0)
+    return box, [t for t in plan["meta"]["team"] if t != "Ammar"]
+
+
+def test_everyone_but_the_sender_receives_it(plan: dict) -> None:
+    box, others = to_everyone(plan)
+    assert box["messages"][0]["to"] == "Everyone"
+    for name in others:
+        assert [m["new"] for m in pb.inbox_for(box, name, {})["received"]] == [True]
+    mine = pb.inbox_for(box, "Ammar", {})
+    assert mine["received"] == [] and len(mine["sent"]) == 1
+
+
+def test_each_person_has_their_own_marks_and_the_sender_sees_progress(plan: dict) -> None:
+    box, others = to_everyone(plan)
+    first, second, *rest = others
+    pb.mark_read(box, "m-1", first, now="r")
+    pb.mark_done(box, "m-1", second, now="d")
+    seen = {n: pb.inbox_for(box, n, {})["received"][0] for n in (first, second, rest[0])}
+    assert (seen[first]["read"], seen[first]["done"]) == ("r", None)
+    assert seen[second]["done"] == {"by": second, "at": "d"} and not seen[second]["new"]
+    assert seen[rest[0]]["new"] and seen[rest[0]]["done"] is None
+    sent = pb.inbox_for(box, "Ammar", {})["sent"][0]
+    assert sent["progress"] == {"read": 2, "done": 1, "of": len(others), "waiting": [first, *rest]}
+    assert sent["done"] is None and not sent["new"]
+
+
+def test_a_request_to_everyone_is_done_when_all_have_done_it(plan: dict) -> None:
+    box, others = to_everyone(plan)
+    for name in others:
+        pb.mark_done(box, "m-1", name, now="d")
+    sent = pb.inbox_for(box, "Ammar", {})["sent"][0]
+    assert sent["done"]["by"] == "Everyone" and sent["new"] and sent["progress"]["waiting"] == []
+    pb.mark_read(box, "m-1", "Ammar")
+    assert not pb.inbox_for(box, "Ammar", {})["sent"][0]["new"]
+
+
+def test_everyone_rules(plan: dict) -> None:
+    box, others = to_everyone(plan)
+    with pytest.raises(pb.InboxError, match="only the people who received"):
+        pb.mark_done(box, "m-1", "Ammar")
+    with pytest.raises(pb.InboxError, match="not on the team"):
+        pb.add_message(box, plan, "Everyone", "Everyone", "t", "b")
+    box["messages"][0]["recipients"].remove(others[0])  # joined after it was sent
+    assert pb.inbox_for(box, others[0], {})["received"] == []
+    with pytest.raises(pb.InboxError, match="joined"):
+        pb.mark_read(box, "m-1", others[0])
+    note, _ = to_everyone(plan, "note")
+    with pytest.raises(pb.InboxError, match="note"):
+        pb.mark_done(note, "m-1", others[1])
+
+
+def test_one_persons_pr_does_not_finish_a_request_to_everyone(gh: FakeGh, plan: dict) -> None:
+    box, _ = to_everyone(plan)
+    gh.prs = [{"number": 9, "url": "u", "body": "Inbox: m-1", "mergedAt": "x"}]
+    assert pb.resolved_on_github(box["messages"]) == {}
+    text = pb.copy_text(box["messages"][0], "")
+    assert "Inbox: m-1" not in text and "inbox done m-1" in text
+
+
+def test_marks_from_two_laptops_are_both_kept(laptops: tuple[Path, Path], plan: dict) -> None:
+    a, b = laptops
+    send(a, plan, "Ammar", "Everyone")
+    pb.change_box(lambda box: pb.mark_done(box, "m-1", "Tuqa"), a)
+    pb.change_box(lambda box: pb.mark_done(box, "m-1", "Omar"), b)
+    box, _ = pb.fetch_box(a)
+    assert set(box["messages"][0]["done_by"]) == {"Tuqa", "Omar"}
+
+
+def test_cli_sends_to_everyone_and_lists_who_is_left(
+    laptops: tuple[Path, Path], gh: FakeGh, monkeypatch, capsys
+) -> None:
+    monkeypatch.setattr(pb, "ROOT", laptops[0])
+    monkeypatch.setattr(sys, "stdin", io.StringIO("Run setup."))
+    args = ["inbox", "send", "everyone", "--me", "Ammar", "--title", "t", "--body-file", "-"]
+    assert pb.main(args) == 0
+    assert "sent m-1 to Everyone" in capsys.readouterr().out
+    assert pb.main(["inbox", "done", "m-1", "--me", "Tuqa"]) == 0
+    capsys.readouterr()
+    assert pb.main(["inbox", "--me", "Ammar"]) == 0
+    assert "done 1/7" in capsys.readouterr().out
+    assert pb.main(["inbox", "read", "m-1", "--me", "Ammar"]) == 0
+    waiting = capsys.readouterr().out.split("Still waiting for: ")[1]
+    assert "Omar" in waiting and "Tuqa" not in waiting
+
+
+def test_api_sends_a_message(server: str) -> None:
+    msg = {"me": "Tuqa", "to": "Everyone", "kind": "note", "title": "Hi", "body": "Hello"}
+    status, sent = call(f"{server}/api/inbox/send", msg | {"task": ""})
+    assert (status, sent["id"], sent["to"]) == (200, "m-2", "Everyone")
+    _, box = call(f"{server}/api/inbox?me=Tasbih")
+    assert [m["id"] for m in box["received"]] == ["m-2", "m-1"]
+    assert call(f"{server}/api/inbox/send", msg, origin="https://evil.example")[0] == 403
+    assert call(f"{server}/api/inbox/send", msg | {"me": "Eve"})[0] == 409
+    assert call(f"{server}/api/inbox/send", msg | {"title": " "})[0] == 409
+    assert call(f"{server}/api/inbox/send", {"me": "Tuqa"})[0] == 400
