@@ -135,7 +135,7 @@ assistant and the experiment runner (§5) have theirs too. "Runs on" names the m
 | device-reference | Devices | `trusttwin.devices` | Gateway laptop, plant process; one per site | Mosquitto broker | Same as device-main with a separate key, certificate and topic scope (hard rule 3) | P1.4 |
 | Firmware | Virtual hardware | `hardware/firmware/` | Emulated ESP32-S3 in Wokwi or esp32sim; real boards from P6 | Mosquitto broker; reads the emulated or real INA226 and DS18B20; on the main node, switches the Load relay | MQTT publish of the same message v1 (C1); `SIM-ONLY` keys in emulation, provisioned keys on real boards (P6.4) | P0.8, P1.8, P2.8, P6.2–P6.5 |
 | Emulators | Virtual hardware | `hardware/wokwi/`, `hardware/esp32sim/` | Gateway laptop until P2.1; any developer PC on the LAN once the broker has TLS | Firmware (runs it); Bridge (sensor values in); Mosquitto broker (network out) | Emulated I2C and 1-Wire sensors; emulated Wi-Fi to the broker | P0.8, P1.8 |
-| Bridge | Virtual hardware | `hardware/bridge/` (proposed) | Gateway laptop, bridge process | Plant simulator (values and simulated time in); Emulators (sensor values out) | Hardware bridge feed (C17) | P1.8, P3.8 |
+| Bridge | Virtual hardware | `hardware/bridge/` | Gateway laptop, bridge process | Plant simulator (values and simulated time in); Emulators (sensor values out) | Hardware bridge feed ([C17](design/hardware-bridge.md)) | P1.8, P3.8 |
 | Mosquitto broker | Broker | `broker/` | Gateway laptop, mosquitto process | Every device and firmware node, the Verifier, the Attacker client, Autonomous response, Decisions: energy scheduler (load commands out to the main node) | MQTT; localhost only until P2.1, then a self-signed CA, mutual TLS and per-topic ACLs (C16) | P2.1 |
 | Verifier | Verifier + quarantine | `trusttwin.gateway` | Gateway laptop, gateway process | Mosquitto broker (subscribes); Quarantine log; Reading store; Trust score + gate | MQTT in; one KeyProvider (C2) per device identity; in-process calls out. Notes the connection each message came over, so a reject counts against a node only if it came over that node's own connection (NFR-SEC-17, D-03) | P1.5, P2.2 |
 | Quarantine log | Verifier + quarantine | `trusttwin.gateway` (decides); `trusttwin.store.records` (writes and reads) | Gateway laptop, gateway process; rows in the SQLite file | Verifier (writes); API (reads) | Rejected message with its cause, stored in the reading store (C4) | P1.5, P2.2 |
@@ -338,7 +338,8 @@ hardware/
   wokwi/        Wokwi for VS Code project and the INA226 custom chip (source, build script, built .wasm)
   esp32sim/     setup.sh (pinned esp32sim + patches/) and sim.py: scripted runs from a C14 `hil` config,
                 one log per run in experiments/runs/hil/
-  bridge/       simulator → emulated sensor feed (C17), Python (P1.8; not created yet)
+  bridge/       simulator → emulated sensor feed (C17, docs/design/hardware-bridge.md), Python: feed.py (values,
+                times, comparison) and bridge.py (runs the boards into the Verifier and a new store)
   parts/        parts lists (v0 now), datasheet notes, schematics (P5.8)
 ```
 

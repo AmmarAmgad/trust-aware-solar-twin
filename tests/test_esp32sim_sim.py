@@ -162,6 +162,7 @@ def test_the_smoke_config_loads():
         ({"duration_days": 0.0001}, "too short"),
         ({"run_path": "python"}, "run_path: hil"),
         ({"hil__temperature_c": 130}, "temperature_c"),
+        ({"hil__feed": "simulator"}, "hardware/bridge/bridge.py"),
     ],
 )
 def test_a_config_the_emulated_boards_cannot_follow_is_refused(tmp_path, change, message):

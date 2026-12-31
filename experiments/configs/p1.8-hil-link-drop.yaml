@@ -1,0 +1,21 @@
+# P1.8: the emulated boards at normal speed, against the message spec's own 5 s window, and through a lost link.
+#   uv run python hardware/bridge/bridge.py --config experiments/configs/p1.8-hil-link-drop.yaml
+# The boards connect through a relay in the bridge, which cuts them off for 20 s. The firmware must keep its readings
+# and resend them in order with their original seq and ts, and the Verifier must store them as late (FR-DEV-03).
+experiment: p1.8-hil-link-drop
+seed: 18
+systems: [E]
+sites: [cairo]
+duration_days: 0.4             # to 09:36 UTC: the run is a minute in the late morning
+timestep_s: 5
+run_path: hil
+description: A 20 s link loss at normal speed; the readings taken meanwhile arrive late, complete and in order.
+timestamp_window_s: 5
+late_max_s: 900
+hil:
+  nodes: [cairo/main, cairo/reference]
+  feed: simulator
+  time_scale: 1
+  readings: 11
+  epoch_s: 1687251600          # 2023-06-20 09:00 UTC
+  link_drop: {after_s: 18, for_s: 20}   # seconds of the boards' clock since power-on

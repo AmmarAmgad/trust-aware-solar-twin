@@ -11,6 +11,8 @@
 #include "trusttwin/canonical.h"
 #include "trusttwin/ina226.h"
 #include "trusttwin/message.h"
+#include "trusttwin/outbox.h"
+#include "trusttwin/scaled_time.h"
 
 using trusttwin::Reading;
 
@@ -119,7 +121,47 @@ static void test_sim_keys() {
   check_true(trusttwin::sim_key("giza", "main") == nullptr, "no key for an unknown site");
 }
 
+// The link-drop buffer (FR-DEV-03) follows the Python devices' outbox: oldest first, unchanged, bounded.
+static void test_outbox() {
+  trusttwin::Outbox box(3);
+  std::string got;
+  const auto take = [&got](const std::string& m) {
+    got += m;
+    return true;
+  };
+  check_true(box.send_with(take) == 0 && got.empty(), "an empty outbox sends nothing");
+  box.add("1");
+  box.add("2");
+  check_true(box.send_with([](const std::string&) { return false; }) == 0, "a refused send counts as not sent");
+  check_true(box.waiting() == 2, "a refused message stays");
+  check_true(box.send_with(take) == 2, "both leave once the link is back");
+  check_eq(got, "12", "oldest first");
+
+  got.clear();
+  for (const char* m : {"3", "4", "5", "6"}) box.add(m);
+  check_true(box.waiting() == 3 && box.dropped() == 1, "a full outbox drops one message");
+  int left = 2;
+  const auto two = [&](const std::string& m) { return left-- > 0 && take(m); };
+  check_true(box.send_with(two) == 2, "the link drops again after two");
+  box.add("7");
+  box.send_with(take);
+  check_eq(got, "4567", "the oldest was the one dropped, and nothing overtakes a waiting message");
+  check_true(trusttwin::Outbox().waiting() == 0 && trusttwin::kOutboxSize == 60, "60 by default, as in Python");
+}
+
+// Compressed time (C17): the clock itself at scale 1, `scale` times faster from the epoch otherwise.
+static void test_scaled_time() {
+  using trusttwin::scaled_time_ms;
+  constexpr int64_t kEpoch = 1687219200000LL;  // 2023-06-20 00:00 UTC, the simulator's day
+  check_true(scaled_time_ms(kEpoch + 1234, 0, 1) == kEpoch + 1234, "scale 1 is the clock, whatever the epoch");
+  check_true(scaled_time_ms(kEpoch, kEpoch, 60) == kEpoch, "time starts at the epoch");
+  check_true(scaled_time_ms(kEpoch + 1500, kEpoch, 60) == kEpoch + 90000, "1.5 s at 60x is 90 s");
+  check_true(scaled_time_ms(kEpoch + 288000, kEpoch, 300) == kEpoch + 86400000, "288 s at 300x is a day");
+}
+
 static int run_all() {
+  test_outbox();
+  test_scaled_time();
   test_ina226_settings();
   test_ina226_conversions();
   test_topic();

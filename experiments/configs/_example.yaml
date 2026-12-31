@@ -63,6 +63,10 @@ hil:                           # run_path: hil only: the emulated ESP32 firmware
   readings: 3                  # signed readings collected and verified per node
   epoch_s: 1782864000          # emulated network clock at power-on, Unix seconds (2026-07-01 UTC)
   temperature_c: 25.0          # optional, default 25.0: what the emulated DS18B20 reads (-55..125)
+  # Only for hardware/bridge/bridge.py (P1.8, contract C17), where the simulator drives the sensors:
+  # feed: simulator            # then no temperature_c: the feed carries it
+  # time_scale: 300            # default 1; simulated seconds per second of the boards' clock
+  # link_drop: {after_s: 18, for_s: 20}   # cut the boards off from the broker, in their own seconds
 
 twin:                          # digital twin (P1.6, docs/design/residual.md)
   noise_band_isc: 0.05         # optional, default 0.05: clean-day check, |residual| / Isc on 95 % of checked steps

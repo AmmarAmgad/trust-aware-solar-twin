@@ -1,11 +1,15 @@
 // Build-time configuration of one node: where it runs, which site and which node it is. One firmware for every
 // target (hardware instructions): these settings change, the signing, message and sensor code does not.
 //
-// hardware/firmware/build.py sets three numbers with -D (plain numbers survive every shell's quoting):
+// hardware/firmware/build.py writes these numbers to a generated build_settings.h in the copy it compiles:
 //   TT_TARGET  1 = esp32sim, 2 = Wokwi          (a real board has no number yet: P6 adds provisioning)
 //   TT_SITE    1 = cairo, 2 = aswan, 3 = alexandria
 //   TT_DEVICE  1 = main, 2 = reference
 #pragma once
+
+#if __has_include("build_settings.h")
+#include "build_settings.h"
+#endif
 
 #if !defined(TT_TARGET) || !defined(TT_SITE) || !defined(TT_DEVICE)
 #error "Build with hardware/firmware/build.py (it sets TT_TARGET, TT_SITE and TT_DEVICE); see hardware/README.md"
@@ -50,9 +54,29 @@
 #error "Unknown TT_DEVICE"
 #endif
 
-#define TT_BROKER_PORT 1883  // plain MQTT on localhost until TLS in P2.1 / P2.8
+#ifndef TT_BROKER_PORT
+#define TT_BROKER_PORT 1883  // plain MQTT on localhost until TLS in P2.1 / P2.8; the link-drop run uses another
+#endif
 #ifndef TT_PERIOD_MS
 #define TT_PERIOD_MS 5000  // one reading every 5 s; scripted runs may set another period
+#endif
+
+// Compressed time (C17, docs/design/hardware-bridge.md): simulated time passes TT_TIME_SCALE times faster than the
+// board's clock, counted from TT_TIME_EPOCH_S, the clock at power-on. Only a scripted esp32sim run may set it.
+#ifndef TT_TIME_SCALE
+#define TT_TIME_SCALE 1
+#endif
+#ifndef TT_TIME_EPOCH_S
+#define TT_TIME_EPOCH_S 0
+#endif
+#if TT_TIME_SCALE < 1
+#error "TT_TIME_SCALE must be 1 or more"
+#endif
+#if TT_TIME_SCALE != 1 && TT_TARGET != 1
+#error "Compressed time is only for esp32sim: every other board signs its real clock"
+#endif
+#if TT_TIME_SCALE != 1 && TT_TIME_EPOCH_S == 0
+#error "Compressed time needs TT_TIME_EPOCH_S, the emulated clock at power-on"
 #endif
 
 // Pins of the ESP32-S3 node (parts list v0): I2C for the INA226, one GPIO for the DS18B20 (4.7 kohm pull-up).

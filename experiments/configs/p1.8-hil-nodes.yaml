@@ -1,0 +1,20 @@
+# P1.8: a whole simulated day through two emulated ESP32 boards into the Verifier, in about 5 minutes.
+#   uv run python hardware/bridge/bridge.py --config experiments/configs/p1.8-hil-nodes.yaml
+# Compressed time (contract C17, docs/design/hardware-bridge.md): 300 simulated seconds pass per second of the boards'
+# clock, so each board takes one reading a second, 5 simulated minutes apart.
+experiment: p1.8-hil-nodes
+seed: 18                       # the bridge feeds true values, so only the simulator's own checks use it
+systems: [E]                   # no detector runs here; the Verifier is the end of the chain
+sites: [cairo]
+duration_days: 1
+timestep_s: 300
+run_path: hil
+description: Two emulated boards follow the simulated day; every reading is verified, stored and compared.
+timestamp_window_s: 1500       # 5 s of real time, the message spec's window, at 300x
+late_max_s: 1500               # nothing is late in this run: the link stays up
+hil:
+  nodes: [cairo/main, cairo/reference]
+  feed: simulator
+  time_scale: 300
+  readings: 296                # the 288 steps of the day and the 8 readings before midnight
+  epoch_s: 1687216200          # 2023-06-19 23:10 UTC: 10 s of the boards' time before the day starts

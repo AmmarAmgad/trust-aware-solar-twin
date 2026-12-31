@@ -48,7 +48,7 @@ field adds it to the example, this table and the test, with a note to the tasks 
 | `energy` | no | `battery_wh` (must equal the physics spec's battery, 480 Wh, until P4.2 makes it a per-run setting), `load_profile` (`small_home`, physics §10.4), `trust_gate` (E-16). |
 | `federated` | no | `rounds`, `aggregation` methods, `poisoned_sites` (E-17). |
 | `assistant` | no | `question_set` (`default`, `free`, `injection`), `answerer` (`offline`, `gemini`) (E-18). |
-| `hil` | with `run_path: hil` | `nodes` (`site/device`, sites from `sites`), `readings` per node, `epoch_s` (the emulated network's clock at power-on), optional `temperature_c` (what the emulated DS18B20 reads, default 25.0). Read by `hardware/esp32sim/sim.py` (P0.8). |
+| `hil` | with `run_path: hil` | `nodes` (`site/device`, sites from `sites`), `readings` per node, `epoch_s` (the emulated network's clock at power-on), optional `temperature_c` (what the emulated DS18B20 reads, default 25.0). Read by `hardware/esp32sim/sim.py` (P0.8). With `feed: simulator` it is read by `hardware/bridge/bridge.py` instead (P1.8, contract C17): the simulator drives the sensors, so no `temperature_c`; optional `time_scale` (whole number, default 1) and `link_drop` (`after_s`, `for_s`). |
 | `twin` | no | `noise_band_isc` (optional, default 0.05, in (0, 1]): the clean-day acceptance band of the digital twin, as a fraction of the main panel's Isc; at least 95 % of checked steps must be inside it. Read by `experiments/twin_clean_day.py` (P1.6, [`docs/design/residual.md`](../docs/design/residual.md)). |
 
 The parameter names inside `faults` and `attacks` entries are examples: the simulator (P2.4) and attacker (P2.3)

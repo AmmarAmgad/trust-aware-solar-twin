@@ -43,6 +43,8 @@ OPTIONAL_SECTIONS = {
     "twin",
 }
 DEVICES = {"main", "reference"}
+BRIDGE_KEYS = {"time_scale", "link_drop"}
+HIL_KEYS = {"nodes", "readings", "epoch_s", "temperature_c", "feed"} | BRIDGE_KEYS
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 
 
@@ -112,6 +114,39 @@ def _hil_problems(cfg: dict[str, Any]) -> list[str]:
     temp = hil.get("temperature_c", 25.0)
     if isinstance(temp, bool) or not isinstance(temp, int | float) or not -55 <= temp <= 125:
         problems.append("hil.temperature_c must be a number from -55 to 125")
+    return problems + _bridge_problems(cfg, hil)
+
+
+def _whole(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value > 0
+
+
+def _bridge_problems(cfg: dict[str, Any], hil: dict[str, Any]) -> list[str]:
+    """The `hil` keys of the hardware bridge (P1.8, C17): feed, time scale and link drop."""
+    problems = []
+    unknown = set(hil) - HIL_KEYS
+    if unknown:
+        problems.append(f"hil has unknown keys {sorted(unknown)}")
+    if "feed" not in hil:
+        if BRIDGE_KEYS & set(hil):
+            problems.append("hil.time_scale and hil.link_drop need hil.feed: simulator")
+        return problems
+    if hil["feed"] != "simulator":
+        problems.append("hil.feed must be simulator")
+    if "temperature_c" in hil:
+        problems.append("hil.temperature_c and hil.feed exclude each other")
+    scale = hil.get("time_scale", 1)
+    if not _whole(scale):
+        problems.append("hil.time_scale must be a positive integer")
+    elif cfg["timestep_s"] * 1000 % scale:
+        problems.append("timestep_s / hil.time_scale must be whole milliseconds")
+    drop = hil.get("link_drop")
+    if drop is not None and not (
+        isinstance(drop, dict)
+        and set(drop) == {"after_s", "for_s"}
+        and all(_whole(v) for v in drop.values())
+    ):
+        problems.append("hil.link_drop needs after_s and for_s, positive integers")
     return problems
 
 
@@ -244,6 +279,42 @@ def test_hil_temperature_is_optional_and_may_be_negative() -> None:
     cfg = _hil()
     cfg["hil"]["temperature_c"] = -10.25
     assert config_problems(cfg) == []
+
+
+def _bridge(**changes: Any) -> dict[str, Any]:
+    cfg = _hil()
+    drop = {"after_s": 18, "for_s": 20}
+    cfg["hil"] |= {"feed": "simulator", "time_scale": 60, "link_drop": drop} | changes
+    return cfg
+
+
+def test_bridge_config_is_valid() -> None:
+    assert config_problems(_bridge()) == []
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"feed": "csv"},
+        {"temperature_c": 25.0},
+        {"time_scale": 0},
+        {"time_scale": 1.5},
+        {"time_scale": True},
+        {"time_scale": 7},  # a 60 s step is not a whole number of milliseconds at 7x
+        {"link_drop": {"after_s": 18}},
+        {"link_drop": {"after_s": 18, "for_s": 0}},
+        {"speed": 60},
+    ],
+    ids=str,
+)
+def test_bad_bridge_value_is_rejected(changes: dict[str, Any]) -> None:
+    assert config_problems(_bridge(**changes))
+
+
+def test_bridge_keys_need_the_simulator_feed() -> None:
+    cfg = _bridge()
+    del cfg["hil"]["feed"]
+    assert config_problems(cfg)
 
 
 def test_hil_run_without_hil_section_is_rejected() -> None:

@@ -94,7 +94,7 @@ window.BUILT = {
       "builtBy": ["P0.8", "P1.8", "P2.8"], "alsoFrom": ["P0.3", "P3.8", "P6.2", "P6.3", "P6.4", "P6.6", "P6.7"],
       "what": "The board firmware, running in an emulator. The same firmware goes on the real boards in P6.",
       "gets": "Emulated sensors at first, the simulator from P1.8", "gives": "The same kind of signed message as the Python devices",
-      "files": ["hardware/firmware/node/", "hardware/README.md"],
+      "files": ["hardware/firmware/node/", "hardware/bridge/", "hardware/README.md"],
       "icon": "M4 5h16v14H4zM8 5v4h8V5M8 13h3v3H8zM15 13h1M15 16h1"
     },
     {
@@ -284,6 +284,12 @@ window.BUILT = {
       "did": ["Built a model that predicts the main panel from the weather alone.", "Recorded measured minus expected for each accepted main-panel reading.", "Marked steps that cannot be compared, such as night, with the reason."],
       "proof": "On the clean day, at least 95% of compared steps are within 5% of the rated current at every site (checked in CI on real weather). The table with the exact numbers is still to be added.",
       "files": ["src/trusttwin/gateway/twin.py", "docs/design/residual.md"]
+    },
+    "P1.8": {
+      "result": "The real board firmware lives through a simulated day, and the verifier accepts its readings.",
+      "did": ["Fed the simulator's voltage, current and temperature into two emulated boards.", "Made simulated time pass up to 300 times faster, so a day takes about 5 minutes.", "Made the firmware keep up to 60 readings while the link is down and send them after.", "Compared every stored reading with the simulator."],
+      "proof": "Over a whole day, every compared reading matched the simulator within the sensor's resolution and none was rejected. After a 20 second link cut, the kept readings arrived late but complete.",
+      "files": ["hardware/bridge/bridge.py", "docs/design/hardware-bridge.md"]
     }
   }
 };

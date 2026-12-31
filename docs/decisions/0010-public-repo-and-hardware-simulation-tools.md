@@ -62,6 +62,8 @@ What the tests found:
 
 - Every member renews the Wokwi license every 30 days while using it. esp32sim needs no license.
 - CI builds the firmware (P0.8) and boots the emulated nodes briefly (P1.8) on every PR.
+  *Note, 31 Dec 2026 (P1.8, Ammar):* on every PR that changes something the boot check runs: the hardware folder, the
+  shared code, the simulator, the devices, the Verifier or the store. A docs or dashboard PR does not wait for it.
 - Wokwi's simulation shows the board side only. The battery, charge controller and load are sized in the plant
   simulator and energy manager (P4.8).
 - If Wokwi's terms change, esp32sim alone still covers scripted runs and CI, and the live view (P4.8) covers the
