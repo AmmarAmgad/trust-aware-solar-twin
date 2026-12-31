@@ -56,6 +56,20 @@
       "read": null,
       "done": null,
       "done_seen": "2026-12-31T00:18:46Z"
+    },
+    {
+      "id": "m-5",
+      "kind": "note",
+      "from": "Ammar",
+      "to": "Tasbih",
+      "task": "P2.2",
+      "issue": null,
+      "title": "Working example of broker → Verifier in the P1.8 bridge",
+      "body": "P1.8 is merged (PR #83). Its bridge has a small working example of passing messages from Mosquitto to your Verifier, which may help with P2.2:\n\n- `Subscriber` in `hardware/bridge/bridge.py`: the MQTT thread only puts `(topic, payload)` in a queue. The thread that owns the store takes them out and calls `Verifier.handle`, so SQLite is used from one thread only.\n- It subscribes to exact topics, with no wildcard.\n- It is a stand-in for the bridge's own runs, not the gateway's subscriber. It has no TLS or login, and it does not write a quarantine log.\n\nOne thing to settle: the P1.5 handoff leaves the gateway's subscriber to \"P2.1/P2.2's wiring\", but the P2.2 task text does not mention it. Please agree with whoever has P2.1 who builds it. Once it exists, the bridge should use it instead of its own.\n\nTo read: `docs/handoff/P1/P1.8.md` (For the next tasks), `docs/handoff/P1/P1.5.md`, `hardware/bridge/bridge.py`.\n\nNo action needed for P1.8.",
+      "sent": "2026-12-31T14:10:33Z",
+      "read": null,
+      "done": null,
+      "done_seen": null
     }
   ]
 }
