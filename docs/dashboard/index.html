@@ -173,6 +173,88 @@ button.chk{cursor:pointer}
 .legend{display:flex;flex-wrap:wrap;gap:8px 14px}
 @media (max-width:1100px){.flow{grid-template-columns:1fr;gap:18px}.flow svg{display:none}}
 
+/* ---------- what we built ---------- */
+.wb{display:flex;flex-direction:column;gap:18px}
+.wb h3{font-size:16px;margin:0}
+.wb p{margin:0}
+.wb .phases{grid-template-columns:repeat(auto-fit,minmax(128px,1fr))}
+.wb .ph{min-height:96px}
+.wb-chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:8px;margin-top:10px}
+.wb-chip{min-height:52px;padding:7px 10px;border-radius:10px;border:1px solid var(--line2);background:var(--panel2);color:var(--text);font:13px/1.3 var(--sans);text-align:left;cursor:pointer;display:flex;flex-direction:column;justify-content:center;gap:2px}
+.wb-chip b{font-family:var(--mono);color:var(--ok);display:flex;justify-content:space-between;gap:6px}
+.wb-chip.all b{color:var(--text)}
+.wb-chip.open{border:1px dashed #8a7426}
+.wb-chip.open b{color:var(--ready)}
+.wb-chip:hover{border-color:#777}
+.wb-chip[aria-pressed=true]{border:1px solid var(--doing);box-shadow:0 0 0 1px var(--doing) inset;background:#0d1c2e}
+.wb-you{font-size:11px;color:#000;background:var(--text);border-radius:4px;padding:0 5px}
+.wb-card{border:1px solid var(--doing);border-radius:12px;background:var(--panel2);padding:18px}
+.wb-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:20px 32px}
+.wb-card ul{margin:8px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:6px}
+.wb-dl{margin:0;display:grid;grid-template-columns:104px minmax(0,1fr);gap:9px 12px;align-content:start}
+.wb-dl dt{color:var(--muted)}
+.wb-dl dd{margin:0;overflow-wrap:anywhere}
+.wb .dep{white-space:nowrap;flex:none}
+.wb-dl dd .hand{padding:3px 0;border:0;justify-content:flex-start}
+.wb-none{display:inline-block;color:var(--ready);border:1px dashed #8a7426;border-radius:6px;padding:1px 8px;font-size:12.5px}
+.wb-ba{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:10px}
+.wb-ba .box p{margin-top:6px}
+.wb-legend{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:13px;color:var(--muted);margin:10px 0 12px}
+.wb-legend span{display:inline-flex;align-items:center;gap:7px}
+.wb-legend i{width:18px;height:12px;border-radius:3px;border:1px solid #777}
+.wb-legend i.new{background:var(--ok);border-color:var(--ok)}
+.wb-legend i.old{background:#c9ced6;border-color:#c9ced6}
+.wb-legend i.todo{border:2px dashed var(--ready)}
+.wb-map{overflow-x:auto;padding-bottom:8px;container-type:inline-size}
+.wb-in{position:relative;width:1116px;height:536px;margin:0 auto}
+/* A 1440px window is a little too narrow for the diagram: shrink it slightly there. Narrower than that, it scrolls. */
+@container (min-width:1072px) and (max-width:1115.98px){.wb-in{zoom:.96}}
+.wb-in svg.wb-lines{position:absolute;inset:0;width:1116px;height:536px;pointer-events:none}
+.wb-zone{position:absolute;border:1px solid color-mix(in srgb,var(--z) 40%,transparent);background:color-mix(in srgb,var(--z) 5%,transparent);border-radius:12px;padding:7px 12px;font-size:13px;font-weight:600;line-height:18px;color:var(--z)}
+.wb-lines g{color:var(--ok)}
+.wb-lines path{fill:none;stroke:currentColor;stroke-width:2}
+.wb-lines g.todo{color:var(--ready)}
+.wb-lines g.todo path{stroke-dasharray:7 5}
+.wb-lines g.later{color:#777}
+.wb-lines g.later path{stroke-dasharray:2 5}
+.wb-lines polygon{fill:currentColor}
+.wb-lines path.move{stroke:#d8ffe7;stroke-dasharray:3 21;animation:wbflow 1.4s linear infinite}
+@keyframes wbflow{to{stroke-dashoffset:-24}}
+.wb-lab{position:absolute;transform:translateX(-50%);display:flex;align-items:center;gap:5px;white-space:nowrap;padding:0 4px;border-radius:9px;background:var(--panel);font-size:13px;line-height:18px;color:var(--ok);z-index:1}
+.wb-lab.todo{color:var(--ready)}
+.wb-lab.later{color:var(--muted)}
+.wb-lab b{width:18px;height:18px;border-radius:50%;background:currentColor;display:grid;place-items:center;font:700 12px/1 var(--mono)}
+.wb-lab b i{font-style:normal;color:#000}
+.wb-box{position:absolute;width:140px;height:96px;padding:0;border:0;border-radius:12px;background:none;color:var(--text);font:inherit;cursor:pointer;display:flex;flex-direction:column;align-items:center;z-index:2}
+.wb-box .ic{width:56px;height:56px;flex:none;border-radius:12px;display:grid;place-items:center;background:var(--panel)}
+.wb-box .ic svg{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.wb-box .nm{margin-top:5px;font-weight:600;line-height:18px;white-space:nowrap}
+.wb-box .tg{font-family:var(--mono);font-size:12px;line-height:16px;color:var(--muted)}
+.wb-box.new .ic{background:var(--ok);color:#04170c}
+.wb-box.new .tg{color:var(--ok)}
+.wb-box.old .ic{background:#c9ced6;color:#111}
+.wb-box.todo .ic{border:2px dashed var(--ready);color:var(--ready)}
+.wb-box.todo .tg{color:var(--ready)}
+.wb-box.later .ic{border:1px solid #777;color:var(--muted)}
+.wb-box.later .nm{color:var(--muted)}
+.wb-box:hover .ic{filter:brightness(1.15)}
+.wb-box[aria-pressed=true] .ic{box-shadow:0 0 0 3px var(--doing)}
+.wb-fade{opacity:.3}
+.wb-steps{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:7px}
+.wb-steps li{display:flex;gap:10px}
+.wb-steps .n{font-family:var(--mono);font-weight:700;width:14px;flex:none}
+.wb-steps .tx{flex:1}
+.wb-steps .st{font-size:13px;flex:none;color:var(--ok)}
+.wb-steps .todo,.wb-steps .todo .st{color:var(--ready)}
+.wb-steps .later,.wb-steps .later .st{color:var(--muted)}
+.wb-done{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(250px,100%),1fr));gap:10px;margin-top:10px}
+.wb-item{text-align:left;color:var(--text);background:var(--panel2);border:1px solid var(--line2);border-radius:12px;padding:12px 14px;font:inherit;cursor:pointer;display:flex;flex-direction:column;gap:6px}
+.wb-item:hover{border-color:#777}
+.wb-item .r{display:flex;justify-content:space-between;font-family:var(--mono);font-size:13px;color:var(--muted)}
+.wb-item .r b{color:var(--ok)}
+.wb-item.left{border:1px dashed #8a7426}
+.wb-item.left .r b{color:var(--ready)}
+
 /* ---------- features / tables / gates ---------- */
 .feats{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
 .feat{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
@@ -286,6 +368,7 @@ tr.is-done td{background:rgba(61,220,132,.03)}
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="plan-data.js"></script>
+<script src="built-data.js"></script>
 <script>
 (() => {
 let PLAN = window.PLAN;
@@ -580,7 +663,7 @@ async function copy(text) {
 /* ---------------- sidebar ---------------- */
 const NAV = [
   ["Plan", [["overview", "Overview"], ["mine", "My tasks"], ["team", "Team board"]]],
-  ["Structure", [["flow", "Phase flow"], ["features", "Required features"], ["table", "Dependency table"], ["contracts", "Contracts"], ["gates", "Phase gates"]]],
+  ["Structure", [["flow", "Phase flow"], ["built", "What we built"], ["features", "Required features"], ["table", "Dependency table"], ["contracts", "Contracts"], ["gates", "Phase gates"]]],
   ["Help", [["quickstart", "Team quick start"], ["howto", "How it works"]]],
 ];
 // Section numbers come from NAV, so the sidebar and the headings always agree.
@@ -611,6 +694,7 @@ function renderSide() {
 /* ---------------- main ---------------- */
 function render() {
   const before = snap();
+  const kept = wbKeep();
   const all = PLAN.tasks;
   const counts = { done: 0, doing: 0, ready: 0, blocked: 0 };
   all.forEach((t) => counts[state(t)]++);
@@ -664,6 +748,12 @@ function render() {
     <div id="flowGoal" class="mono" style="color:var(--muted);font-size:12.5px;margin:-4px 0 14px"></div>
     <div class="flow" id="flowGrid"></div>
     <div class="legend" style="margin-top:14px">${Object.keys(PLAN.tracks).map(trk).join("")}</div>
+  </section>
+
+  <section class="panel wb" id="built">
+    <div class="sec-head" style="margin:0"><h2><span>${NUM.built}</span>What we built</h2><span class="tag">Pick a phase, then a task · click a box to see what it does</span></div>
+    <div class="sr" id="builtSay" role="status"></div>
+    <div class="wb" id="builtBody"></div>
   </section>
 
   <section class="panel" id="features">
@@ -751,6 +841,7 @@ function render() {
 
   renderTable();
   renderFlow();
+  renderBuilt(kept);
   spy();
   play(before);
 }
@@ -895,6 +986,149 @@ function highlight(id) {
   svg.querySelectorAll(".edge").forEach((e) => { if (id && (e.dataset.from === id || e.dataset.to === id)) { linked.add(e.dataset.from); linked.add(e.dataset.to); } });
   svg.querySelectorAll(".edge").forEach((e) => { const on = id && (e.dataset.from === id || e.dataset.to === id); e.classList.toggle("hl", !!on); e.classList.toggle("fade", !!id && !on); });
   $("#flowGrid").querySelectorAll("[data-node]").forEach((c) => { c.classList.toggle("hl", !!id && linked.has(c.dataset.node)); c.classList.toggle("fade", !!id && !linked.has(c.dataset.node)); });
+}
+
+/* ---------------- what we built ----------------
+   What each phase delivered. Titles, owners, status and dependencies always come from PLAN; built-data.js only adds
+   the diagram and what each finished task did. Everything is shown as it stood at the end of the selected phase. */
+const BUILT = window.BUILT;
+let wbPhase = currentPhase().id, wbTask = null, wbComp = "ver";
+const phaseNo = (id) => PLAN.phases.findIndex((p) => p.id === phaseOf(id));
+const wbAt = () => PLAN.phases.findIndex((p) => p.id === wbPhase);
+const wbById = (id) => BUILT.components.find((c) => c.id === id);
+const wbLinks = (c, id) => c.builtBy.includes(id) || c.alsoFrom.includes(id);
+const wbDetails = (id) => { const e = BUILT.tasks[id]; return e && e.did && e.did.length ? e : null; };
+const WB_NONE = `<span class="wb-none">Details not added yet</span>`;
+const WB_STATE = { on: "works", todo: "not connected yet", later: "later" };
+
+// A box at the end of the selected phase: built in it, built earlier, still to do, or in a later phase.
+function wbCompState(c) {
+  const at = wbAt(), done = c.builtBy.filter((t) => isDone(t) && phaseNo(t) <= at);
+  if (done.some((t) => phaseNo(t) === at)) return "new";
+  if (done.length) return "old";
+  return c.builtBy.some((t) => phaseNo(t) <= at) ? "todo" : "later";
+}
+// An arrow works when both ends are built and so is the link itself (`needs`), if it has a task of its own.
+function wbArrowState(a) {
+  const ends = [wbCompState(wbById(a.from)), wbCompState(wbById(a.to))];
+  if (ends.includes("later")) return "later";
+  if (ends.includes("todo")) return "todo";
+  return !a.needs || (isDone(a.needs) && phaseNo(a.needs) <= wbAt()) ? "on" : "todo";
+}
+function wbTag(c, s) {
+  const at = wbAt(), here = c.builtBy.filter((t) => phaseNo(t) === at && isDone(t)), was = c.builtBy.filter((t) => phaseNo(t) < at && isDone(t));
+  if (s === "new") return `${was.length ? "extended" : "new"} ${here[0]}`;
+  if (s === "old") return `since ${phaseOf(was[0])}`;
+  if (s === "todo") return `to do ${c.builtBy.find((t) => phaseNo(t) <= at && !isDone(t))}`;
+  return `comes in ${phaseOf(c.builtBy[0])}`;
+}
+const wbTexts = (list) => (list || []).filter((x) => !(x.until && isDone(x.until))).map((x) => x.text || x).join(" ");
+const wbFile = (path) => `<a class="mono" style="font-size:12.5px" href="${esc(url(path))}" target="_blank" rel="noopener">${esc(path)}</a>`;
+const wbTaskList = (ids) => ids.map((id) => `<div class="hand">${depChip(id)}<span>${esc(byId[id].title)}</span></div>`).join("");
+
+function wbMap(focus) {
+  const step = Object.fromEntries(BUILT.steps.map((s, i) => [s.arrow, i + 1]));
+  const faded = (...ids) => focus.length && !ids.every((id) => focus.includes(id)) ? " wb-fade" : "";
+  const lines = BUILT.arrows.map((a) => {
+    const s = wbArrowState(a), [x, y] = a.points.at(-1), [px, py] = a.points.at(-2);
+    const ux = Math.sign(x - px), uy = Math.sign(y - py);        // arrows arrive straight: along x or along y
+    const d = "M" + [...a.points.slice(0, -1), [x - ux * 9, y - uy * 9]].map((p) => p.join(" ")).join("L");
+    const head = [[x, y], [x - ux * 11 - uy * 5.5, y - uy * 11 - ux * 5.5], [x - ux * 11 + uy * 5.5, y - uy * 11 + ux * 5.5]];
+    return `<g class="${s}${faded(a.from, a.to)}" data-arrow="${a.id}"><path d="${d}"/>${s === "on" && !RM ? `<path class="move" d="${d}"/>` : ""}<polygon points="${head.map((p) => p.join(",")).join(" ")}"/></g>`;
+  }).join("");
+  const labels = BUILT.arrows.map((a) => `<div class="wb-lab ${wbArrowState(a)}${faded(a.from, a.to)}" style="left:${a.at[0]}px;top:${a.at[1]}px">${step[a.id] ? `<b><i>${step[a.id]}</i></b>` : ""}${esc(a.label)}</div>`).join("");
+  const boxes = BUILT.components.map((c) => { const s = wbCompState(c); return `
+    <button type="button" class="wb-box ${s}${faded(c.id)}" data-wb-comp="${c.id}" aria-pressed="${c.id === wbComp}" style="left:${13 + c.col * 190}px;top:${44 + c.row * 182}px">
+      <span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${c.icon}"/></svg></span><span class="nm">${esc(c.name)}</span><span class="tg">${wbTag(c, s)}</span></button>`; }).join("");
+  return `<div class="wb-map" tabindex="0" role="region" aria-label="System diagram, scrolls sideways"><div class="wb-in">
+    ${BUILT.zones.map((z) => `<div class="wb-zone" style="--z:${z.color};left:${z.x}px;top:${z.y}px;width:${z.w}px;height:${z.h}px">${esc(z.name)}</div>`).join("")}
+    <svg class="wb-lines" aria-hidden="true">${lines}</svg>${labels}${boxes}</div></div>`;
+}
+
+function wbTaskCard(t) {
+  const e = wbDetails(t.id), done = t.status === "done", s = state(t), used = unlocks(t.id), same = linked(t.id);
+  const waits = t.deps.filter((d) => !isDone(d));
+  const start = s === "doing" ? "It is already in progress." : waits.length ? `Not yet. It waits for ${waits.join(", ")}.` : "Yes, every earlier task it needs is done.";
+  const did = done && e ? `<ul>${e.did.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : `<p style="margin-top:8px">${esc(t.summary)}</p>${done ? `<p style="margin-top:10px">${WB_NONE}</p>` : ""}`;
+  return `<div class="wb-card">
+    <div style="display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center"><h3 style="font-size:21px">${t.id} ${esc(t.title)}</h3>${stChip(t)}</div>
+    <p style="margin:4px 0 16px;color:var(--muted)">${t.owner ? `Owner: ${esc(t.owner)}${t.owner === me ? " (you)" : ""}` : "No owner yet"}</p>
+    <div class="wb-two"><div><h3>${!done ? "What this task will do" : e ? `What ${esc(t.owner || "the owner")} did` : "What the plan says"}</h3>${did}</div>
+    <dl class="wb-dl">
+      ${done ? `<dt>How we know</dt><dd>${e && e.proof ? esc(e.proof) : WB_NONE}</dd>` : `<dt>Can it start?</dt><dd>${start}</dd>`}
+      <dt>Built on</dt><dd>${wbTaskList(t.deps) || "No earlier task"}</dd>
+      ${same.length ? `<dt>Alongside</dt><dd>${wbTaskList(same)}</dd>` : ""}
+      <dt>Used by</dt><dd>${wbTaskList(used) || "No later task lists it as an input"}</dd>
+      ${done ? `<dt>Start reading</dt><dd>${[...((e && e.files) || []), handoffPath(t.id)].map(wbFile).join("<br>")}</dd>` : ""}
+    </dl></div></div>`;
+}
+
+function wbCompCard(c) {
+  const built = c.builtBy.some(isDone);
+  const files = c.files.map(wbFile).concat(c.planned ? [`<span class="mono" style="font-size:12.5px">${esc(c.planned)}</span> (planned)`] : []);
+  const links = BUILT.arrows.filter((a) => a.from === c.id || a.to === c.id).map((a) => `${a.from === c.id ? `To ${esc(wbById(a.to).name)}` : `From ${esc(wbById(a.from).name)}`}: ${WB_STATE[wbArrowState(a)]}`);
+  const chips = (ids) => `<div class="deps">${ids.map((id) => depChip(id)).join("")}</div>`;
+  return `<h3>${esc(c.name)}</h3><p style="margin:4px 0 12px;color:var(--muted)">${esc(c.what)}</p>
+    <dl class="wb-dl"><dt>Gets</dt><dd>${esc(c.gets)}</dd><dt>Gives</dt><dd>${esc(c.gives)}</dd>
+      <dt>Arrows</dt><dd>${links.join("<br>")}</dd>
+      <dt>Built by</dt><dd>${chips(c.builtBy)}</dd>${c.alsoFrom.length ? `<dt>Also linked</dt><dd>${chips(c.alsoFrom)}</dd>` : ""}
+      <dt>Files</dt><dd>${files.join("<br>") || (built ? WB_NONE : "Not written yet")}</dd></dl>`;
+}
+
+function wbBody() {
+  const p = phaseById(wbPhase), { ts, done: nDone } = phaseStats(p), t = wbTask && byId[wbTask];
+  const done = ts.filter((x) => x.status === "done"), left = ts.filter((x) => x.status !== "done");
+  const text = BUILT.phases[p.id] || {}, after = nDone ? wbTexts(text.after) : "";
+  const focus = t ? BUILT.components.filter((c) => wbLinks(c, t.id)).map((c) => c.id) : [];
+  const title = !t ? `The system at ${p.id}` : focus.length ? `Where ${t.id} fits in the system` : BUILT.wholeSystem.includes(t.id) ? `${t.id} covers the whole system, not one box` : `${t.id} is not drawn on this diagram`;
+  const chip = (x) => `<button type="button" class="wb-chip ${x.status === "done" ? "" : "open"}" data-wb-task="${x.id}" aria-pressed="${x.id === wbTask}"><b>${x.id}${x.owner && x.owner === me ? `<span class="wb-you">you</span>` : ""}</b><span>${esc(x.owner || "no owner")}<span class="sr">, ${x.status === "done" ? "done" : "not done"}</span></span></button>`;
+  const afterLabel = !nDone ? `Goal of ${p.id} (not started)` : after ? (left.length ? `What works now (${p.id} not finished)` : `What works after ${p.id}`) : left.length ? `Goal of ${p.id} (not finished)` : `Goal of ${p.id}`;
+  return `
+    <div class="phases" role="group" aria-label="Phase">${PLAN.phases.map((x) => { const s = phaseStats(x); return `
+      <button type="button" class="ph ${x.id === wbPhase ? "on" : ""}" data-wb-phase="${x.id}" aria-pressed="${x.id === wbPhase}"><span class="id">${x.id}</span><span class="nm">${esc(x.name)}</span><span class="bar"><i style="width:${s.pct}%"></i></span><span class="meta"><span>${s.done}/${s.ts.length} tasks done</span></span></button>`; }).join("")}</div>
+    <div><h3>Tasks in ${p.id}: pick one</h3>
+      <div class="wb-chips" role="group" aria-label="Tasks in ${p.id}"><button type="button" class="wb-chip all" data-wb-task="" aria-pressed="${!t}"><b>All</b><span>whole phase</span></button>${ts.map(chip).join("")}</div></div>
+    ${t ? wbTaskCard(t) : `<div class="wb-ba">
+      <div class="box"><div class="tag">Before ${p.id}</div><p>${esc(wbTexts(text.before) || "It builds on the phases before it.")}</p></div>
+      <div class="box"><div class="tag" style="color:var(--ok)">${afterLabel}</div><p>${esc(after || p.goal)}</p>${nDone && !after ? `<p>${WB_NONE}</p>` : ""}</div></div>`}
+    <div><h3 style="font-size:18px">${title}</h3>
+      <div class="wb-legend"><span><i class="new"></i>Built in this phase</span><span><i class="old"></i>Built earlier</span><span><i class="todo"></i>Still to do</span><span><i></i>Later phase</span><span>Lines: solid = works, dashed = not connected yet, dotted = later</span></div>
+      ${wbMap(focus)}</div>
+    <div class="wb-two">
+      <div><h3>The path of one reading</h3><ol class="wb-steps">${BUILT.steps.map((x, i) => { const s = wbArrowState(BUILT.arrows.find((a) => a.id === x.arrow)); return `<li class="${s}"><span class="n">${i + 1}</span><span class="tx">${esc(x.text)}</span><span class="st">${WB_STATE[s]}</span></li>`; }).join("")}</ol></div>
+      <div>${wbCompCard(wbById(wbComp))}</div></div>
+    ${t ? "" : `${done.length ? `<div><h3>What was done in ${p.id}</h3><div class="wb-done">${done.map((x) => `<button type="button" class="wb-item" data-wb-task="${x.id}"><span class="r"><b>${x.id} ✓</b>${esc(x.owner || "")}</span><span>${wbDetails(x.id) ? esc(BUILT.tasks[x.id].result) : `${esc(x.summary)}<br>${WB_NONE}`}</span></button>`).join("")}</div></div>` : ""}
+      ${left.length ? `<div><h3>${done.length ? `Still left in ${p.id}` : `Tasks in ${p.id}, none finished yet`}</h3><div class="wb-done">${left.map((x) => `<button type="button" class="wb-item left" data-wb-task="${x.id}"><span class="r"><b>${x.id}</b>${esc(x.owner || "no owner")}</span><span>${esc(x.title)}</span></button>`).join("")}</div></div>` : ""}`}`;
+}
+
+// What a redraw would lose: the diagram's sideways scroll and the focused button.
+function wbKeep() {
+  const el = $("#builtBody"), f = document.activeElement;
+  if (!el) return {};
+  const key = el.contains(f) && ["data-wb-phase", "data-wb-task", "data-wb-comp", "data-open"].find((k) => f.hasAttribute(k));
+  return { left: $(".wb-map", el)?.scrollLeft, focus: key && `[${key}="${CSS.escape(f.getAttribute(key))}"]` };
+}
+function renderBuilt(keep = {}) {
+  const el = $("#builtBody");
+  // A typo in built-data.js must not take the rest of the dashboard down with it.
+  try { el.innerHTML = wbBody(); }
+  catch (err) { console.error(err); el.innerHTML = `<div class="empty">This section could not be shown. Check docs/dashboard/built-data.js: uv run python -m pytest tests/test_dashboard_built.py</div>`; return; }
+  if (keep.left) $(".wb-map", el).scrollLeft = keep.left;
+  if (keep.focus) $(keep.focus, el)?.focus({ preventScroll: !keep.show });
+}
+function wbPick(change) {
+  const keep = wbKeep();
+  change();
+  // Picked from the lists under the diagram: focus moves up to the task's button, next to its card.
+  renderBuilt({ ...keep, show: true });
+  $("#builtSay").textContent = wbTask ? `${wbTask} ${byId[wbTask].title}` : `${wbPhase} ${phaseById(wbPhase).name}`;
+}
+function wbClick(e) {
+  const ph = e.target.closest("[data-wb-phase]"), tk = e.target.closest("[data-wb-task]"), cp = e.target.closest("[data-wb-comp]");
+  if (ph) wbPick(() => { wbPhase = ph.dataset.wbPhase; wbTask = null; });
+  else if (tk) wbPick(() => { wbTask = tk.dataset.wbTask || null; const c = wbTask && BUILT.components.find((x) => wbLinks(x, wbTask)); if (c) wbComp = c.id; });
+  else if (cp) { wbPick(() => { wbComp = cp.dataset.wbComp; }); $("#builtSay").textContent = `${wbById(wbComp).name}: ${wbById(wbComp).what}`; }
+  return !!(ph || tk || cp);
 }
 
 /* ---------------- drawer ---------------- */
@@ -1109,6 +1343,7 @@ document.addEventListener("click", (e) => {
   const ph = e.target.closest("[data-phase]");
   if (ph) { switchPhase(ph.dataset.phase); return; }
   if (e.target.closest("#closeDrawer") || e.target.id === "drawerBg") { closeDrawer(); closeInbox(); return; }
+  if (wbClick(e)) return;
   const op = e.target.closest("[data-open]");
   if (op) { closeInbox(); openTask(op.dataset.open); }
 });
