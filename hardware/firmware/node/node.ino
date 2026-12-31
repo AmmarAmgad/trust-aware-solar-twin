@@ -1,13 +1,16 @@
-// ESP32-S3 node firmware (P0.8): reads its panel's INA226 and DS18B20, signs each reading with its own key and
+// ESP32-S3 node firmware (P0.8, P1.8): reads its panel's INA226 and DS18B20, signs each reading with its own key and
 // publishes it to the local broker. One firmware for main and reference, for esp32sim and Wokwi; which one is
 // build-time config (src/config/node_config.h), set by hardware/firmware/build.py.
 //
 // This file is the hardware glue only: I2C, OneWire, Wi-Fi, NTP and MQTT. What the bytes mean (INA226
-// conversions, canonical string, signature, message) is in src/trusttwin/ and is tested on the host.
+// conversions, canonical string, signature, message, the link-drop buffer) is in src/trusttwin/ and is tested on
+// the host.
 //
 // Safety rules kept here:
-// - a reading with a sensor that does not answer is skipped, never sent with a made-up value (message format v1
-//   has no "missing" value);
+// - a sensor that does not answer is sent as an empty, signed value, never as a made-up number (C1 "Missing
+//   measurements");
+// - readings are taken on time whether the link is up or not; those that cannot leave wait in the outbox and go out
+//   oldest first, with their original `seq` and `ts` (C1 "Late readings");
 // - nothing is published before the HMAC self-test passes, before the clock is set, or without this identity's
 //   own key; the key is never printed;
 // - the broker is the local one only (build-time host), plain MQTT on localhost until TLS (P2.8).
@@ -31,10 +34,17 @@
 #include "src/trusttwin/hmac_sha256.h"
 #include "src/trusttwin/ina226.h"
 #include "src/trusttwin/message.h"
+#include "src/trusttwin/outbox.h"
+#include "src/trusttwin/scaled_time.h"
 
-static const char kFirmwareVersion[] = "0.1.0-p0.8";
-static constexpr int64_t kClockValidAfterMs = 1704067200000LL;  // 2024-01-01: earlier means "not set yet"
+static const char kFirmwareVersion[] = "0.2.0-p1.8";
+static constexpr int64_t kClockValidAfterMs = 1577836800000LL;  // 2020-01-01: earlier means "not set yet" (the
+                                                                 // board starts in 1970, simulated days are in 2023)
 static constexpr size_t kMqttBufferBytes = 512;                // v1 payloads are about 250 bytes
+static constexpr unsigned long kMqttRetryMs = 2000;            // between attempts while the broker is away
+static constexpr unsigned long kWifiRetryMs = 10000;
+static constexpr int32_t kConnectTimeoutMs = 1000;             // a dead broker must not hold up the next reading
+static constexpr uint16_t kMqttAnswerTimeoutS = 2;
 
 static WiFiClient g_net;
 static PubSubClient g_mqtt(g_net);
@@ -49,7 +59,11 @@ static uint64_t g_boot_id = 0;  // set at the first publish, once the clock is k
 static uint32_t g_seq = 0;
 static String g_topic;
 static String g_client_id;
-static unsigned long g_last_ms = 0;
+static trusttwin::Outbox g_outbox;
+static bool g_link_up = true;
+static unsigned long g_next_reading_ms = 0;
+static unsigned long g_mqtt_tried_ms = 0;
+static unsigned long g_wifi_tried_ms = 0;
 
 // RFC 4231 test case 2: a board whose HMAC does not reproduce it must not sign anything.
 static bool hmac_self_test() {
@@ -114,8 +128,13 @@ static int64_t now_ms() {
   return int64_t(tv.tv_sec) * 1000 + tv.tv_usec / 1000;
 }
 
+// The time a reading carries: the clock, or in a compressed esp32sim run simulated time (C17).
+static int64_t reading_ts_ms() {
+  return trusttwin::scaled_time_ms(now_ms(), int64_t(TT_TIME_EPOCH_S) * 1000, TT_TIME_SCALE);
+}
+
+// At boot only: waits up to 15 s. Later losses are handled by wifi_keep, which never waits.
 static void wifi_connect() {
-  if (WiFi.status() == WL_CONNECTED) return;
   Serial.printf("wifi: joining %s\n", TT_WIFI_SSID);
   WiFi.mode(WIFI_STA);
   WiFi.begin(TT_WIFI_SSID, TT_WIFI_PASSWORD);
@@ -127,9 +146,18 @@ static void wifi_connect() {
   }
 }
 
+static void wifi_keep() {
+  if (WiFi.status() == WL_CONNECTED || millis() - g_wifi_tried_ms < kWifiRetryMs) return;
+  g_wifi_tried_ms = millis();
+  Serial.println("wifi: lost, reconnecting");
+  WiFi.reconnect();
+}
+
 static bool mqtt_connect() {
   if (g_mqtt.connected()) return true;
   if (WiFi.status() != WL_CONNECTED) return false;
+  if (g_mqtt_tried_ms != 0 && millis() - g_mqtt_tried_ms < kMqttRetryMs) return false;
+  g_mqtt_tried_ms = millis();
   if (g_mqtt.connect(g_client_id.c_str())) {
     Serial.printf("mqtt: connected to %s:%d\n", TT_BROKER_HOST, TT_BROKER_PORT);
     return true;
@@ -143,7 +171,7 @@ static trusttwin::Reading take_reading() {
   r.site_id = TT_SITE_ID;
   r.device_id = TT_DEVICE_ID;
   r.boot_id = g_boot_id;
-  r.ts_ms = now_ms();  // `seq` is given in publish_one, only to a complete reading
+  r.ts_ms = reading_ts_ms();  // `seq` is given in take_one, only to a signed message
 
   if (!g_ina_ok) g_ina_ok = ina_setup();  // a sensor plugged in later is picked up
   uint16_t bus = 0, current = 0, power = 0;
@@ -162,7 +190,8 @@ static trusttwin::Reading take_reading() {
   return r;
 }
 
-static void publish_one() {
+// Takes one reading now, signs it and puts it behind anything still waiting.
+static void take_one() {
   if (!g_selftest_ok || g_key == nullptr) {
     Serial.println("publish: refused (self-test failed or no key for this identity)");
     return;
@@ -180,7 +209,6 @@ static void publish_one() {
     if (g_boot_id == 0) g_boot_id = 1;  // 0 means "not set yet"
     Serial.printf("boot_id=%016llx\n", static_cast<unsigned long long>(g_boot_id));
   }
-  if (!mqtt_connect()) return;
 
   trusttwin::Reading r = take_reading();
   const std::string missing = trusttwin::missing_measurements(r);
@@ -197,10 +225,30 @@ static void publish_one() {
     Serial.println("publish: no message built (invalid identity)");
     return;
   }
-  g_seq = r.seq;  // used up even if the publish fails: v1 allows gaps, never a repeat
-  const bool ok = g_mqtt.publish(g_topic.c_str(), payload.c_str());
-  Serial.printf("publish: %s seq=%lu %s\n", ok ? "ok" : "FAILED", static_cast<unsigned long>(r.seq),
+  g_seq = r.seq;  // only a signed message uses up its number
+  g_outbox.add(payload);
+}
+
+// Publishes one waiting message. The log line is what hardware/esp32sim/sim.py reads.
+static bool send_one(const std::string& payload) {
+  if (!mqtt_connect() || !g_mqtt.publish(g_topic.c_str(), payload.c_str())) return false;
+  const size_t at = payload.find("\nseq=") + 5;
+  Serial.printf("publish: ok seq=%s %s\n", payload.substr(at, payload.find('\n', at) - at).c_str(),
                 trusttwin::payload_one_line(payload).c_str());
+  return true;
+}
+
+// Sends what is waiting, oldest first, as far as the link allows, and logs when the link goes or comes back.
+static void flush_outbox() {
+  const size_t sent = g_outbox.send_with(send_one);
+  const bool up = g_outbox.waiting() == 0;
+  if (up && !g_link_up) {
+    Serial.printf("link: back, sent %u waiting, %lu lost so far\n", unsigned(sent),
+                  static_cast<unsigned long>(g_outbox.dropped()));
+  } else if (!up && g_link_up) {
+    Serial.println("link: down, keeping readings");
+  }
+  g_link_up = up;
 }
 
 void setup() {
@@ -232,15 +280,20 @@ void setup() {
   configTime(0, 0, TT_NTP_SERVER);  // UTC; `ts` is milliseconds since the Unix epoch
   g_mqtt.setServer(TT_BROKER_HOST, TT_BROKER_PORT);
   g_mqtt.setBufferSize(kMqttBufferBytes);
+  g_mqtt.setSocketTimeout(kMqttAnswerTimeoutS);
+  g_net.setConnectionTimeout(kConnectTimeoutMs);
+  g_next_reading_ms = millis();
 }
 
 void loop() {
-  wifi_connect();
+  wifi_keep();
   g_mqtt.loop();
-  const unsigned long now = millis();
-  if (g_last_ms == 0 || now - g_last_ms >= TT_PERIOD_MS) {
-    g_last_ms = now;
-    publish_one();
+  if (static_cast<long>(millis() - g_next_reading_ms) >= 0) {
+    // From the last due time, not from now, so readings keep their pace; after a long stall, start again from now.
+    g_next_reading_ms += TT_PERIOD_MS;
+    if (static_cast<long>(millis() - g_next_reading_ms) >= 0) g_next_reading_ms = millis() + TT_PERIOD_MS;
+    take_one();
   }
+  flush_outbox();
   delay(10);
 }

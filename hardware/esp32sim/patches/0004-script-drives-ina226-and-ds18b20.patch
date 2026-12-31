@@ -1,0 +1,336 @@
+From 4159c52c49359bfddde13146d8e7d63951ced4a7 Mon Sep 17 00:00:00 2001
+From: trusttwin <trusttwin@localhost>
+Date: Thu, 31 Dec 2026 12:23:51 +0200
+Subject: [PATCH] script: drive a wired INA226 or DS18B20 at a given time
+ (ina226, ds18b20)
+
+New --script lines give a sensor wired with --device a new physical input: bus volts and shunt millivolts, or hundredths of a degree C. An INA226 conversion that ended before the change still reports the old value, however late the guest reads it. A line naming a sensor that is not on the board is an error when the script is loaded.
+---
+ cli/src/tests.rs               | 19 ++++++++++
+ docs/cli.md                    |  2 ++
+ esp-soc/src/board.rs           | 63 +++++++++++++++++++++++++++++++--
+ esp-soc/src/devices/ds18b20.rs |  2 ++
+ esp-soc/src/devices/ina226.rs  | 64 +++++++++++++++++++++++++++-------
+ esp-soc/src/machine.rs         | 10 +++++-
+ 6 files changed, 144 insertions(+), 16 deletions(-)
+
+diff --git a/cli/src/tests.rs b/cli/src/tests.rs
+index a52a224..7bcd75e 100644
+--- a/cli/src/tests.rs
++++ b/cli/src/tests.rs
+@@ -673,3 +673,22 @@ fn inject_pairs_go_on_the_script_timeline_untriggered_first() {
+     // the first --inject pairs with the only --inject-on; the second has no trigger and goes in at the start
+     assert!(matches!(&m.script.events[..], [(0, Uart(0, b)), (0, WaitUart0(t, u64::MAX, 0)), (0, Uart(0, a))] if t == "login:" && a == "a\n" && b == "b"), "{ev:?}");
+ }
++
++#[test]
++fn a_script_drives_the_sensors_wired_with_device() {
++    use esp_soc::board::{BoardModel, ConfigurableBoard, DeviceSpec, SensorInput};
++    let specs = vec![DeviceSpec::parse("0:0x40:ina226").unwrap(), DeviceSpec::parse("4:3150:ds18b20").unwrap()];
++    let board = ConfigurableBoard::new(specs, 240_000_000);
++    let ina = SensorInput::parse("ina226", "0:0x40 13.5 -0.25").unwrap();
++    assert_eq!(ina, SensorInput::Ina226 { bus: 0, addr: 0x40, bus_v: 13.5, shunt_mv: -0.25 });
++    assert!(board.has_sensor_input(&ina));
++    assert!(board.has_sensor_input(&SensorInput::parse("ds18b20", "4 -1025").unwrap()));
++    assert!(!board.has_sensor_input(&SensorInput::parse("ina226", "0:0x41 1 1").unwrap()));
++    assert!(!board.has_sensor_input(&SensorInput::parse("ds18b20", "5 2500").unwrap()));
++    for (model, args) in [("ina226", "0:0x40 13.5"), ("ina226", "0x40 13.5 1"), ("ina226", "0:0x40 nan 1"),
++                          ("ina226", "0:0x40 1 1 1"), ("ds18b20", "4"), ("ds18b20", "4 12501"), ("ds18b20", "4 25.5")] {
++        assert!(SensorInput::parse(model, args).is_err(), "accepted {model} {args}");
++    }
++    // a board without the sensor refuses the line when the script is loaded
++    assert!(esp32s3::machine([0; 6]).load_script("0 ina226 0:0x40 1 1").unwrap_err().contains("no such ina226"));
++}
+diff --git a/docs/cli.md b/docs/cli.md
+index e13d2d9..5c86f14 100644
+--- a/docs/cli.md
++++ b/docs/cli.md
+@@ -247,6 +247,8 @@ One action per line, `<seconds> <cmd> [args]`; buttons/encoder are active low.
+ 3.0  knob cw 3             # 3 detents clockwise (ccw for the other way)
+ 4.0  serial {"action":"set_note","value":"5"}
+ 4.2  uart0 root              # a line into UART0's receive FIFO (also `uart1`): LF-terminated by default, CRLF with --script-uart-crlf
++4.3  ina226 0:0x40 13.5 47.2 # an INA226 wired with --device: bus volts, shunt millivolts, from the next conversion on
++4.3  ds18b20 4 3150        # a DS18B20 wired with --device: hundredths of a degree C, from the next convert on
+ 4.5  touch 450 30 1        # touch panel press at (450,30); `touch x y 0` releases; a fourth field is the contact (`touch x y 1 1` on a board whose controller reports two, such as `waveshare-amoled175`; other boards ignore it)
+ 5.5  stop
+ ```
+diff --git a/esp-soc/src/board.rs b/esp-soc/src/board.rs
+index a647f29..e0f1cf7 100644
+--- a/esp-soc/src/board.rs
++++ b/esp-soc/src/board.rs
+@@ -23,6 +23,37 @@ pub struct SpiPins {
+ }
+ 
+ /// What a board does with the SoC's pin-level activity.
++/// A new value on a wired sensor, from a `--script` line:
++///   ina226 <bus>:<addr> <bus_volts> <shunt_millivolts>     ds18b20 <pin> <centi_c>
++#[derive(Clone, Copy, Debug, PartialEq)]
++pub enum SensorInput {
++    Ina226 { bus: u8, addr: u8, bus_v: f64, shunt_mv: f64 },
++    Ds18b20 { pin: u8, temp_centi: i32 },
++}
++impl SensorInput {
++    /// The arguments of script command `model`; anything missing, extra or out of range is an error.
++    pub fn parse(model: &str, args: &str) -> Result<Self, String> {
++        let f: Vec<&str> = args.split_whitespace().collect();
++        let volts = |s: &str| s.parse::<f64>().ok().filter(|v| v.is_finite());
++        let byte = |s: &str| match s.strip_prefix("0x") { Some(h) => u8::from_str_radix(h, 16).ok(), None => s.parse().ok() };
++        match (model, f.as_slice()) {
++            ("ina226", [at, bus_v, shunt_mv]) => {
++                let (bus, addr) = at.split_once(':').and_then(|(b, a)| Some((byte(b)?, byte(a)?))).ok_or_else(|| format!("ina226: bad address {at}"))?;
++                match (volts(bus_v), volts(shunt_mv)) {
++                    (Some(bus_v), Some(shunt_mv)) => Ok(Self::Ina226 { bus, addr, bus_v, shunt_mv }),
++                    _ => Err(format!("ina226: bad values {bus_v} {shunt_mv}")),
++                }
++            }
++            ("ds18b20", [pin, t]) => match (byte(pin), t.parse::<i32>().ok().filter(|t| (-5500..=12500).contains(t))) {
++                (Some(pin), Some(temp_centi)) => Ok(Self::Ds18b20 { pin, temp_centi }),
++                _ => Err(format!("ds18b20: bad pin or temperature (-5500..12500): {pin} {t}")),
++            },
++            ("ina226", _) => Err("ina226 <bus>:<addr> <bus_volts> <shunt_millivolts>".into()),
++            _ => Err("ds18b20 <pin> <centi_c>".into()),
++        }
++    }
++}
++
+ pub trait BoardModel {
+     fn name(&self) -> &'static str;
+     /// GPIO output level changes, in order.
+@@ -173,6 +204,11 @@ pub trait BoardModel {
+     /// with its own supply does. Not called at power-on.
+     /// Appended to preserve the existing board vtable's hot-call offsets.
+     fn guest_reset(&mut self, _cycle: VirtualCycle, _cause: u32) {}
++    /// Whether the sensor a script line names is wired on this board, so a typo ends the run at the
++    /// start instead of being ignored in the middle.
++    fn has_sensor_input(&self, _input: &SensorInput) -> bool { false }
++    /// A sensor's physical input changes at `cycle`.
++    fn sensor_input(&mut self, _cycle: VirtualCycle, _input: &SensorInput) {}
+ }
+ 
+ pub type Board = Box<dyn BoardModel>;
+@@ -346,6 +382,8 @@ pub struct ConfigurableBoard {
+     specs: Vec<DeviceSpec>,
+     motion: std::sync::Arc<crate::devices::imu_motion::ImuMotion>,
+     pn532_tags: std::collections::HashMap<(u8, u8), crate::devices::pn532::SharedTag>,
++    /// What each INA226's wires carry, by (bus, address); persists across chip resets.
++    ina226_inputs: std::collections::HashMap<(u8, u8), crate::devices::ina226::SharedIna226Input>,
+     /// DS18B20s on GPIOs: they watch the guest's drive and hold the line low themselves.
+     thermometers: Vec<crate::devices::ds18b20::Ds18b20>,
+     /// A DCS panel on SPI, with its D/C line kept out of the SPI model.
+@@ -430,11 +468,16 @@ impl ConfigurableBoard {
+     /// seconds, so a sensor on this board moves on guest time like a preset board's does.
+     pub fn new(specs: Vec<DeviceSpec>, clock_hz: u64) -> Self {
+         let mut board = ConfigurableBoard {
+-            specs, motion: std::sync::Arc::new(crate::devices::imu_motion::ImuMotion::default()), pn532_tags: Default::default(), thermometers: Vec::new(),
++            specs, motion: std::sync::Arc::new(crate::devices::imu_motion::ImuMotion::default()), pn532_tags: Default::default(), ina226_inputs: Default::default(), thermometers: Vec::new(),
+             tft: None, tft_label: "ST7735 (SPI)", bitbang: None, dc_pin: None, panel: None, panel_host: None,
+             sh1106: None, serlcd: Vec::new(), nt7534: None, nt7534_driver: None, nt7534_spi: None, nt7534_rs: None,
+             strips: Vec::new(), ft5x06: None, gpio_events: 0, spi_tx_log: Vec::new(), clock_hz, buslog: false,
+         };
++        for spec in &board.specs {
++            if let DeviceSpec::I2c { bus, addr, model, .. } = spec {
++                if model == "ina226" { board.ina226_inputs.insert((*bus, *addr), Default::default()); }
++            }
++        }
+         for spec in board.specs.clone() {
+             match spec {
+                 DeviceSpec::St7735 { sclk, mosi, cs, dc } => {
+@@ -602,6 +645,22 @@ impl BoardModel for ConfigurableBoard {
+     fn guest_reset(&mut self, _cycle: VirtualCycle, _cause: u32) {
+         for t in &mut self.thermometers { t.guest_reset(); }
+     }
++    fn has_sensor_input(&self, input: &SensorInput) -> bool {
++        match *input {
++            SensorInput::Ina226 { bus, addr, .. } => self.ina226_inputs.contains_key(&(bus, addr)),
++            SensorInput::Ds18b20 { pin, .. } => self.thermometers.iter().any(|t| t.pin() == pin),
++        }
++    }
++    fn sensor_input(&mut self, cycle: VirtualCycle, input: &SensorInput) {
++        match *input {
++            SensorInput::Ina226 { bus, addr, bus_v, shunt_mv } => {
++                if let Some(i) = self.ina226_inputs.get(&(bus, addr)) { i.lock().unwrap().set(cycle, bus_v, shunt_mv); }
++            }
++            SensorInput::Ds18b20 { pin, temp_centi } => {
++                for t in self.thermometers.iter_mut().filter(|t| t.pin() == pin) { t.set_temp_centi(temp_centi); }
++            }
++        }
++    }
+ 
+     fn gpio_changes(&mut self, changes: &[(u8, bool)]) {
+         self.gpio_events += changes.len() as u64;
+@@ -682,7 +741,7 @@ impl BoardModel for ConfigurableBoard {
+                     "drv2605l" => Box::new(devices::drv2605l::Drv2605l::new(self.motion.clone(), self.clock_hz)),
+                     "vl6180x" => Box::new(devices::vl6180x::Vl6180x::with_address(*addr)),
+                     "pcf8523" => Box::new(devices::pcf8523::Pcf8523::new(self.motion.clone(), self.clock_hz)),
+-                    "ina226" => Box::new(devices::ina226::Ina226::new(self.motion.clone(), self.clock_hz)),
++                    "ina226" => Box::new(devices::ina226::Ina226::with_input(self.motion.clone(), self.clock_hz, self.ina226_inputs[&(*bus, *addr)].clone())),
+                     "amg8833" => Box::new(devices::amg8833::Amg8833::new(self.motion.clone(), self.clock_hz)),
+                     "ms5611" | "ms5837" => Box::new(devices::ms56xx::Ms56xx::new(model == "ms5837")),
+                     "max30100" => Box::new(devices::max30100::Max30100::new(self.motion.clone(), self.clock_hz)),
+diff --git a/esp-soc/src/devices/ds18b20.rs b/esp-soc/src/devices/ds18b20.rs
+index f1452b4..3228aab 100755
+--- a/esp-soc/src/devices/ds18b20.rs
++++ b/esp-soc/src/devices/ds18b20.rs
+@@ -101,6 +101,8 @@ impl Ds18b20 {
+     }
+ 
+     pub fn pin(&self) -> u8 { self.pin }
++    /// What the next convert reports, in hundredths of a degree Celsius (`--script`).
++    pub fn set_temp_centi(&mut self, temp_centi: i32) { self.temp_centi = temp_centi; }
+     pub fn rom(&self) -> [u8; 8] { self.rom }
+ 
+     fn us(&self, us: u64) -> u64 { us * self.cycles_per_us }
+diff --git a/esp-soc/src/devices/ina226.rs b/esp-soc/src/devices/ina226.rs
+index 2bee4ce..b0798f5 100644
+--- a/esp-soc/src/devices/ina226.rs
++++ b/esp-soc/src/devices/ina226.rs
+@@ -1,20 +1,39 @@
+ //! TI INA226 I2C power monitor; register behaviour from SBOS547C (August 2026), sections 6.5 and 7.1.
+ use std::sync::atomic::Ordering::Relaxed;
+-use std::sync::Arc;
++use std::sync::{Arc, Mutex};
+ use esp_periph::i2c::I2cDevice;
+ use super::imu_motion::ImuMotion;
+ 
+ const CONVERSION_US: [u64; 8] = [140, 204, 332, 588, 1100, 2116, 4156, 8244];
+ const AVERAGES: [u64; 8] = [1, 4, 16, 64, 128, 256, 512, 1024];
+ 
++/// What the wires carry: the host changes it (`--script`), the part reads it at the end of a
++/// conversion. The value before the last change is kept with the cycle of the change, so a
++/// conversion that ended before it still reports the old value, however late the guest reads.
++#[derive(Clone, Copy, Debug)]
++pub struct Ina226Input { now: (f64, f64), before: (f64, f64), since: u64 }
++impl Default for Ina226Input { fn default() -> Self { Self { now: (5.0, 10.0), before: (5.0, 10.0), since: 0 } } }
++impl Ina226Input {
++    /// Bus volts and shunt millivolts from `cycle` on, limited to the part's input range.
++    pub fn set(&mut self, cycle: u64, bus_v: f64, shunt_mv: f64) {
++        if !bus_v.is_finite() || !shunt_mv.is_finite() { return; }
++        self.before = self.now; self.since = cycle;
++        self.now = (bus_v.clamp(0.0, 36.0), shunt_mv.clamp(-81.92, 81.9175));
++    }
++    fn at(&self, cycle: u64) -> (f64, f64) { if cycle >= self.since { self.now } else { self.before } }
++}
++/// An input shared between the board, which outlives a guest reset, and the part on the bus.
++pub type SharedIna226Input = Arc<Mutex<Ina226Input>>;
++
+ /// The host supplies bus voltage and shunt voltage; conversions follow guest time.
+ pub struct Ina226 {
+     regs: [u16; 8], ptr: u8, bytes: u8, msb: u8, out: u16,
+-    clock: Arc<ImuMotion>, hz: u64, next: Option<u64>, bus_v: f64, shunt_mv: f64,
++    clock: Arc<ImuMotion>, hz: u64, next: Option<u64>, input: SharedIna226Input,
+ }
+ impl Ina226 {
+-    pub fn new(clock: Arc<ImuMotion>, hz: u64) -> Self {
+-        let mut d = Self { regs: [0; 8], ptr: 0, bytes: 0, msb: 0, out: 0, clock, hz: hz.max(1), next: None, bus_v: 5.0, shunt_mv: 10.0 };
++    pub fn new(clock: Arc<ImuMotion>, hz: u64) -> Self { Self::with_input(clock, hz, Default::default()) }
++    pub fn with_input(clock: Arc<ImuMotion>, hz: u64, input: SharedIna226Input) -> Self {
++        let mut d = Self { regs: [0; 8], ptr: 0, bytes: 0, msb: 0, out: 0, clock, hz: hz.max(1), next: None, input };
+         d.reset(); d
+     }
+     fn now(&self) -> u64 { self.clock.cycle.load(Relaxed) }
+@@ -29,21 +48,21 @@ impl Ina226 {
+     fn reset(&mut self) { self.regs = [0; 8]; self.regs[0] = 0x4127; self.schedule(); }
+     /// Stage values for the next conversion; non-finite inputs are ignored.
+     pub fn set_input(&mut self, bus_v: f64, shunt_mv: f64) {
+-        if !bus_v.is_finite() || !shunt_mv.is_finite() { return; }
+-        self.sync(); self.bus_v = bus_v.clamp(0.0, 36.0); self.shunt_mv = shunt_mv.clamp(-81.92, 81.9175);
++        self.sync(); let now = self.now(); self.input.lock().unwrap().set(now, bus_v, shunt_mv);
+     }
+-    fn capture(&mut self) {
++    fn capture(&mut self, ended: u64) {
++        let (bus_v, shunt_mv) = self.input.lock().unwrap().at(ended);
+         let mode = self.regs[0] & 3;
+         let mut overflow = false;
+         if mode & 1 != 0 {
+-            let raw = (self.shunt_mv / 0.0025).round().clamp(-32768.0, 32767.0) as i16;
++            let raw = (shunt_mv / 0.0025).round().clamp(-32768.0, 32767.0) as i16;
+             self.regs[1] = raw as u16;
+             let current = i64::from(raw) * i64::from(self.regs[5]) / 2048;
+             overflow |= !(-32768..=32767).contains(&current);
+             self.regs[4] = current.clamp(-32768, 32767) as i16 as u16;
+         }
+         if mode & 2 != 0 {
+-            self.regs[2] = (self.bus_v / 0.00125).round().clamp(0.0, 32767.0) as u16;
++            self.regs[2] = (bus_v / 0.00125).round().clamp(0.0, 32767.0) as u16;
+             let power = i64::from(self.regs[4] as i16).abs() * i64::from(self.regs[2]) / 20000;
+             overflow |= power > 65535;
+             self.regs[3] = power.min(65535) as u16;
+@@ -59,10 +78,11 @@ impl Ina226 {
+     fn sync(&mut self) {
+         let Some(next) = self.next else { return };
+         let now = self.now(); if now < next { return; }
+-        self.capture();
+-        self.next = if self.regs[0] & 4 == 0 { None } else {
+-            let p = self.period().max(1); Some(next.saturating_add(((now - next) / p).saturating_add(1).saturating_mul(p)))
+-        };
++        if self.regs[0] & 4 == 0 { self.capture(next); self.next = None; return; }
++        let p = self.period().max(1);
++        let last = next.saturating_add(((now - next) / p).saturating_mul(p));
++        self.capture(last);
++        self.next = Some(last.saturating_add(p));
+     }
+     fn register(&self) -> u16 {
+         match self.ptr { 0..=7 => self.regs[self.ptr as usize], 0xfe => 0x5449, 0xff => 0x2260, _ => 0 }
+@@ -111,6 +131,24 @@ mod tests {
+         assert_eq!(read(&mut d, 6) & 8, 8);
+     }
+     #[test]
++    fn a_host_change_reaches_the_first_conversion_that_ends_after_it() {
++        let clock = Arc::new(ImuMotion::default()); let input = SharedIna226Input::default();
++        let mut d = Ina226::with_input(clock.clone(), 1_000_000, input.clone());
++        input.lock().unwrap().set(0, 12.0, 20.0);
++        write(&mut d, 5, 2048); write(&mut d, 0, 0x4127); // continuous, one conversion every 2200 us
++        clock.cycle.store(2200, Relaxed); assert_eq!((read(&mut d, 1), read(&mut d, 2)), (8000, 9600));
++        // changed at 5000: the conversion that ended at 4400 saw the old value, the one at 6600 the new
++        input.lock().unwrap().set(5000, 6.0, -1.0);
++        clock.cycle.store(6599, Relaxed); assert_eq!((read(&mut d, 1), read(&mut d, 2)), (8000, 9600));
++        clock.cycle.store(6600, Relaxed); assert_eq!((read(&mut d, 1) as i16, read(&mut d, 2)), (-400, 4800));
++    }
++    #[test]
++    fn a_host_value_is_limited_to_the_part_and_a_non_number_is_ignored() {
++        let mut i = Ina226Input::default();
++        i.set(1, 99.0, -500.0); assert_eq!(i.at(1), (36.0, -81.92));
++        i.set(2, f64::NAN, 1.0); assert_eq!(i.at(2), (36.0, -81.92));
++    }
++    #[test]
+     fn negative_shunt_current_and_unsigned_power() {
+         let clock = Arc::new(ImuMotion::default()); let mut d = Ina226::new(clock.clone(), 1_000_000);
+         d.set_input(11.98, -80.0); write(&mut d, 5, 2560); write(&mut d, 0, 0x4123);
+diff --git a/esp-soc/src/machine.rs b/esp-soc/src/machine.rs
+index c810a8d..4a2e5d4 100644
+--- a/esp-soc/src/machine.rs
++++ b/esp-soc/src/machine.rs
+@@ -18,7 +18,9 @@ pub enum ScriptAction { Gpio(u8, bool), Serial(String), Uart(usize, String), Sto
+     /// `waituart0 <timeout_s> <text>`: hold the rest of the script until UART0 prints `text` (or the
+     /// timeout passes), then shift every later action by the time actually waited. Fields: text,
+     /// timeout in cycles, the cycle the script placed it at.
+-    WaitUart0(String, u64, u64) }
++    WaitUart0(String, u64, u64),
++    /// a new value on a wired sensor (`ina226`, `ds18b20`)
++    Sensor(crate::board::SensorInput) }
+ 
+ /// The stop conditions that are not observers.
+ pub struct Debug { pub stop_on_unimplemented: bool, pub stop_after_exceptions: u64 }
+@@ -1198,6 +1200,7 @@ impl<S: Soc> Machine<S> {
+                     self.bus.analog_set(pin, src)
+                 }
+                 ScriptAction::WaitUart0(..) => {}
++                ScriptAction::Sensor(input) => { let now = self.bus.cycles(); self.bus.board().sensor_input(now, &input); }
+                 ScriptAction::Ble(command) => { if let Err(error) = self.bus.ble_command(&command) { eprintln!("[ble] {error}"); } }
+             }
+         }
+@@ -1312,6 +1315,11 @@ impl<S: Soc> Machine<S> {
+                                let text = std::fs::read_to_string(f).map_err(|e| format!("line {}: {}: {}", ln + 1, f, e))?;
+                                let samples: Vec<f32> = text.split(|ch: char| ch == ',' || ch.is_whitespace()).filter(|s| !s.is_empty()).map(|s| s.parse::<f32>()).collect::<Result<_, _>>().map_err(|e| format!("line {}: {}: {}", ln + 1, f, e))?;
+                                ev.push((c, ScriptAction::Analog(pn, esp_periph::AnalogSource::Wave { samples: std::sync::Arc::new(samples), rate_hz: rate, start_cycles: c }))); }
++                "ina226" | "ds18b20" => {
++                    let input = crate::board::SensorInput::parse(cmd, rest).map_err(|e| format!("line {}: {e}", ln + 1))?;
++                    if !board.has_sensor_input(&input) { return Err(format!("line {}: no such {cmd} on this board", ln + 1)); }
++                    ev.push((c, ScriptAction::Sensor(input)));
++                }
+                 "uart0" | "uart1" => ev.push((c, ScriptAction::Uart(if cmd == "uart0" { 0 } else { 1 }, format!("{rest}{uart_eol}")))),
+                 "knob" => {
+                     let mut p = rest.split_whitespace(); let dir = p.next().unwrap_or("cw"); let n: usize = p.next().map(|x| x.parse().unwrap_or(1)).unwrap_or(1);
+-- 
+2.53.0
+

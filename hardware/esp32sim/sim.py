@@ -142,17 +142,23 @@ def _broker_is_up(host: str, port: int) -> bool:
         return False
 
 
-def load_config(path: Path) -> dict:
+def load_config(path: Path, feed: str | None = None) -> dict:
     """Reads a C14 config for a scripted run and checks the parts this script relies on.
 
     The emulated firmware knows one broker, the laptop's own (esp32sim maps its gateway to
     127.0.0.1:1883), so a config naming any other broker is refused rather than silently ignored.
+
+    `feed` is what the caller can follow: None here (constant sensor values), "simulator" for the
+    bridge (hardware/bridge/, P1.8), where `duration_days` is the simulated day and not the run.
     """
     cfg = yaml.safe_load(path.read_text(encoding="utf-8"))
     problems = []
     if not isinstance(cfg, dict) or cfg.get("run_path") != "hil" or "hil" not in cfg:
         raise ValueError(f"{path}: needs run_path: hil and a hil section (experiments/README.md)")
     hil = cfg["hil"]
+    if hil.get("feed") != feed:
+        runner = "hardware/bridge/bridge.py" if feed is None else "hardware/esp32sim/sim.py"
+        raise ValueError(f"{path}: hil.feed is {hil.get('feed')}: run it with {runner}")
     broker = cfg.get("broker") or {}
     if broker.get("host", "127.0.0.1") not in LOCAL_HOSTS or broker.get("port", 1883) != 1883:
         problems.append("the emulated boards publish only to the local broker on port 1883")
@@ -171,26 +177,60 @@ def load_config(path: Path) -> dict:
             problems.append(f"hil.{key} must be a positive integer")
     if not isinstance(cfg.get("timestep_s"), int) or cfg["timestep_s"] < 1:
         problems.append("timestep_s must be a whole number of seconds for the firmware")
-    if not problems and cfg["duration_days"] * 86400 < 15 + cfg["timestep_s"] * hil["readings"]:
+    if feed or problems:
+        pass  # a feed's run length follows from hil.readings; a bad value cannot be compared
+    elif cfg["duration_days"] * 86400 < 15 + cfg["timestep_s"] * hil["readings"]:
         problems.append("duration_days is too short for hil.readings at timestep_s")
     if problems:
         raise ValueError(f"{path}: " + "; ".join(problems))
     return cfg
 
 
-def run_node(site: str, device: str, cfg: dict, verify_with: tuple[str, str], keys: dict) -> dict:
-    """Boots one node in esp32sim and verifies the readings it published. Returns the log entry."""
-    readings, epoch = cfg["hil"]["readings"], cfg["hil"]["epoch_s"]
-    fw = BUILD_ROOT / f"esp32sim-{site}-{device}"
-    temp_centi = round(cfg["hil"].get("temperature_c", DEFAULT_TEMPERATURE_C) * 100)
+def firmware_dir(site: str, device: str, period_ms: int) -> Path:
+    """build.py's output folder, which names a period other than the firmware's default."""
+    suffix = "" if period_ms == DEFAULT_PERIOD_MS else f"-p{period_ms}"
+    return BUILD_ROOT / f"esp32sim-{site}-{device}{suffix}"
+
+
+def emulator_args(
+    fw: Path, epoch_s: int, max_seconds: float, temperature_c: float = DEFAULT_TEMPERATURE_C
+) -> list[str]:
+    """esp32sim's arguments for one node: the chip, its two sensors, the firmware and the network.
+    The bridge (hardware/bridge/, P1.8) starts its boards with these too."""
     args = ["--chip", "s3", "--board", "custom", "--device", "0:0x40:ina226"]
-    args += ["--device", f"{ONEWIRE_PIN}:{temp_centi}:ds18b20"]
+    args += ["--device", f"{ONEWIRE_PIN}:{round(temperature_c * 100)}:ds18b20"]
     args += ["--boot", "rom", "--rom", "roms/esp32s3_rev0_rom.elf"]
     args += ["--bootloader", str(fw / "node.ino.bootloader.bin")]
     args += ["--ptable", str(fw / "node.ino.partitions.bin"), "--app", str(fw / "node.ino.bin")]
     args += ["--console", "both", "--no-dump", "--wifi", "ssid=esp32sim,psk=esp32sim-pass"]
-    args += ["--net", f"nat,epoch={epoch}", "--max-seconds", str(int(cfg["duration_days"] * 86400))]
-    args += ["--exit-on", f"publish: ok seq={readings}", "--timeout", "300s"]
+    return args + ["--net", f"nat,epoch={epoch_s}", "--max-seconds", str(max_seconds)]
+
+
+def start_emulator(args: list[str]) -> subprocess.Popen:
+    """Starts esp32sim without waiting for it; its console is the process's stdout, line by line."""
+    cmd = _linux_command(["bash", "-c", LAUNCH, "esp32sim", *args])
+    # As in _run: a fixed program and arguments built in this folder, no shell string from outside.
+    return subprocess.Popen(  # noqa: S603
+        cmd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        bufsize=1,
+    )
+
+
+def run_node(site: str, device: str, cfg: dict, verify_with: tuple[str, str], keys: dict) -> dict:
+    """Boots one node in esp32sim and verifies the readings it published. Returns the log entry."""
+    readings, epoch = cfg["hil"]["readings"], cfg["hil"]["epoch_s"]
+    args = emulator_args(
+        firmware_dir(site, device, cfg["timestep_s"] * 1000),
+        epoch,
+        int(cfg["duration_days"] * 86400),
+        cfg["hil"].get("temperature_c", DEFAULT_TEMPERATURE_C),
+    )
+    args += ["--exit-on", f"publish: ok seq={readings} ", "--timeout", "300s"]
     print(
         f"== {site}/{device}: {readings} readings, clock {epoch}, checked with the "
         f"{verify_with[0]}/{verify_with[1]} key"
@@ -249,7 +289,7 @@ def run(
     nodes = [_identity(str(n)) for n in cfg["hil"]["nodes"]]
     period_ms = cfg["timestep_s"] * 1000
     for site, device in nodes:
-        fw = BUILD_ROOT / f"esp32sim-{site}-{device}"
+        fw = firmware_dir(site, device, period_ms)
         if build_firmware:
             build = [sys.executable, str(BUILD_PY), "--target", "esp32sim", "--site", site]
             build += ["--device", device, "--period-ms", str(period_ms)]
@@ -258,10 +298,6 @@ def run(
                 return 2
         elif not (fw / "node.ino.bin").is_file():
             print(f"--no-build, but {fw.relative_to(REPO)} has no firmware: build it first")
-            return 2
-        elif period_ms != DEFAULT_PERIOD_MS:
-            print(f"--no-build uses firmware built with the default {DEFAULT_PERIOD_MS} ms period,")
-            print(f"but the config asks for timestep_s {cfg['timestep_s']}: drop --no-build")
             return 2
 
     keys = load_sim_keys()

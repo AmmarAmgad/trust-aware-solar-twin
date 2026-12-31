@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-16
+updated: 2026-12-31
 ---
 
 # Dashboard
@@ -22,7 +22,9 @@ The one "where are we now" note. Keep it under a screen; link rather than copy. 
 - **Phase P0 is closed (16 Dec 2026):** all four gate items met, record in [`docs/gates/P0.md`](../docs/gates/P0.md).
   Ammar reviewed every P0 task against the code built on it (PRs #55–#66). From P1 on, **each owner reviews their
   own finished task** at the gate ([0013](../docs/decisions/0013-task-owners-review-their-tasks.md)).
-- **Phase P1** is in progress: P1.1–P1.5 done; P1.6, P1.7 and P1.8 (Ammar) ready. Next: Ammar's code review of
+- **Hardware bridge (P1.8, 31 Dec 2026):** the simulator drives two emulated boards into the Verifier
+  (`hardware/bridge/`, C17). Everyone who uses esp32sim runs `sim.py setup` once more (patch 0004, about 5 min).
+- **Phase P1** is in progress: P1.1–P1.6 and P1.8 done; P1.7 is open. Next: Ammar's code review of
   P1.1–P1.5 (SR-04 restart gap, F4–F7), see the gate record's open points.
 - **Architecture (P0.2):** one gateway laptop runs every process; one gateway process serves all three sites
   (state per `site_id`); the gateway may import only `trusttwin.common` (tested). Find your component's package

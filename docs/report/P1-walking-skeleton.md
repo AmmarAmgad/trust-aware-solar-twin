@@ -200,3 +200,38 @@ The clean day's numbers per site (share inside the band, RMS residual) are still
 `experiments/twin_clean_day.py` on the real files. PVGIS was offline until 4 January 2027, so the weather could not
 be downloaded while the twin was built. Details and the open questions are in the
 [handoff](../handoff/P1/P1.6.md).
+
+## Hardware bridge (P1.8)
+
+**What was built.** A bridge that lets our real ESP32 firmware live through a simulated day (`hardware/bridge/`). The
+plant simulator's voltage, current and panel temperature go into the emulated INA226 and DS18B20 of two boards, Cairo's
+main and reference panel, running at the same time. The firmware reads its sensors, signs and publishes to Mosquitto,
+and every message goes through the Verifier (P1.5) into a new reading store. Each stored reading is then compared with
+what the simulator gave the board. The rules are contract C17, `docs/design/hardware-bridge.md`. The firmware also
+learned to survive a lost link: it keeps up to 60 signed readings and resends them, oldest first, with their original
+number and time (FR-DEV-03).
+
+**Why.** The Python devices are a stand-in for the boards. Running the same scenario through the actual firmware shows
+that the parts we will put on hardware behave the same before any hardware is bought. Four choices matter:
+- **True values are fed, not sensor readings.** The emulated sensors round by themselves, so feeding the simulator's
+  already-noisy readings would count the sensor twice. Such a run therefore has no sensor calibration error.
+- **Time can be compressed, on both sides of the check.** A day at normal speed would take a day. At 300 times the
+  speed it takes about five minutes: each board still takes one reading per second of its own time, 5 simulated minutes
+  apart. The Verifier's clock uses the same scale but the laptop's own timer, never a message's time, so a wrong
+  timestamp is still caught. The freshness window is widened by the same factor.
+- **Compressed time cannot reach a real board.** It is a build setting the compiler refuses for anything but the
+  scripted emulator.
+- **"Match" is defined by the instruments:** half a step of the sensor plus half of the message's last digit.
+
+**Evidence.**
+- **A whole day** (`experiments/configs/p1.8-hil-nodes.yaml`): both boards covered all 288 steps of
+  the day. The Verifier stored every reading and rejected none, and every reading taken during the day matched the
+  simulator.
+- **A lost link at normal speed** (`experiments/configs/p1.8-hil-link-drop.yaml`), against the real 5 s window: both
+  boards were cut off for 20 s. They kept their readings and resent them in order; the Verifier stored them all, marked
+  the old ones late, and rejected none.
+- **The check can fail.** Unit tests feed it values just outside the allowed error, readings from the wrong step, missing
+  and rejected readings, and it refuses each. CI repeats the link-drop run when the code it uses changes.
+
+Limits: sensor errors and faults are not in the feed yet, and at MQTT QoS 0 a message sent in the moment a link dies can
+still be lost, which shows as a gap in the numbering. Details are in the [handoff](../handoff/P1/P1.8.md).
